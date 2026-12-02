@@ -1,0 +1,704 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB12's charts as inline SVG (spec Q-040, Stage module: layout v14 and the Fourier kind, The price
+   chart, The error chart, The integrand chart), drawn from a Lab12ChartModel built once per model
+   (Q-012). It matches the stage module's Fourier kind (lab-stage/kinds/fourier.js, layout v14 kind
+   14), which takes over on the canvas, and projects every value through the model's projection
+   (Lab12ChartModel.PriceViewX and the other View methods), the module's.
+
+   The price chart (800 x 400): the caption row (always reserved: the thinned nodes, the nodes off
+   the chart and the DEC-54 caption, joined with a middle dot), x "Strike K" over the held strike
+   axis, y "Call price" over [0, PriceMax]; the K* marker a 1px dashed text-muted line labelled
+   "K*"; the analytic curve dashed theory; the FFT nodes empirical dots, a node off the chart a
+   triangle on the edge pointing out of the plot, a rounding-negative one a dot at 0; the Monte
+   Carlo marks highlight diamonds with their 1.96 SE bars, none under NoData, at reduced opacity
+   when provisional. Then, side by side from 768 px, the small pair (800 x 400 each, at least
+   SmallPlotMinRem tall and stretched as the canvas's, their dots and diamonds drawn in px over the
+   plot at the canvas's sizes, a diamond kept inside it): left the
+   error chart - its heading with FIN-03's Q pill, the floor caption, the log y over the decades
+   labelled as powers of ten, the accuracy window a light band labelled at its top, the
+   interpolated error a 1px empirical line with gaps, the node errors dots, the Monte Carlo
+   standard errors diamonds, every error at or below the floor on it; right the integrand chart -
+   its heading with K* and the Q pill, the integrand a 1.5px dashed theory line, the quadrature nodes
+   dots, the truncation N eta a 1.5px warning line labelled "N·η", or beyond the axis an end label
+   at the plot's top right. Compact (the catalogue card) draws the price chart's curve and nodes
+   (with their off-chart triangles) only.
+
+   As LAB11's (Lab11StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback. Chart
+   text is never in a viewBox (DEC-40), each tick label placed by a percentage and thinned without
+   script by container queries (ChartTickBands). Each chart's wrapper is an image (role img) named
+   by the parameters the island passes and described by the readouts' summary (DescribedBy). *@
+
+@if (Compact)
+{
+    var compactClip = ClipId("price");
+    <div data-chart="price" aria-hidden="true">
+        <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="block h-auto w-full overflow-visible">
+            @Clip(compactClip, Height)
+            <g clip-path="url(#@compactClip)">
+                @PriceSeries()
+            </g>
+        </svg>
+    </div>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @PriceChart()
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            @ErrorChart()
+            @IntegrandChart()
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab12ChartModel.ViewBoxWidth;
+    private const double Height = Lab12ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab12ChartModel.SmallPlotViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // The axes' tick targets (fourier.js StrikeXTicks, YTicks, IntegrandXTicks).
+    private const int StrikeXTicks = 8;
+    private const int YTicks = 5;
+    private const int IntegrandXTicks = 6;
+
+    // The marks: the node dots (NodeRadiusPx), the quadrature dots (QuadratureRadiusPx), the
+    // diamonds' half size (DiamondHalfPx), the bars' caps (McCapHalfPx) and the off-chart triangles
+    // (TestsTriangleHalf, TestsTriangleHeight). In the price chart's viewBox units, at about the
+    // canvas's sizes on a stage 800 px wide; in the small charts in px, the canvas's sizes exactly
+    // (SmallMarks: their plots are half as wide from 768 px and stretched to SmallPlotMinRem, so
+    // viewBox units would shrink and distort them; review round 1, D6).
+    private const double NodeRadius = 2.5;
+    private const double QuadratureRadius = 2;
+    private const double DiamondHalf = 4.5;
+    private const double CapHalf = 3;
+    private const double TriangleHalf = 4;
+    private const double TriangleHeight = 7;
+
+    // K* and N eta are written to two decimals (fourier.js ValueDecimals).
+    private const int ValueDecimals = 2;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SmallHeightText = F(SmallHeight);
+    private static readonly string PillSize = F(LabMeasurePillSvg.SizePx);
+
+    // A small chart's diamond around its own origin, in px.
+    private static readonly string DiamondPoints =
+        Invariant($"0,{F(-DiamondHalf)} {F(DiamondHalf)},0 0,{F(DiamondHalf)} {F(-DiamondHalf)},0");
+
+    private Lab12ChartModel? _builtFor;
+    private int _priceChars;
+    private int _errorChars;
+    private int _integrandChars;
+    private string _priceTitleLines = string.Empty;
+    private string _errorTitleLines = string.Empty;
+    private string _integrandTitleLines = string.Empty;
+    private Lab02StageSvg.AxisText _priceX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _priceY = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _errorX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _errorY = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _integrandX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _integrandY = Lab02StageSvg.AxisText.Empty;
+    private IReadOnlyList<double> _strikeGrid = [];
+    private IReadOnlyList<double> _priceGrid = [];
+    private IReadOnlyList<double> _errorGrid = [];
+    private IReadOnlyList<double> _frequencyGrid = [];
+    private IReadOnlyList<double> _integrandGrid = [];
+    private string[] _curve = [];
+    private SvgDot[] _nodes = [];
+    private string _triangles = string.Empty;
+    private string _bars = string.Empty;
+    private string[] _priceDiamonds = [];
+    private (string X, string Left)? _kStar;
+    private (string X, string Width, string Left)? _band;
+    private string[] _errorLine = [];
+    private SvgDot[] _errorDots = [];
+    private SvgDot[] _errorDiamonds = [];
+    private string[] _integrand = [];
+    private SvgDot[] _quadrature = [];
+    private (string X, string Left)? _truncation;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab12ChartModel Model { get; set; } = null!;
+
+    /// <summary>The catalogue card's chart: the price chart's analytic curve and nodes only, decorative.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab12</c>; a card <c>lab12-card</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab12";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    /// <summary>The price chart's accessible name.</summary>
+    [Parameter]
+    public string? PriceChartLabel { get => _priceChartLabel ?? Text.Lab12.StageChartLabel; set => _priceChartLabel = value; }
+
+    private string? _priceChartLabel;
+
+    /// <summary>The error chart's accessible name.</summary>
+    [Parameter]
+    public string? ErrorChartLabel { get => _errorChartLabel ?? Text.Lab12.ErrorChartLabel; set => _errorChartLabel = value; }
+
+    private string? _errorChartLabel;
+
+    /// <summary>The integrand chart's accessible name.</summary>
+    [Parameter]
+    public string? IntegrandChartLabel { get => _integrandChartLabel ?? Text.Lab12.IntegrandChartLabel; set => _integrandChartLabel = value; }
+
+    private string? _integrandChartLabel;
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        Build(Model);
+    }
+
+    /// <summary>
+    /// The width in characters of the price chart's y labels for <paramref name="model"/>, end
+    /// labels included: the stage's legend starts under the plot's left edge with it (DS-20).
+    /// </summary>
+    public static int YLabelChars(Lab12ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return LabelChars(LabelsOf(ChartTicks.For(0, model.PriceMax, YTicks), 0, model.PriceMax));
+    }
+
+    private void Build(Lab12ChartModel model)
+    {
+        BuildPriceSeries(model);
+        if (Compact)
+        {
+            return;
+        }
+
+        // The price chart's axes and the K* marker.
+        _strikeGrid = ChartTicks.For(model.StrikeMin, model.StrikeMax, StrikeXTicks);
+        _priceGrid = ChartTicks.For(0, model.PriceMax, YTicks);
+        var strikeX = LabelsOf(_strikeGrid, model.StrikeMin, model.StrikeMax);
+        var priceY = LabelsOf(_priceGrid, 0, model.PriceMax);
+        _priceChars = LabelChars(priceY);
+        _priceX = Lab02StageSvg.AxisText.ForX(strikeX, model.PriceViewX, _priceChars);
+        _priceY = Lab02StageSvg.AxisText.ForY(priceY, model.PriceViewY, Height, _priceChars);
+        _priceTitleLines = TitleLines(Text.Lab12.PriceAxisY, _priceChars, Height);
+        var kStar = model.IntegrandStrike;
+        _kStar = double.IsFinite(kStar) && kStar >= model.StrikeMin && kStar <= model.StrikeMax
+            ? (F(model.PriceViewX(kStar)), F(model.PriceViewX(kStar) / Width * 100))
+            : null;
+
+        BuildError(model, strikeX);
+        BuildIntegrand(model);
+    }
+
+    // The price chart's series: the curve with its gaps, the nodes as dots or edge triangles, the
+    // Monte Carlo bars and diamonds.
+    private void BuildPriceSeries(Lab12ChartModel model)
+    {
+        _curve = Runs(Lab12ChartModel.CurvePointCount, model.CurveStrike, model.CurvePrice, model.PriceViewX, model.PriceViewY);
+
+        var dots = new List<SvgDot>(model.DrawnNodeCount);
+        var triangles = new System.Text.StringBuilder();
+        for (var d = 0; d < model.DrawnNodeCount; d++)
+        {
+            var strike = model.NodeStrike(d);
+            var price = model.NodePrice(d);
+            switch (model.NodeMark(strike, price))
+            {
+                case Lab12NodeMark.Dot:
+                    dots.Add(new SvgDot(F(model.PriceViewX(strike)), F(model.PriceViewY(Lab12ChartModel.NodeDotPrice(price)))));
+                    break;
+                case Lab12NodeMark.Above:
+                    triangles.Append(Triangle(model.PriceViewX(strike), 0, TriangleHeight));
+                    break;
+                case Lab12NodeMark.Below:
+                    triangles.Append(Triangle(model.PriceViewX(strike), Height, -TriangleHeight));
+                    break;
+            }
+        }
+
+        _nodes = dots.ToArray();
+        _triangles = triangles.ToString();
+
+        var bars = new System.Text.StringBuilder();
+        var diamonds = new List<string>(model.McCount);
+        for (var m = 0; m < model.McCount && !Compact; m++)
+        {
+            var strike = model.McStrike(m);
+            var price = model.McPrice(m);
+            if (!double.IsFinite(strike) || !double.IsFinite(price))
+            {
+                continue;
+            }
+
+            var x = model.PriceViewX(strike);
+            diamonds.Add(Diamond(x, model.PriceViewY(price)));
+            var half = model.McHalfWidth(m);
+            if (double.IsFinite(half) && half > 0)
+            {
+                var top = model.PriceViewY(price + half);
+                var bottom = model.PriceViewY(price - half);
+                bars.Append(Invariant($"M{F(x)} {F(top)}V{F(bottom)}M{F(x - CapHalf)} {F(top)}H{F(x + CapHalf)}M{F(x - CapHalf)} {F(bottom)}H{F(x + CapHalf)}"));
+            }
+        }
+
+        _bars = bars.ToString();
+        _priceDiamonds = diamonds.ToArray();
+    }
+
+    // The error chart: its labels, the accuracy band, the interpolated error, the node errors and
+    // the Monte Carlo standard errors, each on the log axis with the floor.
+    private void BuildError(Lab12ChartModel model, Lab02StageSvg.AxisLabels strikeX)
+    {
+        _errorGrid = model.ErrorTicks();
+        var errorY = new Lab02StageSvg.AxisLabels(_errorGrid, _errorGrid.Select(Lab12ChartModel.DecadeLabel).ToArray(), AddedLow: false, AddedHigh: false);
+        _errorChars = LabelChars(errorY);
+        _errorX = Lab02StageSvg.AxisText.ForX(strikeX, model.PriceViewX, _errorChars);
+        _errorY = Lab02StageSvg.AxisText.ForY(errorY, model.ErrorViewY, SmallHeight, _errorChars);
+        _errorTitleLines = TitleLines(Text.Lab12.ErrorAxisY, _errorChars, SmallHeight, Lab12ChartModel.SmallPlotMinRem);
+
+        var left = Math.Max(0, model.PriceViewX(Lab12.AccuracyLow * model.Spot));
+        var right = Math.Min(Width, model.PriceViewX(Lab12.AccuracyHigh * model.Spot));
+        _band = model.Spot > 0 && right > left ? (F(left), F(right - left), F(left / Width * 100)) : null;
+
+        _errorLine = Runs(Lab12ChartModel.CurvePointCount, model.CurveStrike, model.CurveError, model.PriceViewX, model.ErrorViewY);
+        _errorDots = Enumerable.Range(0, model.DrawnNodeCount)
+            .Where(d => double.IsFinite(model.NodeError(d)) && model.NodeStrike(d) >= model.StrikeMin && model.NodeStrike(d) <= model.StrikeMax)
+            .Select(d => SmallMark(model.PriceViewX(model.NodeStrike(d)), model.ErrorViewY(model.NodeError(d)), clamp: false))
+            .ToArray();
+        _errorDiamonds = Enumerable.Range(0, model.McCount)
+            .Where(m => double.IsFinite(model.McStrike(m)) && double.IsFinite(model.McStandardError(m)))
+            .Select(m => SmallMark(model.PriceViewX(model.McStrike(m)), model.ErrorViewY(model.McStandardError(m)), clamp: true))
+            .ToArray();
+    }
+
+    // The integrand chart: its labels, the integrand line, the quadrature dots, the truncation line.
+    private void BuildIntegrand(Lab12ChartModel model)
+    {
+        _frequencyGrid = ChartTicks.For(0, model.IntegrandXMax, IntegrandXTicks);
+        _integrandGrid = ChartTicks.For(model.IntegrandYMin, model.IntegrandYMax, YTicks);
+        var frequencyX = LabelsOf(_frequencyGrid, 0, model.IntegrandXMax);
+        var integrandY = LabelsOf(_integrandGrid, model.IntegrandYMin, model.IntegrandYMax);
+        _integrandChars = LabelChars(integrandY);
+        _integrandX = Lab02StageSvg.AxisText.ForX(frequencyX, model.IntegrandViewX, _integrandChars);
+        _integrandY = Lab02StageSvg.AxisText.ForY(integrandY, model.IntegrandViewY, SmallHeight, _integrandChars);
+        _integrandTitleLines = TitleLines(Lab12Text.IntegrandAxisY, _integrandChars, SmallHeight, Lab12ChartModel.SmallPlotMinRem);
+
+        _integrand = Runs(Lab12ChartModel.IntegrandPointCount, model.IntegrandV, model.Integrand, model.IntegrandViewX, model.IntegrandViewY);
+        _quadrature = Enumerable.Range(0, model.QuadratureNodeCount)
+            .Where(j => j * model.FrequencyStep <= model.IntegrandXMax && double.IsFinite(model.Quadrature(j)))
+            .Select(j => SmallMark(model.IntegrandViewX(j * model.FrequencyStep), model.IntegrandViewY(model.Quadrature(j)), clamp: false))
+            .ToArray();
+        var truncation = model.TruncationPoint;
+        _truncation = !model.TruncationBeyondAxis && double.IsFinite(truncation) && truncation >= 0
+            ? (F(model.IntegrandViewX(truncation)), F(model.IntegrandViewX(truncation) / Width * 100))
+            : null;
+    }
+
+    // An axis's label ticks over [min, max]: the grid with both ends added (fourier.js endLabels).
+    private static Lab02StageSvg.AxisLabels LabelsOf(IReadOnlyList<double> grid, double min, double max) =>
+        max > min
+            ? Lab02StageSvg.AxisLabels.Of(grid, ChartTicks.WithEnds(grid, min, max), count: false)
+            : new Lab02StageSvg.AxisLabels([], [], AddedLow: false, AddedHigh: false);
+
+    private static int LabelChars(Lab02StageSvg.AxisLabels axis) =>
+        axis.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    private static string TitleLines(string title, int chars, double height, double minPlotRem = 0) =>
+        ChartYTitle.LinesFor(ChartTitleWidths.For(title), chars * Lab01ChartModel.CharRem, height / Width, minPlotRem);
+
+    // A small plot's mark at the viewBox point (x, y), as percentages of the plot; clamped to the
+    // plot for a mark drawn in the padded box (the diamonds).
+    private static SvgDot SmallMark(double x, double y, bool clamp)
+    {
+        var left = x / Width * 100;
+        var top = y / SmallHeight * 100;
+        return clamp
+            ? new SvgDot(F(Math.Clamp(left, 0, 100)), F(Math.Clamp(top, 0, 100)))
+            : new SvgDot(F(left), F(top));
+    }
+
+    // One polyline's points per run of points whose x and y are finite: a gap where either is not.
+    private static string[] Runs(int count, Func<int, double> x, Func<int, double> y, Func<double, double> viewX, Func<double, double> viewY)
+    {
+        var runs = new List<string>();
+        var run = new List<string>();
+        for (var i = 0; i <= count; i++)
+        {
+            if (i < count && double.IsFinite(x(i)) && double.IsFinite(y(i)))
+            {
+                run.Add(F(viewX(x(i))) + "," + F(viewY(y(i))));
+                continue;
+            }
+
+            if (run.Count > 1)
+            {
+                runs.Add(string.Join(' ', run));
+            }
+
+            run.Clear();
+        }
+
+        return runs.ToArray();
+    }
+
+    // A triangle with its tip on the plot's edge at (x, edge) and its base height further in.
+    private static string Triangle(double x, double edge, double height) =>
+        Invariant($"M{F(x)} {F(edge)}L{F(x + TriangleHalf)} {F(edge + height)}L{F(x - TriangleHalf)} {F(edge + height)}Z");
+
+    // A diamond's points centred at (x, y).
+    private static string Diamond(double x, double y) =>
+        Invariant($"{F(x)},{F(y - DiamondHalf)} {F(x + DiamondHalf)},{F(y)} {F(x)},{F(y + DiamondHalf)} {F(x - DiamondHalf)},{F(y)}");
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // A small chart's heading with FIN-03's Q pill after it.
+    private static RenderFragment Heading(string text) => __builder =>
+    {
+        <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 flex items-center gap-2 text-label font-strong text-text">
+            <span>@text</span>
+            <svg width="@PillSize" height="@PillSize" viewBox="0 0 @PillSize @PillSize" overflow="visible" aria-hidden="true" class="shrink-0">
+                <LabMeasurePillSvg Measure="LabMeasure.Q" X="0" Y="0" />
+            </svg>
+        </span>
+    };
+
+    // The price chart's series inside its clip: the K* marker, the curve, the nodes and, unless
+    // compact or NoData, the Monte Carlo bars and diamonds.
+    private RenderFragment PriceSeries() => __builder =>
+    {
+        @if (!Compact && _kStar is { } kStar)
+        {
+            <line data-kstar x1="@kStar.X" y1="0" x2="@kStar.X" y2="@HeightText" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+        }
+
+        @foreach (var run in _curve)
+        {
+            <polyline data-formula points="@run" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                      class="stroke-theory [stroke-width:var(--quant-stroke-theory)] [stroke-dasharray:var(--quant-dash-theory)]" />
+        }
+
+        @foreach (var dot in _nodes)
+        {
+            <circle data-node cx="@dot.Cx" cy="@dot.Cy" r="@F(NodeRadius)" class="fill-empirical" />
+        }
+
+        @if (_triangles.Length > 0)
+        {
+            <path data-node-off d="@_triangles" class="fill-empirical" />
+        }
+
+        @if (!Compact && !Model.NoData)
+        {
+            <g data-monte-carlo opacity="@(Model.IsProvisional ? "0.45" : "1")">
+                @if (_bars.Length > 0)
+                {
+                    <path data-mc-bars d="@_bars" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+                }
+
+                @foreach (var diamond in _priceDiamonds)
+                {
+                    <polygon data-mc points="@diamond" stroke-width="1" vector-effect="non-scaling-stroke" class="fill-highlight stroke-surface" />
+                }
+            </g>
+        }
+    };
+
+    // The price chart: the caption row, the y title and labels, the plot with the series and its
+    // K* label, the x labels and title.
+    private RenderFragment PriceChart() => __builder =>
+    {
+        var clipId = ClipId("price");
+        <div role="img"
+             aria-label="@PriceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="price"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <div data-price-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @if (Model.Caption(Text.Lab, Text.Lab12) is { } caption)
+                    {
+                        <span data-price-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab12.PriceAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_priceTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab12.PriceAxisY))" />
+
+                @YLabels(_priceY, "col-start-2 row-start-3", _priceChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, Height)
+
+                        <g clip-path="url(#@clipId)">
+                            @PriceSeries()
+                        </g>
+
+                        @Axes(Height, _priceX.Ticks, _priceY.Ticks, Model.PriceViewX, Model.PriceViewY)
+                    </svg>
+
+                    @if (_kStar is { } kStar)
+                    {
+                        <span data-label="kstar" class="absolute top-0.5 ml-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted" style="left:@(kStar.Left)%">@Lab12Text.KStarMarker</span>
+                    }
+                </div>
+
+                @XLabels(_priceX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab12.PriceAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The error chart: the heading with the Q pill, the floor caption, the y title and labels, the
+    // plot with the band, the line, the dots and the diamonds, the band's label, the x labels and title.
+    private RenderFragment ErrorChart() => __builder =>
+    {
+        var clipId = ClipId("error");
+        <div role="img"
+             aria-label="@ErrorChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="error"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab12.ErrorHeading)
+                <div data-error-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @if (Model.FloorCaption(Text.Lab12) is { } caption)
+                    {
+                        <span data-error-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab12.ErrorAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_errorTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab12.ErrorAxisY))" />
+
+                @YLabels(_errorY, "col-start-2 row-start-3", _errorChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" preserveAspectRatio="none" overflow="visible" class="relative block h-auto min-h-32 w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_band is { } band)
+                            {
+                                <rect data-accuracy x="@band.X" y="0" width="@band.Width" height="@SmallHeightText" class="fill-text-muted/10" />
+                            }
+
+                            @foreach (var run in _errorLine)
+                            {
+                                <polyline data-interpolated-error points="@run" fill="none" stroke-width="1" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-empirical" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _errorX.Ticks, _errorY.Ticks, Model.PriceViewX, Model.ErrorViewY)
+                    </svg>
+
+                    @SmallMarks(ErrorDots(), _errorDiamonds.Length > 0 ? ErrorDiamonds() : null)
+
+                    @if (_band is { } label)
+                    {
+                        <span data-label="accuracy" class="absolute top-0.5 ml-1 whitespace-nowrap text-caption text-text-muted" style="left:@(label.Left)%">@Text.Lab12.AccuracyWindowLabel</span>
+                    }
+                </div>
+
+                @XLabels(_errorX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab12.ErrorAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The integrand chart: the heading with K* and the Q pill, the y title and labels, the plot with
+    // the line, the quadrature dots and the truncation line, its label or the end label beyond the
+    // axis, the x labels and title.
+    private RenderFragment IntegrandChart() => __builder =>
+    {
+        var clipId = ClipId("integrand");
+        <div role="img"
+             aria-label="@IntegrandChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="integrand"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab12.IntegrandHeading(Math.Round(Model.IntegrandStrike, ValueDecimals)))
+                <div class="col-span-3 col-start-1 row-start-2 mb-1"></div>
+
+                <ChartYTitle Text="@Lab12Text.IntegrandAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_integrandTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Lab12Text.IntegrandAxisY))" />
+
+                @YLabels(_integrandY, "col-start-2 row-start-3", _integrandChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" preserveAspectRatio="none" overflow="visible" class="relative block h-auto min-h-32 w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @foreach (var run in _integrand)
+                            {
+                                <polyline data-integrand points="@run" fill="none" stroke-width="1.5" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-theory [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+
+                            @if (_truncation is { } truncation)
+                            {
+                                <line data-truncation x1="@truncation.X" y1="0" x2="@truncation.X" y2="@SmallHeightText" stroke-width="1.5" vector-effect="non-scaling-stroke" class="stroke-warning" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _integrandX.Ticks, _integrandY.Ticks, Model.IntegrandViewX, Model.IntegrandViewY)
+                    </svg>
+
+                    @SmallMarks(QuadratureDots(), null)
+
+                    @if (_truncation is { } label)
+                    {
+                        <span data-label="truncation" class="absolute top-0.5 ml-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-warning" style="left:@(label.Left)%">@Lab12Text.TruncationLabel</span>
+                    }
+                    else if (Model.TruncationBeyondAxis)
+                    {
+                        <span data-label="truncation-beyond" class="absolute top-0.5 right-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-warning">@Text.Lab12.TruncationBeyond(Math.Round(Model.TruncationPoint, ValueDecimals))</span>
+                    }
+                </div>
+
+                @XLabels(_integrandX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab12.IntegrandAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A small plot's marks in px over its plot (D6): an unscaled SVG placing each mark by
+    // percentages. The outer box is the plot inflated by PlotClipPx (3px) and clips as the canvas
+    // does; the dots stand in the plot's box, the diamonds in one inset by their half size and
+    // outline (5px), so a diamond clamped to an axis's end stays whole inside the plot.
+    private static RenderFragment SmallMarks(RenderFragment dots, RenderFragment? diamonds) => __builder =>
+    {
+        <div aria-hidden="true" class="pointer-events-none absolute -inset-[3px] overflow-hidden">
+            <div class="absolute inset-[3px]">
+                <svg class="block size-full overflow-visible">@dots</svg>
+            </div>
+            @if (diamonds is not null)
+            {
+                <div class="absolute inset-[8px]">
+                    <svg class="block size-full overflow-visible">@diamonds</svg>
+                </div>
+            }
+        </div>
+    };
+
+    // The error chart's node errors, as percentages of its plot.
+    private RenderFragment ErrorDots() => __builder =>
+    {
+        @foreach (var dot in _errorDots)
+        {
+            <circle data-node-error cx="@(dot.Cx)%" cy="@(dot.Cy)%" r="@F(NodeRadius)" class="fill-empirical" />
+        }
+    };
+
+    // The error chart's Monte Carlo standard errors, each a diamond centred on its point.
+    private RenderFragment ErrorDiamonds() => __builder =>
+    {
+        <g data-monte-carlo opacity="@(Model.IsProvisional ? "0.45" : "1")">
+            @foreach (var diamond in _errorDiamonds)
+            {
+                <svg x="@(diamond.Cx)%" y="@(diamond.Cy)%" overflow="visible" class="overflow-visible">
+                    <polygon data-mc-error points="@DiamondPoints" stroke-width="1" class="fill-highlight stroke-surface" />
+                </svg>
+            }
+        </g>
+    };
+
+    // The integrand chart's quadrature nodes, as percentages of its plot.
+    private RenderFragment QuadratureDots() => __builder =>
+    {
+        @foreach (var dot in _quadrature)
+        {
+            <circle data-quadrature cx="@(dot.Cx)%" cy="@(dot.Cy)%" r="@F(QuadratureRadius)" class="fill-empirical" />
+        }
+    };
+
+    // A y labels' column at placement, chars wide.
+    private static RenderFragment YLabels(Lab02StageSvg.AxisText axis, string placement, int chars) => __builder =>
+    {
+        <div class="relative @placement font-mono text-xs text-text-muted" style="width:@(chars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A plot's x labels' row at row.
+    private static RenderFragment XLabels(Lab02StageSvg.AxisText axis, string row) => __builder =>
+    {
+        <div class="relative col-start-3 @row mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(viewX(tick));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(viewY(tick));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>One point's centre in viewBox units with two decimals, formatted invariant.</summary>
+    public readonly record struct SvgDot(string Cx, string Cy);
+}

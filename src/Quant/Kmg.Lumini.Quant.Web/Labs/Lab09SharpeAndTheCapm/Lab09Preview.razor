@@ -1,0 +1,229 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@implements ILabStage
+@implements IAsyncDisposable
+
+@* LAB09's card preview (spec Q-031, task 6; DEC-33, DEC-239), inside a LabPreview island, as
+   LAB08's card (Lab08Preview): it opens a session from the entry's HeroQuery (v=1&s=3f9a01c2:
+   the defaults, 120 months) and runs it to the end, so the prerender - and the page without
+   script - shows the Completed state as the compact inline SVG (Lab09StageSvg Compact: the
+   scatter's points and its true and OLS lines only, with no axes, labels, captions,
+   decomposition, SML or legend). The hero stays LAB01 (DEC-32): a Hero mode throws.
+
+   Interactive: after the first render the stage module is imported, which renders the canvas
+   in the card's stage box (data-lab-stage) beside the SVG, and the next render registers this
+   preview as an ILabStage and starts it Compact | WhenVisible; never Keyboard, never URL
+   writes, never Share. Each frame asks PreviewPolicy (Card) first, then a compact
+   Lab09StageFrame: a forced draw takes the policy's transition, and the stage runs while either
+   asks for it. The card claims CardPreviewSlot.Shared while it plays (invalidating the previous
+   owner) and releases it when it stops and on disposal; the card's pointer and focus events only
+   record the intent and invalidate. So it is a still of the Completed state that plays once at 4x
+   on hover or focus on a device with hover, and returns to the still on leaving; the compact
+   canvas draws the same points and lines. If the module cannot load or start, the SVG stays. *@
+
+<LabCard Entry="Entry" OnHover="Hover" OnFocus="Focus">
+    <Preview>
+        <div class="[[data-stage-live]_&]:hidden">
+            <Lab09StageSvg Model="_model" Compact="true" IdPrefix="lab09-card" />
+        </div>
+        @if (_moduleLoaded)
+        {
+            <canvas id="@_canvasId" class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+        }
+    </Preview>
+</LabCard>
+
+@code {
+    /// <summary>The island's text, cascaded by LabPreview (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    // Canvas ids, unique among the previews on a page (islands share one runtime).
+    private static int _lastCanvas;
+
+    private Lab09Session _session = null!;
+    private Lab09ChartModel _model = null!;
+    private Lab09StageFrame _frame = null!;
+    private PreviewPolicy _policy = null!;
+    private string _canvasId = string.Empty;
+
+    private bool _moduleLoaded;
+    private bool _startFailed;
+    private int _stageId;
+
+    // The transition of the policy's forced draw in the current frame; null takes the step's own.
+    private Transition? _forcedTransition;
+
+    /// <summary>LAB09's catalogue entry.</summary>
+    [Parameter, EditorRequired]
+    public LabEntry Entry { get; set; } = null!;
+
+    /// <summary>A catalogue card; LAB09 has no hero (DEC-32).</summary>
+    [Parameter]
+    public PreviewMode Mode { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Mode != PreviewMode.Card)
+        {
+            throw new InvalidOperationException("LAB09's preview is a catalogue card only; the hero is LAB01.");
+        }
+
+        _session = Lab09Session.Open(Text, Entry.HeroQuery);
+        _session.Playback.RunToEnd();
+        _session.Refresh();
+        var shown = _session.Shown
+            ?? throw new InvalidOperationException("LAB09's preview state has no result.");
+        _model = Lab09ChartModel.From(shown.Snapshot, shown.Parameters, _session.Computation, compact: true);
+        _frame = new Lab09StageFrame(_session, compact: true);
+        _policy = new PreviewPolicy(Mode, _session.Playback);
+        _canvasId = "lab09-preview-canvas-" + Interlocked.Increment(ref _lastCanvas).ToString(CultureInfo.InvariantCulture);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RendererInfo.IsInteractive || !OperatingSystem.IsBrowser() || _startFailed)
+        {
+            return;
+        }
+
+        if (!_moduleLoaded)
+        {
+            if (!firstRender)
+            {
+                return;
+            }
+
+            try
+            {
+                await LabStageInterop.ImportAsync();
+                _moduleLoaded = true;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _startFailed = true;
+            }
+
+            StateHasChanged();
+            return;
+        }
+
+        if (_stageId != 0)
+        {
+            return;
+        }
+
+        // The canvas is rendered: start the stage on it.
+        _stageId = LabStageRegistry.Shared.Register(this);
+        try
+        {
+            LabStageInterop.Start(_stageId, _canvasId, (int)(StageStartFlags.Compact | StageStartFlags.WhenVisible));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LabStageRegistry.Shared.Unregister(_stageId);
+            _stageId = 0;
+            _startFailed = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool Frame(double timestampMs, StageEnvironment environment)
+    {
+        try
+        {
+            var slot = CardPreviewSlot.Shared;
+            var owns = slot.Owns(_stageId);
+            var decision = _policy.Frame(timestampMs, environment, owns);
+            if (decision.NeedsSlot && !owns)
+            {
+                if (slot.Claim(_stageId) is { } previous)
+                {
+                    Invalidate(previous);
+                }
+            }
+            else if (!decision.NeedsSlot)
+            {
+                slot.Release(_stageId);
+            }
+
+            _forcedTransition = null;
+            if (decision.Draw)
+            {
+                _frame.RequestDraw();
+                _forcedTransition = decision.Transition;
+            }
+
+            var step = _frame.Step(timestampMs, environment, Draw);
+            return decision.KeepRunning || step.KeepRunning;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The module stops this stage on the rethrown error.
+            CardPreviewSlot.Shared.Release(_stageId);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool Shortcut(string key, string focusKind) => false;
+
+    /// <inheritdoc />
+    public bool SliderKey(string parameterId, string key) => false;
+
+    /// <inheritdoc />
+    public bool SliderKeyEnd(string parameterId) => false;
+
+    public ValueTask DisposeAsync()
+    {
+        if (_stageId != 0)
+        {
+            var id = _stageId;
+            _stageId = 0;
+            LabStageRegistry.Shared.Unregister(id);
+            CardPreviewSlot.Shared.Release(id);
+            if (OperatingSystem.IsBrowser())
+            {
+                try
+                {
+                    LabStageInterop.Stop(id);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // The page is going away; the module may be gone with it.
+                }
+            }
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    // The card's pointer and focus intent: recorded, and the policy decides on the next frame.
+    private void Hover(bool over)
+    {
+        _policy.Hover(over);
+        Invalidate(_stageId);
+    }
+
+    private void Focus(bool focused)
+    {
+        _policy.Focus(focused);
+        Invalidate(_stageId);
+    }
+
+    private void Draw(ReadOnlySpan<double> geometry, ReadOnlySpan<int> layout, Transition transition)
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.Draw(_stageId, geometry, layout, (int)(_forcedTransition ?? transition));
+        }
+    }
+
+    private static void Invalidate(int stageId)
+    {
+        if (stageId != 0 && OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.Invalidate(stageId);
+        }
+    }
+}

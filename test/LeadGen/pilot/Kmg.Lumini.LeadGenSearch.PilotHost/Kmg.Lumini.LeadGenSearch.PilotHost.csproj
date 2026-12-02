@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test-only host of the production LeadGenSearch service for the pilot verification fixture
+    (spec LG-020, Contracts). It launches the service's actual entry assembly under
+    WebApplicationFactory on Kestrel, so the real LeadGen BFF can proxy to it, and replaces only
+    its two external source ports - IBusinessSource and IWebsiteSocialDiscovery - with scripted,
+    synthetic ones. Authorization, proof, source policy, admission, quota, persistence and
+    messaging stay the production ones. Never deployed; nothing in production references it.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\LeadGenSearch\Kmg.Lumini.LeadGenSearch.Api\Kmg.Lumini.LeadGenSearch.Api.csproj" />
+  </ItemGroup>
+
+</Project>

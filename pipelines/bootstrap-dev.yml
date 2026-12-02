@@ -1,0 +1,463 @@
+# One-off bootstrap pipeline for the self-hosted k3s `dev` environment.
+#
+# Created by Terraform (terraform/azure-devops/project) as a single pipeline
+# named "Bootstrap DEV". It stands up the stateful / one-off cluster resources
+# that are intentionally OUTSIDE the per-service CD pipelines — currently the
+# in-cluster PostgreSQL, RabbitMQ, Mailpit and the Valkey cache. Run it manually (trigger: none) when bootstrapping the
+# environment; it is idempotent, so re-running is safe.
+#
+# Why separate: services are stateless and re-deployed on every commit (Helm in
+# the per-service CD pipelines); PostgreSQL and RabbitMQ are stateful and stood up once. See
+# docs/Selfhosted/01-K3s-Deployment.md §3.
+
+# Manual only — bootstrap is deliberate, not triggered by commits.
+trigger: none
+pr: none
+
+# Selfhosted agent on the k3s VM (kubectl + node-local kubeconfig).
+pool:
+  name: SH-Ubuntu
+
+# Variable group holding the app secrets (DBs and other resources):
+# postgres-password, rabbitmq-password, caller-token-signing-key,
+# platform-administrator-password, cache-access-password, cache-customer-password,
+# cache-notifications-password, cache-quant-password, cache-leadgensearch-password,
+# places-api-key. Key Vault-linked, created by Terraform
+# (terraform/azure-devops/environments), and authorized for this pipeline only
+# (spec 017). Its values are resolved from the vault at queue time and masked in
+# the logs.
+#
+# Every run applies them: it sets the `lumini` role's password to
+# postgres-password, the broker user's to rabbitmq-password, and restarts the deployments, so rotating a value is a change
+# in Terraform followed by a run of this pipeline.
+variables:
+  - group: secrets-dev
+  - name: namespace
+    value: lumini-dev
+  - name: dbHost
+    value: postgres
+  - name: dbUser
+    value: lumini
+  - name: dbName
+    value: lumini
+  - name: accessSchema
+    value: access
+  - name: customerSchema
+    value: customer
+  - name: notificationsSchema
+    value: notifications
+  - name: leadGenSearchSchema
+    value: leadgensearch
+  # The BFF layer owns a second schema in the same database, under a connection
+  # named after itself (src/Platform/.../BffSchema.cs).
+  - name: bffSchema
+    value: bff
+  # Issuer of the caller token. Not secret, and identical to what the AppHost sets
+  # locally (src/Host/Kmg.Lumini.AppHost/AppHost.cs) — the BFF signs with it, every
+  # service validates against it. The audience is per service and lives in each
+  # service's values overlay: the BFF mints lumini:<cluster id> (spec 015).
+  - name: callerTokenIssuer
+    value: lumini:bff
+  - name: postgresManifest
+    value: deploy/postgres/postgres.dev.yaml
+  # The message broker (spec 022): its user and the manifest. The services reach it by
+  # the headless Service's name, in the same namespace.
+  - name: brokerHost
+    value: rabbitmq
+  - name: brokerUser
+    value: lumini
+  - name: rabbitmqManifest
+    value: deploy/rabbitmq/rabbitmq.dev.yaml
+  # The mail catcher dev sends email to (spec 023). No Secret: it accepts everything.
+  - name: mailpitManifest
+    value: deploy/mailpit/mailpit.dev.yaml
+  # The shared cache (spec 030): the services reach it by the Service's name, in the same
+  # namespace, each as its own ACL user.
+  - name: cacheHost
+    value: cache
+  - name: cacheManifest
+    value: deploy/cache/cache.dev.yaml
+
+stages:
+  - stage: BootstrapDev
+    displayName: Bootstrap DEV cluster resources
+    jobs:
+      - deployment: postgres
+        displayName: Deploy in-cluster PostgreSQL, RabbitMQ, Mailpit and the cache
+        # ADO environment (created by terraform/azure-devops/project); attach an
+        # approval/check here if you want a gate before touching the cluster.
+        # This is the ADO environment, not the k8s namespace (still lumini-dev).
+        environment: dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                # Namespace first (idempotent) so the manifest below has a home.
+                - script: |
+                    set -euo pipefail
+                    kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Ensure namespace
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+
+                # Create/update the postgres Secret from the variable group. Built
+                # client-side and applied, so it is idempotent and the password is
+                # never written to a committed file. This is the StatefulSet's
+                # POSTGRES_PASSWORD (the `lumini` superuser credential).
+                - script: |
+                    set -euo pipefail
+                    kubectl -n "$NS" create secret generic postgres \
+                      --from-literal=POSTGRES_USER="$DB_USER" \
+                      --from-literal=POSTGRES_PASSWORD="$DB_PASSWORD" \
+                      --from-literal=POSTGRES_DB="$DB_NAME" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply postgres Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    DB_USER: $(dbUser)
+                    DB_NAME: $(dbName)
+                    DB_PASSWORD: $(postgres-password)
+
+                # Create/update the Access DB Secret: the full Npgsql connection
+                # string, composed here from the secret password + non-secret parts.
+                # The key is the .NET env-var name (ConnectionStrings__Access ->
+                # GetConnectionString("Access")); the service chart mounts it via
+                # envFromSecrets. Idempotent and client-side, so the password is
+                # never written to a committed file.
+                - script: |
+                    set -euo pipefail
+                    CONN="Host=${DB_HOST};Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};Search Path=${SCHEMA}"
+                    kubectl -n "$NS" create secret generic access-db \
+                      --from-literal=ConnectionStrings__Access="$CONN" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply Access DB Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    DB_HOST: $(dbHost)
+                    DB_NAME: $(dbName)
+                    DB_USER: $(dbUser)
+                    SCHEMA: $(accessSchema)
+                    DB_PASSWORD: $(postgres-password)
+
+                # Create/update the Customer DB Secret. Same database, its own schema
+                # and its own connection name (spec 015).
+                - script: |
+                    set -euo pipefail
+                    CONN="Host=${DB_HOST};Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};Search Path=${SCHEMA}"
+                    kubectl -n "$NS" create secret generic customer-db \
+                      --from-literal=ConnectionStrings__Customer="$CONN" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply Customer DB Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    DB_HOST: $(dbHost)
+                    DB_NAME: $(dbName)
+                    DB_USER: $(dbUser)
+                    SCHEMA: $(customerSchema)
+                    DB_PASSWORD: $(postgres-password)
+
+                # Create/update the Notifications DB Secret. Same database, its own schema
+                # and its own connection name (spec 023).
+                - script: |
+                    set -euo pipefail
+                    CONN="Host=${DB_HOST};Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};Search Path=${SCHEMA}"
+                    kubectl -n "$NS" create secret generic notifications-db \
+                      --from-literal=ConnectionStrings__Notifications="$CONN" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply Notifications DB Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    DB_HOST: $(dbHost)
+                    DB_NAME: $(dbName)
+                    DB_USER: $(dbUser)
+                    SCHEMA: $(notificationsSchema)
+                    DB_PASSWORD: $(postgres-password)
+
+                # Create/update the LeadGenSearch DB Secret. Same database, its own schema
+                # and its own connection name (spec LG-005).
+                - script: |
+                    set -euo pipefail
+                    CONN="Host=${DB_HOST};Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};Search Path=${SCHEMA}"
+                    kubectl -n "$NS" create secret generic leadgensearch-db \
+                      --from-literal=ConnectionStrings__leadgensearch="$CONN" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply LeadGenSearch DB Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    DB_HOST: $(dbHost)
+                    DB_NAME: $(dbName)
+                    DB_USER: $(dbUser)
+                    SCHEMA: $(leadGenSearchSchema)
+                    DB_PASSWORD: $(postgres-password)
+
+                # Create/update the LeadGenSearch Places Secret: the Google Places API key
+                # (spec LG-005), sent only in the X-Goog-Api-Key header. Absent or empty, the
+                # service starts and every search fails as the source being unavailable.
+                - script: |
+                    set -euo pipefail
+                    kubectl -n "$NS" create secret generic leadgensearch-places \
+                      --from-literal=Places__ApiKey="$PLACES_API_KEY" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply LeadGenSearch Places Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    PLACES_API_KEY: $(places-api-key)
+
+                # Create/update the BFF DB Secret. Same database, its own schema and
+                # its own connection name, so the edge holds credentials named after
+                # itself. The BFF throws at startup without this one.
+                - script: |
+                    set -euo pipefail
+                    CONN="Host=${DB_HOST};Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};Search Path=${SCHEMA}"
+                    kubectl -n "$NS" create secret generic bff-db \
+                      --from-literal=ConnectionStrings__bff="$CONN" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply BFF DB Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    DB_HOST: $(dbHost)
+                    DB_NAME: $(dbName)
+                    DB_USER: $(dbUser)
+                    SCHEMA: $(bffSchema)
+                    DB_PASSWORD: $(postgres-password)
+
+                # Create/update the caller-token Secret. One Secret, mounted by the BFF
+                # (which signs) and by every service (which validates), so a rotated
+                # key cannot be applied to one side only. Rotating it invalidates
+                # every token in flight — they live two minutes. It carries no
+                # audience: that is each service's own, in its values overlay.
+                - script: |
+                    set -euo pipefail
+                    kubectl -n "$NS" create secret generic caller-token \
+                      --from-literal=CallerToken__Issuer="$ISSUER" \
+                      --from-literal=CallerToken__SigningKey="$SIGNING_KEY" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply caller-token Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    ISSUER: $(callerTokenIssuer)
+                    SIGNING_KEY: $(caller-token-signing-key)
+
+                # Create/update the Access admin Secret: the seeded administrator's
+                # first password. Applied at startup only while that account has no
+                # usable hash, so changing the password does not let this value
+                # reinstate itself on the next restart. Absent, the service starts and
+                # warns, and nobody can sign in.
+                - script: |
+                    set -euo pipefail
+                    kubectl -n "$NS" create secret generic access-admin \
+                      --from-literal=PlatformAdministrator__Password="$ADMIN_PASSWORD" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply Access administrator Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    ADMIN_PASSWORD: $(platform-administrator-password)
+
+                # Apply the Service + StatefulSet, then wait for it to be ready.
+                - script: |
+                    set -euo pipefail
+                    kubectl apply -f "$MANIFEST"
+                    kubectl -n "$NS" rollout status statefulset/postgres --timeout=180s
+                  displayName: Apply PostgreSQL workload
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    MANIFEST: $(postgresManifest)
+
+                # Make the `lumini` role's password equal to postgres-password. The
+                # image applies POSTGRES_PASSWORD only when it initializes an empty
+                # data directory, so without this a rotated value would reach the
+                # connection strings but not the database. psql connects over the
+                # pod's local socket, which the official image trusts, so the old
+                # password is not needed. The SQL goes in on stdin: the password is
+                # never in an argument list. Idempotent.
+                - script: |
+                    set -euo pipefail
+                    printf "ALTER ROLE \"%s\" WITH PASSWORD '%s';\n" "$DB_USER" "$DB_PASSWORD" \
+                      | kubectl -n "$NS" exec -i postgres-0 -- psql -v ON_ERROR_STOP=1 -q -U "$DB_USER" -d "$DB_NAME"
+                  displayName: Set the database role password
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    DB_USER: $(dbUser)
+                    DB_NAME: $(dbName)
+                    DB_PASSWORD: $(postgres-password)
+
+                # Create/update the rabbitmq Secret: the broker's own user, applied by
+                # the image when it initializes an empty data directory. Same pattern as
+                # the postgres Secret.
+                - script: |
+                    set -euo pipefail
+                    kubectl -n "$NS" create secret generic rabbitmq \
+                      --from-literal=RABBITMQ_DEFAULT_USER="$BROKER_USER" \
+                      --from-literal=RABBITMQ_DEFAULT_PASS="$BROKER_PASSWORD" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply rabbitmq Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    BROKER_USER: $(brokerUser)
+                    BROKER_PASSWORD: $(rabbitmq-password)
+
+                # Create/update the messaging Secret: the broker's connection string, the
+                # one Access and Customer mount (ConnectionStrings__messaging ->
+                # GetConnectionString("messaging"), the AppHost resource name locally).
+                - script: |
+                    set -euo pipefail
+                    kubectl -n "$NS" create secret generic messaging \
+                      --from-literal=ConnectionStrings__messaging="amqp://${BROKER_USER}:${BROKER_PASSWORD}@${BROKER_HOST}:5672" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply messaging Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    BROKER_HOST: $(brokerHost)
+                    BROKER_USER: $(brokerUser)
+                    BROKER_PASSWORD: $(rabbitmq-password)
+
+                # Apply the broker's Service + StatefulSet, then wait for it to be ready.
+                - script: |
+                    set -euo pipefail
+                    kubectl apply -f "$MANIFEST"
+                    kubectl -n "$NS" rollout status statefulset/rabbitmq --timeout=300s
+                  displayName: Apply RabbitMQ workload
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    MANIFEST: $(rabbitmqManifest)
+
+                # Make the broker user's password equal to rabbitmq-password: like
+                # Postgres, the image applies RABBITMQ_DEFAULT_PASS only to an empty data
+                # directory. The password goes in on stdin, so it is in no argument list
+                # on the agent and in no log; a shell in the broker's container reads it
+                # and hands it to rabbitmqctl there. rabbitmqctl's own prompt, used when
+                # the password is left out, never returns under `kubectl exec -i` (with
+                # or without a trailing newline), so it cannot read stdin itself.
+                # Idempotent.
+                - script: |
+                    set -euo pipefail
+                    printf '%s\n' "$BROKER_PASSWORD" \
+                      | kubectl -n "$NS" exec -i rabbitmq-0 -- \
+                          sh -c 'IFS= read -r p; exec rabbitmqctl --quiet change_password "$1" "$p"' sh "$BROKER_USER"
+                  displayName: Set the broker user password
+                  timeoutInMinutes: 5
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    BROKER_USER: $(brokerUser)
+                    BROKER_PASSWORD: $(rabbitmq-password)
+
+                # Apply the mail catcher (spec 023): Notifications sends to it in dev, so no
+                # email leaves the environment. Stateless and Secret-free.
+                - script: |
+                    set -euo pipefail
+                    kubectl apply -f "$MANIFEST"
+                    kubectl -n "$NS" rollout status deployment/mailpit --timeout=300s
+                  displayName: Apply Mailpit workload
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    MANIFEST: $(mailpitManifest)
+
+                # Render the cache's ACL file into the Secret `cache-acl` (spec 030): the
+                # `default` user off and one user per service, each with only the commands
+                # and keys it needs. The file holds SHA-256 hashes, never a password; each
+                # password goes to sha256sum on stdin, so it is in no argument list. The
+                # cache reads the file at start only: the restart at the end applies a change.
+                - script: |
+                    set -euo pipefail
+                    hash() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+                    base='resetchannels -@all +@connection +info'
+                    acl=$(mktemp)
+                    trap 'rm -f "$acl"' EXIT
+                    {
+                      echo 'user default off'
+                      echo "user access on #$(hash "$ACCESS_PASSWORD") $base ~* +get +set +setex +psetex +del +unlink"
+                      echo "user customer on #$(hash "$CUSTOMER_PASSWORD") $base %R~authz-* +get"
+                      echo "user notifications on #$(hash "$NOTIFICATIONS_PASSWORD") $base %R~authz-* +get"
+                      echo "user quant on #$(hash "$QUANT_PASSWORD") $base %R~app-context:a2000000-0000-0000-0000-000000000002 +get"
+                      echo "user leadgensearch on #$(hash "$LEADGENSEARCH_PASSWORD") $base %R~authz-* +get"
+                    } > "$acl"
+                    kubectl -n "$NS" create secret generic cache-acl \
+                      --from-file=users.acl="$acl" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                  displayName: Apply cache-acl Secret
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    ACCESS_PASSWORD: $(cache-access-password)
+                    CUSTOMER_PASSWORD: $(cache-customer-password)
+                    NOTIFICATIONS_PASSWORD: $(cache-notifications-password)
+                    QUANT_PASSWORD: $(cache-quant-password)
+                    LEADGENSEARCH_PASSWORD: $(cache-leadgensearch-password)
+
+                # Apply the cache's Service + Deployment, then wait for it to be ready.
+                - script: |
+                    set -euo pipefail
+                    kubectl apply -f "$MANIFEST"
+                    kubectl -n "$NS" rollout status deployment/cache --timeout=180s
+                  displayName: Apply cache workload
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    MANIFEST: $(cacheManifest)
+
+                # Create/update the per-service cache Secrets: each one's connection string as
+                # its own ACL user (ConnectionStrings__cache -> GetConnectionString("cache"),
+                # the AppHost resource name locally). quant-cache is mounted by Quant.Bff
+                # (spec Q-058).
+                - script: |
+                    set -euo pipefail
+                    apply() {
+                      kubectl -n "$NS" create secret generic "$1-cache" \
+                        --from-literal=ConnectionStrings__cache="${CACHE_HOST}:6379,user=$1,password=$2,abortConnect=false" \
+                        --dry-run=client -o yaml | kubectl apply -f -
+                    }
+                    apply access "$ACCESS_PASSWORD"
+                    apply customer "$CUSTOMER_PASSWORD"
+                    apply notifications "$NOTIFICATIONS_PASSWORD"
+                    apply quant "$QUANT_PASSWORD"
+                    apply leadgensearch "$LEADGENSEARCH_PASSWORD"
+                  displayName: Apply the services' cache Secrets
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)
+                    CACHE_HOST: $(cacheHost)
+                    ACCESS_PASSWORD: $(cache-access-password)
+                    CUSTOMER_PASSWORD: $(cache-customer-password)
+                    NOTIFICATIONS_PASSWORD: $(cache-notifications-password)
+                    QUANT_PASSWORD: $(cache-quant-password)
+                    LEADGENSEARCH_PASSWORD: $(cache-leadgensearch-password)
+
+                # Services read their Secrets with envFrom, at start only, so restart
+                # every deployment for the values applied above to take effect. On a
+                # first bootstrap nothing is deployed yet, and there is nothing to do.
+                - script: |
+                    set -euo pipefail
+                    deployments=$(kubectl -n "$NS" get deployments -o name)
+                    if [ -z "$deployments" ]; then
+                      echo "No deployments in $NS; nothing to restart."
+                      exit 0
+                    fi
+                    for d in $deployments; do
+                      kubectl -n "$NS" rollout restart "$d"
+                    done
+                    for d in $deployments; do
+                      kubectl -n "$NS" rollout status "$d" --timeout=300s
+                    done
+                  displayName: Restart the deployments
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    NS: $(namespace)

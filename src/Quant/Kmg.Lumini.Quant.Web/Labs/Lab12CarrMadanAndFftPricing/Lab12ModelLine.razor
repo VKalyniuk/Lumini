@@ -1,0 +1,52 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB12's shared-model line (spec Q-040, Page and island; FIN-05, question 8): the stage's
+   heading, directly above the price chart - the Q badge (FIN-03, rule 4), then "European call
+   price · geometric Brownian motion, no dividends · S₀ = … · r = … % · σ = … % · T = … years"
+   (Text.Lab12.SharedModelLine), rate and σ in percent (FIN-02). No chart repeats the parameters.
+   The island hands each new state over with Show, which renders this line alone, so it follows a
+   drag without rendering the island or the stage (spec Q-009, rule 22). *@
+
+<p data-shared-model class="mb-3 flex flex-wrap items-center gap-2 text-label text-text">
+    <LabMeasureBadge Measure="LabMeasure.Q" />
+    <span>@_text</span>
+</p>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private string _text = string.Empty;
+    private Lab12Parameters? _shown;
+
+    /// <summary>The parameters shown first, and after the island re-opens from a new query.</summary>
+    [Parameter, EditorRequired]
+    public Lab12Parameters Parameters { get; set; } = null!;
+
+    protected override void OnParametersSet() => Set(Parameters);
+
+    /// <summary>Shows the line of <paramref name="parameters"/>, rendering this line alone when it changed.</summary>
+    public void Show(Lab12Parameters parameters)
+    {
+        if (Set(parameters))
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private bool Set(Lab12Parameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (Equals(parameters, _shown))
+        {
+            return false;
+        }
+
+        _shown = parameters;
+        var text = Text.Lab12.SharedModelLine(parameters);
+        var changed = !string.Equals(text, _text, StringComparison.Ordinal);
+        _text = text;
+        return changed;
+    }
+}

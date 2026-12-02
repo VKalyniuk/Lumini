@@ -1,0 +1,12 @@
+{
+  "name": "quant-perf",
+  "private": true,
+  "type": "module",
+  "description": "Measures the Quant LAB01 page (spec Q-009). Playwright drives the system Chrome from outside the page; nothing here is served to a browser and nothing runs in CI.",
+  "scripts": {
+    "measure": "node measure.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

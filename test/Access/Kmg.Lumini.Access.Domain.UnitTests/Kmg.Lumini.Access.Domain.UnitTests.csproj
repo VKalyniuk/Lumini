@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Access\Kmg.Lumini.Access.Domain\Kmg.Lumini.Access.Domain.csproj" />
+  </ItemGroup>
+
+  <!-- Disambiguate the domain ApplicationId from the BCL's System.ApplicationId. -->
+  <ItemGroup>
+    <Using Include="Kmg.Lumini.Access.Domain.Applications.ApplicationId" Alias="ApplicationId" />
+  </ItemGroup>
+
+</Project>

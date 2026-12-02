@@ -1,0 +1,245 @@
+@page "/leads"
+@using Kmg.Lumini.LeadGenSearch.Sdk.Leads
+@inject ILeadApi LeadApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    The Leads list page: it only lists, and only the leads of the organization the caller stands
+    in, one server page at a time in the server's order, optionally narrowed to one status. A row
+    opens the lead's detail page; "New lead" opens the create page. A lead is a reference, so a
+    row names no business. It never loads a search: a member granted only Leads works here. See
+    CLAUDE.md, the list page and detail page rules, and spec LG-009, R2, R3. Status and exact
+    saved reference filters narrow the list on the server only on Apply and are dropped when the
+    organization changes (spec LG-031). The Sort by order is applied, cleared and dropped with
+    them (spec LG-032). The applied filters, order and page ride the list address, so Back,
+    Forward and a reload show the same list again (spec LG-033).
+*@
+
+<PageTitle>Leads</PageTitle>
+
+<div class="max-w-4xl">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-3xl font-bold text-ink" tabindex="-1">@LeadMessages.ListHeading</h1>
+            <p class="mt-2 text-muted">@LeadMessages.SavedIn(Auth.ActiveOrganizationName)</p>
+        </div>
+        @if (Controls.ShowsNew)
+        {
+            <a href="@LeadNavigation.New"
+               class="rounded bg-ink px-4 py-2 text-sm font-medium text-page">@LeadMessages.NewLabel</a>
+        }
+    </div>
+
+    @if (history is not null)
+    {
+        @* Filters change the list only on Apply; Enter in the reference field applies them too (spec LG-031, R4). *@
+        <form class="mt-6 flex flex-wrap items-end gap-3" @onsubmit="() => RunAsync(list!.ApplyAsync)">
+            <div class="flex flex-col gap-1">
+                <label for="lead-status-filter" class="text-sm font-medium text-ink">@LeadMessages.StatusFilterLabel</label>
+                <select id="lead-status-filter" @bind="history.Filters.Status"
+                        class="rounded border border-line bg-page px-2 py-2 text-sm text-ink">
+                    <option value="">@LeadMessages.AllStatuses</option>
+                    @foreach (var status in Enum.GetValues<LeadStatus>())
+                    {
+                        <option value="@status">@LeadMessages.Status(status)</option>
+                    }
+                </select>
+            </div>
+            <div class="flex flex-col gap-1">
+                <label for="lead-reference-filter" class="text-sm font-medium text-ink">@LeadMessages.ReferenceFilterLabel</label>
+                <input id="lead-reference-filter" type="search" @bind="history.Filters.Reference"
+                       aria-describedby="lead-reference-filter-hint lead-reference-filter-error"
+                       aria-invalid="@(history.Filters.ReferenceError is null ? "false" : "true")"
+                       class="rounded border border-line bg-page px-2 py-2 text-sm text-ink" />
+                <span id="lead-reference-filter-hint" class="text-xs text-muted">@LeadMessages.ReferenceFilterHint</span>
+            </div>
+            @* The order is applied with the filters and kept by paging (spec LG-032, R3). *@
+            <div class="flex flex-col gap-1">
+                <label for="lead-sort" class="text-sm font-medium text-ink">@LeadMessages.SortLabel</label>
+                <select id="lead-sort" @bind="history.Filters.Sort.Order"
+                        class="rounded border border-line bg-page px-2 py-2 text-sm text-ink">
+                    @foreach (var order in LeadSortState.Options)
+                    {
+                        <option value="@order">@LeadMessages.SortOrder(order)</option>
+                    }
+                </select>
+            </div>
+            <button type="submit"
+                    class="rounded bg-ink px-3 py-2 text-sm font-medium text-page">@LeadMessages.ApplyFilters</button>
+            <button type="button" @onclick="() => RunAsync(list!.ClearAsync)"
+                    class="rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.ClearFilters</button>
+        </form>
+        @if (history.Filters.ReferenceError is not null)
+        {
+            <p id="lead-reference-filter-error" class="mt-2 text-sm text-ink" role="alert">@history.Filters.ReferenceError</p>
+        }
+    }
+
+    @if (history is null || history.State == LeadHistoryState.Loading)
+    {
+        <p class="mt-6 text-muted" role="status" aria-live="polite">@LeadMessages.ListLoading</p>
+    }
+    else if (history.State == LeadHistoryState.Error)
+    {
+        <div class="mt-6 space-y-3">
+            <p class="text-sm text-ink" role="alert">@history.Problem?.Message</p>
+            @if (history.Problem?.Recovery == LeadRecovery.Retry)
+            {
+                <button type="button" @onclick="() => RunAsync(list!.RetryAsync)"
+                        class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+            }
+        </div>
+    }
+    else if (history.State == LeadHistoryState.Empty)
+    {
+        <p class="mt-6 text-muted" role="status">@LeadMessages.ListEmpty</p>
+    }
+    else if (history.State == LeadHistoryState.NoMatch)
+    {
+        <div class="mt-6 space-y-3">
+            <p class="text-muted" role="status">@LeadMessages.ListNoMatch</p>
+            <button type="button" @onclick="() => RunAsync(list!.ClearAsync)"
+                    class="rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.ClearFilters</button>
+        </div>
+    }
+    else
+    {
+        <div class="mt-6 overflow-x-auto">
+            <table class="w-full border-collapse text-left text-sm">
+                <thead>
+                    <tr class="border-b border-line text-muted">
+                        <th class="py-2 pr-4 font-medium">@LeadMessages.ReferenceLabel</th>
+                        <th class="py-2 pr-4 font-medium">@LeadMessages.SourceLabel</th>
+                        <th class="py-2 pr-4 font-medium">@LeadMessages.StatusLabel</th>
+                        <th class="py-2 pr-4 font-medium">@LeadMessages.CreatedLabel</th>
+                        <th class="py-2 font-medium">@LeadMessages.UpdatedLabel</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in history.Rows)
+                    {
+                        <tr class="cursor-pointer border-b border-line"
+                            @onclick="() => Navigation.NavigateTo(row.DetailPath)">
+                            <td class="py-2 pr-4">
+                                <a href="@row.DetailPath" class="text-ink hover:underline"
+                                   @onclick:stopPropagation="true">@LeadMessages.SavedBusiness <span class="break-all text-muted">@row.Reference</span></a>
+                            </td>
+                            <td class="py-2 pr-4 text-muted">@row.Source</td>
+                            <td class="py-2 pr-4 text-muted">@row.StatusText</td>
+                            <td class="py-2 pr-4 text-muted">@row.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="py-2 text-muted">@row.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <span class="text-muted" role="status">@LeadMessages.ListRange(history.Skip, history.Rows.Count, history.TotalCount)</span>
+            <div class="flex gap-2">
+                <button type="button" disabled="@(!history.HasPrevious)" @onclick="() => RunAsync(list!.PreviousAsync)"
+                        class="rounded border border-line px-3 py-2 text-ink disabled:opacity-50">Previous</button>
+                <button type="button" disabled="@(!history.HasNext)" @onclick="() => RunAsync(list!.NextAsync)"
+                        class="rounded border border-line px-3 py-2 text-ink disabled:opacity-50">Next</button>
+                <button type="button" @onclick="() => RunAsync(list!.RefreshAsync)"
+                        class="rounded border border-line px-3 py-2 text-ink">Refresh</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private LeadHistory? history;
+    private LeadListNavigationState? list;
+
+    private LeadControls Controls => LeadNavigation.ControlsFor(Auth.Grants);
+
+    private LeadListContext Context => new(Auth.ActiveOrganizationId, Auth.Email, Auth.Grants.ShowsLeads);
+
+    private string CurrentAddress => Navigation.ToBaseRelativePath(Navigation.Uri);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Redirect())
+        {
+            return;
+        }
+
+        Auth.Changed += OnAuthChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+        history = new LeadHistory(LeadApi);
+        list = new LeadListNavigationState(history, (address, replace) => Navigation.NavigateTo(address, replace: replace));
+
+        // The address the caller opened - a link, a reload, Back from a lead - names the list's
+        // intent once the session has settled; until then the list waits (spec LG-033, R3, R4).
+        if (Auth.Status == AuthStatus.Ready)
+        {
+            await RunAsync(() => list.ContextAsync(Context, CurrentAddress));
+        }
+    }
+
+    // Grants, or where the caller stands, changed: send them away if the list is no longer
+    // theirs; the first settled session adopts the address, and a later change of organization,
+    // session or Read starts over at the bare list address (spec LG-033, R4).
+    private void OnAuthChanged() => InvokeAsync(async () =>
+    {
+        if (Auth.Status != AuthStatus.Ready || Redirect() || list is null)
+        {
+            return;
+        }
+
+        var reload = RunAsync(() => list.ContextAsync(Context, CurrentAddress));
+        StateHasChanged();
+        await reload;
+        StateHasChanged();
+    });
+
+    // Back, Forward, or a link to another list address: the list follows the address.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => InvokeAsync(async () =>
+    {
+        if (list is null)
+        {
+            return;
+        }
+
+        var reload = RunAsync(() => list.LocationChangedAsync(Navigation.ToBaseRelativePath(args.Location)));
+        StateHasChanged();
+        await reload;
+        StateHasChanged();
+    });
+
+    // A 401 or 403 says the session or the grants changed: they are asked for again, and the
+    // gate or the guard above takes the caller where they now belong (LG-006's token policy).
+    private async Task RunAsync(Func<Task> load)
+    {
+        await load();
+
+        if (history?.Problem?.Recovery is LeadRecovery.RefreshSession or LeadRecovery.RefreshPermissions)
+        {
+            await Auth.RefreshAsync();
+        }
+    }
+
+    private bool Redirect()
+    {
+        var destination = LeadNavigation.RedirectFor(Navigation.ToBaseRelativePath(Navigation.Uri), Auth.Grants);
+
+        if (destination is null)
+        {
+            return false;
+        }
+
+        Navigation.NavigateTo(destination, replace: true);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        Auth.Changed -= OnAuthChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+        list?.Dispose();
+        history?.Dispose();
+    }
+}

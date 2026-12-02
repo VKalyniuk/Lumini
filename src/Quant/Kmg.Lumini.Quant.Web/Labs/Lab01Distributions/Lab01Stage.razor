@@ -1,0 +1,67 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* The stage (spec Q-006, Page and island): the chart only. Until the stage module draws, it is
+   the inline SVG of Lab01StageSvg; once the module is loaded the island also renders the canvas
+   in the same box, hidden, and the module's first draw sets data-stage-live on the box
+   (data-lab-stage), which hides the SVG and shows the canvas. Either is described by the
+   readouts' summary and table (A11Y-05); the legend (Lab01StageLegend) says how sample and
+   theory are drawn, for the shown result's distribution, which the island hands it through
+   ShowDistribution when the shown result moves on, refreshing the legend alone (spec Q-009, task
+   13a). The canvas carries the axis titles and the stage tag's templates (spec Q-009, DEC-44:
+   preview wide and narrow, updating) as data attributes, so the module draws words from Text/
+   and holds no copy of its own; the tag lives only on the canvas, never in the SVG. The legend
+   starts under the SVG's plot's left edge: the y title's line, the y labels' column and two gaps
+   (PlotInsetRem, the stage geometry table in Lab01ChartModel). *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab01StageSvg Model="Model" DescribedBy="lab01-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab01Chart.ChartLabel"
+                aria-describedby="lab01-summary"
+                data-axis-x="@Text.Lab01Chart.AxisX"
+                data-axis-density="@Text.Lab01Chart.AxisYDensity"
+                data-axis-frequency="@Text.Lab01Chart.AxisYFrequency"
+                data-axis-mass="@Text.Lab01Chart.AxisYProbabilityMass"
+                data-tag-preview-wide="@Text.Lab01.PreviewTagWide"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab01StageLegend @ref="_legend" Discrete="Discrete" Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The chart the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab01ChartModel Model { get; set; } = null!;
+
+    /// <summary>The island's text, cascaded by Lab01Lab (spec Q-059, R13).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    // The legend's left padding in rem, invariant.
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Model.YLabelChars()).ToString("0.###", CultureInfo.InvariantCulture);
+
+    private Lab01StageLegend? _legend;
+
+    /// <summary>Whether the shown result's distribution is discrete; the legend follows it.</summary>
+    [Parameter]
+    public bool Discrete { get; set; }
+
+    /// <summary>
+    /// Points the legend at a discrete or a continuous distribution, rendering the legend alone
+    /// when that changed - not the stage, whose SVG stays the one drawn before the canvas.
+    /// </summary>
+    public void ShowDistribution(bool discrete) => _legend?.Show(discrete);
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+}

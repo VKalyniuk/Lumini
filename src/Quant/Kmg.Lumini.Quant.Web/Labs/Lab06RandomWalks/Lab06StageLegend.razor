@@ -1,0 +1,62 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB06's stage legend (spec Q-022, Legend; DEC-140): one, after all three charts - under the
+   positions and time row from a 768 px viewport, under the time chart below - in three labelled
+   groups in chart order: "Paths" (path 1 highlighted, the other paths, the dashed expected
+   position, the shaded band), "Positions" (the filled bars, the outlined binomial markers), "Time
+   above 0" (the filled bars, the dashed arcsine curve, p = 0.5 only). Meaning never by colour
+   alone: each swatch draws its real stroke, fill or marker and is named. No entry depends on the
+   shown result, so the island never refreshes it. *@
+
+<figcaption class="mt-3 flex flex-col gap-2 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    <div data-legend-group="paths" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab06.LegendPathsGroup</span>
+        <span data-legend="highlight" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-2 border-highlight"></span>
+            <span class="normal-case">@Text.Lab06.LegendHighlight</span>
+        </span>
+        <span data-legend="others" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t border-empirical opacity-(--quant-others-alpha)"></span>
+            <span class="normal-case">@Text.Lab06.LegendOtherPaths</span>
+        </span>
+        <span data-legend="mean" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab06.LegendMeanLine</span>
+        </span>
+        <span data-legend="band" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="relative inline-block h-3 w-5 border-y border-theory"><span class="absolute inset-0 bg-theory opacity-(--quant-band-fill-alpha)"></span></span>
+            <span class="normal-case">@Text.Lab06.LegendBand</span>
+        </span>
+    </div>
+    <div data-legend-group="positions" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab06.LegendPositionsGroup</span>
+        <span data-legend="position-bars" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+            <span class="normal-case">@Text.Lab06.LegendPositionBars</span>
+        </span>
+        <span data-legend="position-masses" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-3 rounded-full border-(length:--quant-stroke-theory) border-theory"></span>
+            <span class="normal-case">@Text.Lab06.LegendPositionMasses</span>
+        </span>
+    </div>
+    <div data-legend-group="time" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab06.LegendTimeGroup</span>
+        <span data-legend="time-bars" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+            <span class="normal-case">@Text.Lab06.LegendTimeBars</span>
+        </span>
+        <span data-legend="arcsine" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab06.LegendArcsine</span>
+        </span>
+    </div>
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+}

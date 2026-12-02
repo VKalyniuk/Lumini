@@ -1,0 +1,15 @@
+@page "/"
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+@* The root opens the search history when the caller may read searches, otherwise the Leads
+   (spec LG-009, R1); the gate has already sent anybody who cannot work here elsewhere, and the
+   list's own guard decides the rest. *@
+
+<PageTitle>LeadGen</PageTitle>
+
+<p class="text-muted" role="status">Loading...</p>
+
+@code {
+    protected override void OnInitialized() => Navigation.NavigateTo(Auth.Grants.Landing, replace: true);
+}

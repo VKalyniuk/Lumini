@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <!-- Builds an in-memory IConfiguration for the AddApplication composition tests. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Access\Kmg.Lumini.Access.Application\Kmg.Lumini.Access.Application.csproj" />
+  </ItemGroup>
+
+  <!-- Disambiguate the domain ApplicationId from the BCL's System.ApplicationId. -->
+  <ItemGroup>
+    <Using Include="Kmg.Lumini.Access.Domain.Applications.ApplicationId" Alias="ApplicationId" />
+  </ItemGroup>
+
+</Project>

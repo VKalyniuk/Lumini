@@ -1,0 +1,123 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB08's stage legend (spec Q-029, Legend; DEC-218..220): one, after every chart, in labelled
+   groups in chart order: "Paths" (path 1 highlighted, the other paths, the dashed GBM twins - with
+   the overlay on -, the dashed mean S₀ + νt, the shaded band), "Distribution" (the filled bars, the
+   dashed normal density, the tint below 0), "Increments" - with the increments on - (the filled
+   shock bars, the dashed N(0, 1), the lines of Var(Wₜ) and the mean of Wₜ, the dashed t and 0).
+   Meaning never by colour alone: each swatch draws its real stroke, fill or tint and is named. Only
+   the twins entry and the increments group depend on the state, on gbm and incr; the island hands
+   a change of either over with Show, which renders this legend alone (as LAB07's ShowBars). *@
+
+<figcaption class="mt-3 flex flex-col gap-2 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    <div data-legend-group="paths" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab08.LegendPathsGroup</span>
+        <span data-legend="highlight" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-2 border-highlight"></span>
+            <span class="normal-case">@Text.Lab08.LegendHighlight</span>
+        </span>
+        <span data-legend="others" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t border-empirical opacity-(--quant-others-alpha)"></span>
+            <span class="normal-case">@Text.Lab08.LegendOtherPaths</span>
+        </span>
+        @if (_showsGbm)
+        {
+            <span data-legend="twins" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t border-dashed border-text-muted [opacity:var(--quant-twins-alpha,1)]"></span>
+                <span class="normal-case">@Text.Lab08.LegendGbmTwins</span>
+            </span>
+        }
+        <span data-legend="mean" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab08.LegendMeanLine</span>
+        </span>
+        <span data-legend="band" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="relative inline-block h-3 w-5 border-y border-theory"><span class="absolute inset-0 bg-theory opacity-(--quant-band-fill-alpha)"></span></span>
+            <span class="normal-case">@Text.Lab08.LegendBand</span>
+        </span>
+    </div>
+    <div data-legend-group="distribution" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab08.LegendDistributionGroup</span>
+        <span data-legend="price-bars" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+            <span class="normal-case">@Text.Lab08.LegendPriceBars</span>
+        </span>
+        <span data-legend="normal-density" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab08.LegendNormalDensity</span>
+        </span>
+        <span data-legend="below-zero" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 bg-negative/30"></span>
+            <span class="normal-case">@Text.Lab08.LegendBelowZero</span>
+        </span>
+    </div>
+    @if (_showsIncrements)
+    {
+        <div data-legend-group="increments" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <span class="font-strong text-text">@Text.Lab08.LegendIncrementsGroup</span>
+            <span data-legend="shock-bars" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+                <span class="normal-case">@Text.Lab08.LegendShockBars</span>
+            </span>
+            <span data-legend="standard-normal" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                <span class="normal-case">@Text.Lab08.LegendStandardNormal</span>
+            </span>
+            <span data-legend="moment-lines" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-flex flex-col gap-0.5">
+                    <span class="inline-block w-5 border-t-2 border-empirical"></span>
+                    <span class="inline-block w-5 border-t border-text-muted"></span>
+                </span>
+                <span class="normal-case">@Text.Lab08.LegendMomentLines</span>
+            </span>
+            <span data-legend="moment-theory" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                <span class="normal-case">@Text.Lab08.LegendMomentTheory</span>
+            </span>
+        </div>
+    }
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private bool _showsGbm;
+    private bool _showsIncrements;
+    private (bool Gbm, bool Increments)? _last;
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+
+    /// <summary>Whether the twins entry is shown: the GBM twins drawn (flag bit 2), as of the stage's render.</summary>
+    [Parameter]
+    public bool ShowsGbm { get; set; }
+
+    /// <summary>Whether the increments group is shown: the increments on, as of the stage's render.</summary>
+    [Parameter]
+    public bool ShowsIncrements { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The parameters from a render of the stage are the ones Show already showed, unless the
+        // island re-opened from a new query.
+        if (_last != (ShowsGbm, ShowsIncrements))
+        {
+            _last = (ShowsGbm, ShowsIncrements);
+            _showsGbm = ShowsGbm;
+            _showsIncrements = ShowsIncrements;
+        }
+    }
+
+    /// <summary>Shows or hides the twins entry and the increments group, and renders this legend alone when either changed.</summary>
+    public void Show(bool gbm, bool increments)
+    {
+        if (gbm != _showsGbm || increments != _showsIncrements)
+        {
+            _showsGbm = gbm;
+            _showsIncrements = increments;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+}

@@ -1,0 +1,525 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB13's readouts (spec Q-064, rule 4; the copy's Readouts and Island text; DEC-45, DEC-54) and
+   the stage's text alternative (A11Y-04, A11Y-05): a summary sentence both charts are described by,
+   then Points, "{k} / {n} points"; the rows in the copy's order, each sample value against its
+   theory - Covariance, Correlation r against rho, Variance of X, Variance of Y, Points in the slice
+   (no theory: "—" with "A count has no theory value."), Mean of Y in the slice, SD of Y in the
+   slice -; then the covariance matrix Sigma and the Cholesky factor L, each a 2 x 2 grid in a
+   sample and a theory column, side by side from 768 px and stacked below, L's upper-right entry a
+   literal 0, and each entry read by a screen reader as "Sample Sigma, row i, column j: value"
+   (Lab13ReadoutRoll.MatrixEntryName). Three significant digits in tabular figures; an undefined
+   value is "—" with its reason on hover and focus (the copy's reasons; the slice theory outside the
+   normal family its note, LAB13-5). Covariance, r and the matrices always read the correlated
+   sample; the slice rows follow the shown pair (Q-063 Domain 7). In the DEC-54 state the sample
+   values show "—" with "Too many draws to compute in advance." (the prerender) or "Computing…"
+   (live, until the first complete frame) while the points and the theory values keep their
+   values (Lab13ReadoutRoll.AboveLevel), and the summary is the above-level one.
+
+   As LAB09's (Lab09Readouts): the island hands each new state over with Update or UpdatePending
+   (never by rendering), the numbers roll on a discrete change and the island ticks this component
+   alone while they do; Flush renders it once per frame only when owed (spec Q-012, rule 2). A
+   rolling number is hidden from assistive technology and its final value read instead. A
+   provisional value (DEC-45) is muted after "≈"; every markable readout keeps its "≈" in place,
+   hidden while final, so nothing shifts when a mark comes or goes. The polite live region
+   (LabLiveRegion) holds what ReadoutAnnouncer hands out.
+
+   Below 768 px, with script, the phone strip (Lab13ReadoutRoll.PhoneStrip: Points, "r | ρ", In the
+   slice) stands first and the summary, the rows and the matrices hide behind "All readouts", as
+   LAB09's; the stage's aria-describedby still names the summary while it is hidden. *@
+
+<section aria-labelledby="lab13-readouts-heading"
+         class="quant-readouts rounded-panel border border-border bg-panel p-panel [grid-area:readouts]">
+    <div class="flex items-center justify-between gap-3">
+        <h2 id="lab13-readouts-heading" class="text-label font-strong tracking-label case-label text-text">@Text.Lab.ReadoutsHeading</h2>
+        <button type="button"
+                aria-expanded="@(_allShown ? "true" : "false")"
+                aria-controls="lab13-readouts-all"
+                disabled="@(!RendererInfo.IsInteractive)"
+                @onclick="() => _allShown = !_allShown"
+                class="hidden items-center gap-1 rounded-control px-1.5 py-0.5 text-label text-text-muted hover:text-text
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                       disabled:cursor-not-allowed disabled:opacity-60 max-md:[[data-motion]_&]:inline-flex">
+            @Text.Lab.AllReadouts
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"
+                 class="@(_allShown ? "rotate-180" : null)"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6" />
+            </svg>
+        </button>
+    </div>
+
+    @* The phone strip, phones only: Points, then the sample r against rho, then the slice count. *@
+    <dl class="relative mt-2 hidden flex-wrap gap-x-5 gap-y-1 max-md:[[data-motion]_&]:flex">
+        @foreach (var entry in Lab13ReadoutRoll.PhoneStrip(Text.Lab13))
+        {
+            <div class="flex items-baseline gap-2">
+                <dt class="text-caption tracking-label case-label text-text-muted">@StripName(entry.Readout, entry.Label, StripTooltip(entry))</dt>
+                <dd class="font-mono text-label text-text">
+                    @if (entry.Readout == Lab13Readout.Points)
+                    {
+                        @PointsLine()
+                    }
+                    else if (entry.Theory is { } theory)
+                    {
+                        @Inline(entry.Readout) <span class="text-text-muted">|</span> @Inline(theory)
+                    }
+                    else
+                    {
+                        @Inline(entry.Readout)
+                    }
+                </dd>
+            </div>
+        }
+    </dl>
+
+    @* The full readouts: on a phone, with script, behind "All readouts"; everywhere else shown. *@
+    <div id="lab13-readouts-all" class="@(_allShown ? null : "max-md:[[data-motion]_&]:hidden")">
+    <p id="lab13-summary" class="mt-1 text-caption text-text-muted">@Summary</p>
+
+    <div class="mt-3 flex items-baseline justify-between gap-3">
+        @Name(Lab13Readout.Points, Text.Lab13.Points, Text.Lab13.PointsTooltip)
+        <span data-readout="points" class="font-mono text-label text-text">@PointsLine()</span>
+    </div>
+
+    <table class="quant-readouts-table mt-3 w-full border-collapse text-left">
+        <thead>
+            <tr class="text-caption tracking-label case-label text-text-muted">
+                <th scope="col" class="pb-1 font-regular">
+                    <span class="inline-block size-2.5 rounded-small bg-empirical align-middle" aria-hidden="true"></span>
+                    @Text.Lab13.SampleColumn
+                </th>
+                <th scope="col" class="pb-1 font-regular">
+                    <span class="inline-block w-3 border-t-(length:--quant-stroke-line) border-dashed border-theory align-middle" aria-hidden="true"></span>
+                    @Text.Lab13.TheoryColumn
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Lab13ReadoutRoll.Rows)
+            {
+                @Pair(row)
+            }
+        </tbody>
+    </table>
+
+    @Matrix(Lab13Matrix.Covariance)
+    @Matrix(Lab13Matrix.Cholesky)
+    </div>
+
+    <LabLiveRegion @ref="_liveRegion" />
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab13Parameters _parameters = null!;
+    private int _summaryPrefix;
+    private Estimate _correlation = Estimate.Of(0);
+    private int _sliceCount;
+    private Lab13Snapshot? _lastSnapshotParameter;
+    private (Lab13Parameters Parameters, int Progress, bool Computing)? _lastPendingParameter;
+
+    // What Update or UpdatePending showed last: a render of the island that hands the same state
+    // over as parameters changes nothing (and cuts no roll short).
+    private Lab13Snapshot? _snapshot;
+    private (Lab13Parameters Parameters, int Progress, bool Computing)? _pending;
+    private Lab13ReadoutRoll _roll = null!;
+    private double _nowMs;
+    private bool _rolling;
+    private LabLiveRegion? _liveRegion;
+
+    // Set by Update, UpdatePending and Tick, cleared by any render of the readouts
+    // (OnAfterRender): Flush renders once per frame only what is owed (spec Q-012, rule 2).
+    private bool _dirty;
+    private bool _allShown;
+
+    /// <summary>The snapshot shown first, and after the island re-opens from a new query; null in the DEC-54 state.</summary>
+    [Parameter]
+    public Lab13Snapshot? Snapshot { get; set; }
+
+    /// <summary>The parameters the snapshot was computed for, or of the DEC-54 state.</summary>
+    [Parameter, EditorRequired]
+    public Lab13Parameters Parameters { get; set; } = null!;
+
+    /// <summary>The progress k of the DEC-54 state (with no snapshot).</summary>
+    [Parameter]
+    public int Progress { get; set; }
+
+    /// <summary>True for the live DEC-54 state before the first complete frame ("Computing…").</summary>
+    [Parameter]
+    public bool Computing { get; set; }
+
+    // The stage's summary sentence (A11Y-04; the copy's Island text): at the prefix the dots are
+    // drawn to, with the sample r and the slice count there. In the DEC-54 state no point is
+    // computed or drawn: the sentence is the above-level one.
+    private string Summary => _snapshot is not null
+        ? Text.Lab13.ChartSummary(_summaryPrefix, _parameters, _correlation, _sliceCount)
+        : Text.Lab13.AboveLevelSummary(_parameters);
+
+    protected override void OnParametersSet()
+    {
+        // The parameters from the island's render are the ones Update already showed, unless the
+        // island re-opened from a new query: then show them at once.
+        if (Snapshot is { } snapshot)
+        {
+            if (ReferenceEquals(snapshot, _lastSnapshotParameter))
+            {
+                return;
+            }
+
+            _lastSnapshotParameter = snapshot;
+            _lastPendingParameter = null;
+            if (ReferenceEquals(snapshot, _snapshot))
+            {
+                return;
+            }
+
+            ShowSnapshot(snapshot, Parameters);
+            _roll = new Lab13ReadoutRoll(snapshot, Parameters.Points, Text.Lab13);
+        }
+        else
+        {
+            var pending = (Parameters, Progress, Computing);
+            if (_lastPendingParameter is { } last && last.Parameters == pending.Parameters
+                && last.Progress == pending.Progress && last.Computing == pending.Computing)
+            {
+                return;
+            }
+
+            _lastPendingParameter = pending;
+            _lastSnapshotParameter = null;
+            if (_pending is { } shown && shown.Parameters == pending.Parameters
+                && shown.Progress == pending.Progress && shown.Computing == pending.Computing)
+            {
+                return;
+            }
+
+            ShowPending(Parameters, Progress, Computing);
+            _roll = Lab13ReadoutRoll.AboveLevel(Parameters, Progress, Text.Lab, Text.Lab13, Computing);
+        }
+
+        _rolling = false;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="snapshot"/> of <paramref name="parameters"/> from frame
+    /// <paramref name="timestampMs"/> on, rolling as <paramref name="change"/> and
+    /// <paramref name="reducedMotion"/> allow, without rendering the island again; the island's
+    /// <see cref="Flush"/> renders it. True while the numbers roll: the island then calls
+    /// <see cref="Tick"/> each frame.
+    /// </summary>
+    public bool Update(Lab13Snapshot snapshot, Lab13Parameters parameters, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowSnapshot(snapshot, parameters);
+        _roll.Set(snapshot, parameters.Points, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Shows the DEC-54 state of <paramref name="parameters"/> at <paramref name="progress"/>
+    /// ("Computing…" when <paramref name="computing"/>), as <see cref="Update"/>.
+    /// </summary>
+    public bool UpdatePending(Lab13Parameters parameters, int progress, bool computing, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowPending(parameters, progress, computing);
+        _roll.SetAboveLevel(parameters, progress, computing, Text.Lab, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// One frame of a roll: moves the numbers to <paramref name="timestampMs"/>, for the island's
+    /// <see cref="Flush"/> to render. True while it still rolls.
+    /// </summary>
+    public bool Tick(double timestampMs)
+    {
+        if (!_rolling || timestampMs <= _nowMs)
+        {
+            return _rolling;
+        }
+
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="text"/> into the polite live region (A11Y-06), rendering only the
+    /// region, never the readouts.
+    /// </summary>
+    public void Announce(string text) => _liveRegion?.Announce(text);
+
+    /// <summary>
+    /// Renders the readouts once if an <see cref="Update"/>, <see cref="UpdatePending"/> or
+    /// <see cref="Tick"/> since their last render is owed (spec Q-012, rule 2): the island calls it
+    /// once at the end of each frame.
+    /// </summary>
+    public void Flush()
+    {
+        if (_dirty)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender) => _dirty = false;
+
+    private void ShowSnapshot(Lab13Snapshot snapshot, Lab13Parameters parameters)
+    {
+        _snapshot = snapshot;
+        _pending = null;
+        _parameters = parameters;
+        _summaryPrefix = snapshot.Prefix;
+        _correlation = snapshot.Correlation;
+        _sliceCount = snapshot.SliceCount;
+    }
+
+    private void ShowPending(Lab13Parameters parameters, int progress, bool computing)
+    {
+        _snapshot = null;
+        _pending = (parameters, progress, computing);
+        _parameters = parameters;
+        _summaryPrefix = progress;
+        _correlation = Estimate.Of(0);
+        _sliceCount = 0;
+    }
+
+    private bool Moved(double timestampMs)
+    {
+        _nowMs = timestampMs;
+        _rolling = _roll.IsRolling(timestampMs);
+        _dirty = true;
+        return _rolling;
+    }
+
+    // The strip's tooltip: a single value's name carries the full card's tip; a sample | theory
+    // pair's carries both, sample first.
+    private string StripTooltip(Lab13StripEntry entry)
+    {
+        var sample = Lab13ReadoutRoll.Tooltip(entry.Readout, Text.Lab13);
+        return entry.Theory is { } theory ? sample + " " + Lab13ReadoutRoll.Tooltip(theory, Text.Lab13) : sample;
+    }
+
+    // "{k} / {n} points" as the roll shows it now; while it rolls, the final line is read instead.
+    private RenderFragment PointsLine() => __builder =>
+    {
+        var text = _roll.PointsLine(_nowMs);
+        var read = Text.Lab13.PointsProgress(Whole(_roll.Target(Lab13Readout.Points) ?? 0), _roll.TotalPoints);
+        if (text == read)
+        {
+            @text
+        }
+        else
+        {
+            <span aria-hidden="true">@text</span>
+            <span class="sr-only">@read</span>
+        }
+    };
+
+    // One row: the sample value against its theory, or "—" with the copy's reason where the row
+    // has no theory readout (the slice count).
+    private RenderFragment Pair(Lab13ReadoutRow row) => __builder =>
+    {
+        var sample = row.Sample;
+        <tr class="quant-readout-pair border-t border-border">
+            <td class="min-w-0 align-top">
+                @Name(sample, Lab13ReadoutRoll.Name(sample, Text.Lab13), Lab13ReadoutRoll.Tooltip(sample, Text.Lab13))
+                @Value(sample)
+            </td>
+            <td class="min-w-0 align-top">
+                @if (row.Theory is { } theory)
+                {
+                    @Name(theory, Lab13ReadoutRoll.Name(theory, Text.Lab13), Lab13ReadoutRoll.Tooltip(theory, Text.Lab13), end: true)
+                    @Value(theory, end: true)
+                }
+                else
+                {
+                    var id = TooltipId(sample) + "-theory";
+                    <span class="invisible block text-caption" aria-hidden="true">&#160;</span>
+                    <span data-readout="@(sample.ToString().ToLowerInvariant() + "-theory")" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+                        <LabTip Id="@id" Text="@NumberFormat.Undefined" Tip="@(Lab13ReadoutRoll.NoTheoryReason(sample, Text.Lab13) ?? string.Empty)"
+                                TriggerClass="relative font-mono" TipClass="right-0 w-48" />
+                    </span>
+                }
+            </td>
+        </tr>
+    };
+
+    // A matrix (rule 4): its name with the tooltip, then a sample and a theory 2 x 2 grid, side by
+    // side from 768 px and stacked below. Each entry is a normal readout value (provisional mark,
+    // "—" with its reason, the roll); L's upper-right entry is a literal 0.
+    private RenderFragment Matrix(Lab13Matrix matrix) => __builder =>
+    {
+        var key = matrix == Lab13Matrix.Covariance ? "sigma" : "l";
+        <div data-matrix="@key" class="mt-4 border-t border-border pt-2">
+            <span class="block text-caption text-text-muted">@Lab13ReadoutRoll.MatrixName(matrix, Text.Lab13)</span>
+            <div class="mt-1 grid grid-cols-1 gap-3 md:grid-cols-2">
+                @Grid(matrix, theory: false)
+                @Grid(matrix, theory: true)
+            </div>
+        </div>
+    };
+
+    // One column's 2 x 2 grid of a matrix: its column name with the matrix's tooltip, then the four
+    // entries, each read as "Sample Sigma, row i, column j: value". The entries' grid anchors an
+    // undefined entry's tooltip, which spans it: a tooltip anchored at an entry in the right column
+    // would stick out past the page's right edge on a phone (review V5).
+    private RenderFragment Grid(Lab13Matrix matrix, bool theory) => __builder =>
+    {
+        var column = theory ? "theory" : "sample";
+        var key = (matrix == Lab13Matrix.Covariance ? "sigma" : "l") + "-" + column;
+        <div data-matrix-grid="@key" class="min-w-0">
+            <LabTip Id="@("lab13-name-tip-" + key)"
+                    Text="@((theory ? Text.Lab13.TheoryColumn : Text.Lab13.SampleColumn) + " " + Lab13ReadoutRoll.MatrixSymbol(matrix))"
+                    Tip="@Lab13ReadoutRoll.MatrixTooltip(matrix, theory, Text.Lab13)"
+                    TriggerClass="relative block text-caption text-text-muted normal-case"
+                    TipClass="@(theory ? "right-0 w-56" : "left-0 w-56")" />
+            <div class="relative mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
+                @for (var row = 1; row <= 2; row++)
+                {
+                    @for (var col = 1; col <= 2; col++)
+                    {
+                        @Entry(matrix, theory, row, col, key)
+                    }
+                }
+            </div>
+        </div>
+    };
+
+    // One matrix entry: its value as the readouts write it, read by its full name; "—" with its
+    // reason while undefined; L's upper-right entry the literal 0.
+    private RenderFragment Entry(Lab13Matrix matrix, bool theory, int row, int column, string key) => __builder =>
+    {
+        var entry = $"{row}{column}";
+        if (Lab13ReadoutRoll.EntryOf(matrix, theory, row, column) is not { } readout)
+        {
+            <span data-matrix-entry="@entry" class="font-mono text-label text-text">
+                <span aria-hidden="true">@Lab13ReadoutRoll.LiteralZero</span>
+                <span class="sr-only">@Lab13ReadoutRoll.MatrixEntryName(matrix, theory, row, column, Lab13ReadoutRoll.LiteralZero, Text.Lab13)</span>
+            </span>
+            return;
+        }
+
+        if (_roll.Target(readout) is { } target)
+        {
+            var provisional = _roll.IsProvisional(readout);
+            var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+            var read = Lab13ReadoutRoll.FormatSpoken(readout, target, Text.Lab13);
+            <span data-matrix-entry="@entry" class="relative whitespace-nowrap font-mono text-label @(provisional ? "text-text-muted" : "text-text")">
+                @if (Lab13ReadoutRoll.CanBeProvisional(readout))
+                {
+                    <span class="absolute right-full @(provisional ? null : "invisible")" aria-hidden="true">≈</span>
+                }
+                <span aria-hidden="true">@Lab13ReadoutRoll.Format(readout, shown)</span>
+                <span class="sr-only">@Lab13ReadoutRoll.MatrixEntryName(matrix, theory, row, column, read, Text.Lab13)</span>
+            </span>
+        }
+        else
+        {
+            <span data-matrix-entry="@entry" class="font-mono text-label text-text">
+                <span class="sr-only">@Lab13ReadoutRoll.MatrixEntryName(matrix, theory, row, column, NumberFormat.Undefined, Text.Lab13)</span>
+                <LabTip Id="@($"lab13-matrix-tip-{key}-{entry}")" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                        TriggerClass="font-mono" TipClass="left-0 right-0" />
+            </span>
+        }
+    };
+
+    // A strip number: its value with an inline "≈" (its width reserved, hidden while final), or
+    // "—" with its reason on hover and focus, under an id of its own ("-strip"), its tooltip
+    // spanning the strip (positioned by the strip, not by the number).
+    private RenderFragment Inline(Lab13Readout readout) => __builder =>
+    {
+        var markable = Lab13ReadoutRoll.CanBeProvisional(readout);
+        if (_roll.Target(readout) is not null)
+        {
+            var provisional = _roll.IsProvisional(readout);
+            <span class="whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">@if (markable)
+                {
+                    <span class="@(provisional ? null : "invisible")">≈</span>
+                }@Rolled(readout)</span>
+        }
+        else
+        {
+            var id = TooltipId(readout) + "-strip";
+            if (markable)
+            {
+                <span class="invisible">≈</span>
+            }
+            <LabTip Id="@id" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                    TriggerClass="font-mono" TipClass="left-0 right-0" />
+        }
+    };
+
+    private static long Whole(double value) => (long)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    private static string TooltipId(Lab13Readout readout) => "lab13-readout-tip-" + readout.ToString().ToLowerInvariant();
+
+    private static string NameTipId(Lab13Readout readout) => "lab13-name-tip-" + readout.ToString().ToLowerInvariant();
+
+    // A readout's name, focusable, with its tooltip on hover, focus and tap (LabTip; DEC-186);
+    // its id follows the readout it names (key), not its text. In the theory column (end) the
+    // tooltip aligns to the cell's right edge, so it stays inside the readouts in the page's right
+    // column.
+    private RenderFragment Name(Lab13Readout key, string name, string tooltip, bool end = false) => __builder =>
+    {
+        <LabTip Id="@NameTipId(key)" Text="@name" Tip="@tooltip"
+                TriggerClass="relative block text-caption text-text-muted normal-case"
+                TipClass="@(end ? "right-0 w-56" : "left-0 w-56")" />
+    };
+
+    // A phone strip name (DEC-186): a LabTip under the id of the name it leads with and "-strip".
+    // No "relative", so its tooltip spans the strip (positioned by the strip's dl, not by the name).
+    private RenderFragment StripName(Lab13Readout key, string name, string tooltip) => __builder =>
+    {
+        <LabTip Id="@(NameTipId(key) + "-strip")" Text="@name" Tip="@tooltip"
+                TriggerClass="normal-case" TipClass="left-0 right-0" />
+    };
+
+    // A number as the roll shows it now; while it rolls, the shown value is hidden from
+    // assistive technology and the final value is read instead. A spoken form that differs from
+    // the shown text (E notation, DEC-57) is read the same way.
+    private RenderFragment Rolled(Lab13Readout readout) => __builder =>
+    {
+        var target = _roll.Target(readout) ?? double.NaN;
+        var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+        var read = Lab13ReadoutRoll.FormatSpoken(readout, target, Text.Lab13);
+        var text = Lab13ReadoutRoll.Format(readout, shown);
+        if (shown.Equals(target) && text == read)
+        {
+            @text
+        }
+        else
+        {
+            <span aria-hidden="true">@text</span>
+            <span class="sr-only">@read</span>
+        }
+    };
+
+    // A large readout: its number, or "—" that shows its reason on hover and focus and is
+    // described by it; a markable readout's "≈" hangs left of the number (DEC-45, UX-41). In the
+    // theory column (end) the tooltip aligns to the trigger's right edge, so it stays on the page.
+    private RenderFragment Value(Lab13Readout readout, bool end = false) => __builder =>
+    {
+        var name = readout.ToString().ToLowerInvariant();
+        <span data-readout="@name" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.Target(readout) is not null)
+            {
+                var provisional = _roll.IsProvisional(readout);
+                <span class="relative whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">@if (Lab13ReadoutRoll.CanBeProvisional(readout))
+                    {
+                        <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+                    }@Rolled(readout)</span>
+            }
+            else
+            {
+                var id = TooltipId(readout);
+                <LabTip Id="@id" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                    TriggerClass="relative font-mono" TipClass="@(end ? "right-0 w-48" : "left-0 w-48")" />
+            }
+        </span>
+    };
+}

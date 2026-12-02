@@ -1,0 +1,20 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* The price beside LAB12's K* slider (spec Q-040, The panel, question 13): "= {K}", the strike
+   K* = multiple × S₀ the integrand chart is drawn for, describing the slider. Its own component,
+   reading its text through a getter at each render, so a K* or S₀ move renders this line alone and
+   never the panel around it (spec Q-009, rule 22). *@
+
+<p id="@Id" data-kstar-price class="-mt-3 font-mono text-caption text-text-muted">@Text()</p>
+
+@code {
+    /// <summary>The line's id, which the K* slider names as describing it.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = null!;
+
+    /// <summary>The line's text, read at each render.</summary>
+    [Parameter, EditorRequired]
+    public Func<string> Text { get; set; } = null!;
+
+    /// <summary>Renders this line alone again from its text.</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+}

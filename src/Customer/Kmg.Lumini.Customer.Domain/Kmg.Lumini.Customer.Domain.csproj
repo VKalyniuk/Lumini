@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Customer domain service. Its first aggregate is Subscription (spec 015). The
+    authorization data that used to live here is Access's (spec 014).
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Domain\Kmg.Lumini.BuildingBlocks.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

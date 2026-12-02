@@ -1,0 +1,87 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB03's stage legend (spec Q-014, Legend; DEC-72): the bars and the normal curve of the shown
+   view - Z: "Standardised means Z (filled bars)", "Normal curve φ(z) (dashed)"; raw means:
+   "Replicate means x̄ (filled bars)", "Normal curve N(μ, σ²/n) (dashed)" - then the Source chart,
+   "Source density (dashed)" or "Source probability (outlined markers)" by the source's kind; no
+   Source entry for a compact model, which has no Source chart. Meaning never by colour alone:
+   each swatch is drawn as its mark is (a filled box with an edge, a dashed line, an outlined
+   circle) and named. Its own component so the island can refresh it alone when the shown result
+   moves on (spec Q-009, rule 22). *@
+
+<figcaption class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    <span data-legend="bars" class="inline-flex items-center gap-2">
+        <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+        <span class="normal-case">@Text.Lab03.LegendBars(_entries.Show)</span>
+    </span>
+    <span data-legend="curve" class="inline-flex items-center gap-2">
+        <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+        <span class="normal-case">@Text.Lab03.LegendCurve(_entries.Show)</span>
+    </span>
+    @if (_entries.HasSource)
+    {
+        <span data-legend="source" class="inline-flex items-center gap-2">
+            @if (_entries.IsDiscrete)
+            {
+                @* One marker as the chart draws it: an outlined circle in the theory colour, no fill. *@
+                <span aria-hidden="true" class="inline-block size-3 rounded-full border-(length:--quant-stroke-theory) border-theory"></span>
+            }
+            else
+            {
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            }
+            <span class="normal-case">@Text.Lab03.LegendSource(_entries.IsDiscrete)</span>
+        </span>
+    }
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Entries _entries;
+    private Lab03ChartModel? _lastModel;
+
+    /// <summary>The charts whose legend this is.</summary>
+    [Parameter, EditorRequired]
+    public Lab03ChartModel Model { get; set; } = null!;
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+
+    // A render of the island hands the same prerendered model over again: the entries Show set
+    // since then stay.
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(Model, _lastModel))
+        {
+            _lastModel = Model;
+            _entries = Entries.Of(Model);
+        }
+    }
+
+    /// <summary>
+    /// Describes <paramref name="model"/>'s charts from now on, rendering this legend alone when
+    /// its entries changed (the view, the source's kind; the shown result moved on, without the
+    /// island rendering).
+    /// </summary>
+    public void Show(Lab03ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var entries = Entries.Of(model);
+        if (entries != _entries)
+        {
+            _entries = entries;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // What the legend names: the view, the source's kind and whether there is a Source chart.
+    private readonly record struct Entries(Lab03Show Show, bool IsDiscrete, bool HasSource)
+    {
+        public static Entries Of(Lab03ChartModel model) => new(model.Show, model.IsDiscrete, model.HasSource);
+    }
+}

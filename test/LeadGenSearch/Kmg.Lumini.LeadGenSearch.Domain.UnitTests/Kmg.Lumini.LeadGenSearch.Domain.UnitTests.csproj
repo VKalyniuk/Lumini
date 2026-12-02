@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\LeadGenSearch\Kmg.Lumini.LeadGenSearch.Domain\Kmg.Lumini.LeadGenSearch.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

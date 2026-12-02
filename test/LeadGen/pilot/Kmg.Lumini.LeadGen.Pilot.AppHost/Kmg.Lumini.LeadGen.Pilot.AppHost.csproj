@@ -1,0 +1,29 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.4.2">
+
+  <!--
+    Test-only AppHost of the LeadGen pilot verification fixture (spec LG-020, Contracts). It runs
+    the real Access service, the published Platform and LeadGen BFFs and the pilot host of the
+    LeadGenSearch service against fresh PostgreSQL, RabbitMQ and Valkey containers of one run.
+    Started only by start.ps1 next to it, never deployed. It has no user secrets and no launch
+    profile on purpose: every setting it uses is the run's own.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\Access\Kmg.Lumini.Access.Api\Kmg.Lumini.Access.Api.csproj" />
+    <ProjectReference Include="..\Kmg.Lumini.LeadGenSearch.PilotHost\Kmg.Lumini.LeadGenSearch.PilotHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.4.2" />
+    <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="13.4.2" />
+    <PackageReference Include="Aspire.Hosting.Valkey" Version="13.4.2" />
+
+    <!-- Pin transitive MessagePack past the vulnerable 2.5.192 (GHSA-hv8m-jj95-wg3x), as the production AppHost does. -->
+    <PackageReference Include="MessagePack" Version="2.5.302" />
+  </ItemGroup>
+
+</Project>

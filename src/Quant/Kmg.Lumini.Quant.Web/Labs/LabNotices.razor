@@ -1,0 +1,145 @@
+@* A lab link's notices (spec Q-006, Notices; ENG-42; lab-generic since spec Q-011): inline
+   banners above the stage that push it down and never overlay it, an icon and the text, a
+   "Dismiss notice" button on a dismissible notice, no timeout; the version notice first, as the
+   session orders them. The wrapper is always rendered as the one live region (role="status",
+   aria-atomic="false") and a notice carries no role of its own, so a notice added later is read
+   once (spec Q-054, rule 8); without a notice it is empty with mt-0, so the notices row takes no
+   space. Dismiss removes its notice; focus moves to the next dismissible notice's Dismiss, so it
+   is not lost with the removed button, and when no dismissible notice is left to the lab's h1,
+   even while a failure notice stays (spec Q-025, F10; amended by spec Q-054, rule 9). The page
+   shows a changed list from its frame through Show, which renders this component alone and
+   never the island (spec Q-054, rule 10). *@
+
+<div role="status" aria-atomic="false" class="flex flex-col gap-control [grid-area:notices] @(_notices.Count == 0 ? "mt-0" : null)">
+    @foreach (var notice in _notices)
+    {
+        var current = notice;
+        <div @key="current"
+             data-notice="@KindName(notice.Kind)"
+             class="flex items-start gap-3 rounded-panel border border-warning/40 bg-surface px-panel py-3 text-label text-text">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
+                 class="mt-0.5 shrink-0 text-warning"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v4" />
+                <path d="M12 16h.01" />
+            </svg>
+            <p class="min-w-0 flex-1">@notice.Text</p>
+            @if (current.Dismissible)
+            {
+            <button type="button"
+                    disabled="@Disabled"
+                    aria-label="@Text.Lab.DismissNotice"
+                    @ref="_buttons[current]"
+                    @onclick="() => DismissAsync(current)"
+                    class="shrink-0 rounded-control px-1 text-text-muted hover:text-text
+                           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                           disabled:cursor-not-allowed disabled:opacity-60">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"
+                     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M6 6l12 12" />
+                    <path d="M18 6L6 18" />
+                </svg>
+            </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private readonly Dictionary<LabNotice, ElementReference> _buttons = [];
+    private IReadOnlyList<LabNotice> _notices = [];
+    private LabNotice? _focusAfterRender;
+    private bool _focusHeadingAfterRender;
+
+    /// <summary>The notices to show, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<LabNotice> Notices { get; set; } = [];
+
+    /// <summary>True while the island cannot act yet: Dismiss renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Called by a notice's Dismiss.</summary>
+    [Parameter]
+    public EventCallback<LabNotice> OnDismiss { get; set; }
+
+    /// <summary>
+    /// Renders this component alone with <paramref name="notices"/>, without the island (spec
+    /// Q-054, rule 10); nothing happens when they are the same sequence it last rendered.
+    /// </summary>
+    public void Show(IReadOnlyList<LabNotice> notices)
+    {
+        ArgumentNullException.ThrowIfNull(notices);
+        if (LabNotice.SameSequence(notices, _notices))
+        {
+            return;
+        }
+
+        _notices = notices;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    protected override void OnParametersSet() => _notices = Notices;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusHeadingAfterRender)
+        {
+            _focusHeadingAfterRender = false;
+            if (!_notices.Any(notice => notice.Dismissible) && OperatingSystem.IsBrowser())
+            {
+                try
+                {
+                    LabStageInterop.FocusHeading();
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // The stage module did not load: focus stays where the browser leaves it.
+                }
+            }
+
+            return;
+        }
+
+        if (_focusAfterRender is not { } notice)
+        {
+            return;
+        }
+
+        _focusAfterRender = null;
+        if (_notices.Contains(notice) && _buttons.TryGetValue(notice, out var button))
+        {
+            try
+            {
+                await button.FocusAsync();
+            }
+            catch (JSException)
+            {
+                // The element went away before focus reached it: nothing to focus.
+            }
+        }
+    }
+
+    private async Task DismissAsync(LabNotice notice)
+    {
+        _focusAfterRender = LabNotice.FocusAfterDismiss(_notices, notice);
+        _focusHeadingAfterRender = _focusAfterRender is null;
+        _buttons.Remove(notice);
+        await OnDismiss.InvokeAsync(notice);
+    }
+
+    private static string KindName(LabNoticeKind kind) => kind switch
+    {
+        LabNoticeKind.Version => "version",
+        LabNoticeKind.Rejected => "rejected",
+        LabNoticeKind.Partial => "partial",
+        LabNoticeKind.NoResult => "no-result",
+        LabNoticeKind.StageStopped => "stage-stopped",
+        _ => "start-failure",
+    };
+}

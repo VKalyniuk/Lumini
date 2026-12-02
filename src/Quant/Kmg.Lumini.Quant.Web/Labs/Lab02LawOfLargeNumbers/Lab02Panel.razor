@@ -1,0 +1,225 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB02's parameter panel (spec Q-011, Parameters and controls; DEC-48, DEC-49, DEC-50), composing
+   the lab-generic parts as LAB01's (Lab01Panel), each control the kind Lab02Controls names: the
+   distribution as a segmented control (LabSegmented); a slider and field (LabSlider) for every
+   numeric parameter that applies under the current distribution, then Observations n and
+   Sequences M; under Sequences, muted and never blocking, the work-warning line
+   "n × M = <total> draws" while n × M is above Lab02.WorkWarningLevel (DEC-49; not announced); the
+   Running means x-axis as a segmented control (Log / Linear); "Show band" as a checkbox - under
+   Cauchy shown but not selectable, described by "No band: Cauchy has no finite mean."; the
+   presets and "Reset to defaults". There is no view control: both charts are always shown
+   (DEC-50).
+
+   As LAB01's: a segmented control's radios carry data-lab-param, so the stage module routes their
+   arrow keys through SliderKey; a click on an option, the band checkbox, a preset or Reset reaches
+   the island through a plain delegate, so only this panel renders (spec Q-009, rule 22). Its
+   frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab02-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab02-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    <div class="flex flex-col gap-control">
+        <span id="lab02-dist-label" class="text-label tracking-label case-label text-text">@Text.Lab02.ParameterLabel(Lab02.DistributionId)</span>
+        <LabSegmented @ref="_segmented[Lab02.DistributionId]"
+                      LabelId="lab02-dist-label"
+                      ParameterId="@Lab02.DistributionId"
+                      Choices="DistributionChoices"
+                      Selected="(int)Parameters.Distribution"
+                      Disabled="Disabled"
+                      OnChoice="_chooseDistribution" />
+    </div>
+
+    @foreach (var parameter in NumericParameters)
+    {
+        var id = parameter.Id;
+        <LabSlider @key="id"
+                   @ref="_sliders[id]"
+                   IdPrefix="lab02"
+                   Values="_values"
+                   Definition="parameter"
+                   Spec="Lab02Controls.Spec(id)"
+                   Label="Text.Lab02.ParameterLabelParts(id)"
+                   CueMessage="@Text.Lab.GapMessage(Text.Lab02.ParameterSymbol(Lab02.AId), Text.Lab02.ParameterSymbol(Lab02.BId), Lab02.MinUniformWidth)"
+                   Disabled="Disabled"
+                   OnDrag="OnDrag"
+                   OnDragEnd="OnDragEnd"
+                   OnTyped="OnTyped" />
+
+        @if (id == Lab02.SequencesId)
+        {
+            <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+        }
+    }
+
+    <div class="flex flex-col gap-control">
+        <span id="lab02-x-label" class="text-label tracking-label case-label text-text">@Text.Lab02.ParameterLabel(Lab02.XAxisId)</span>
+        <LabSegmented @ref="_segmented[Lab02.XAxisId]"
+                      LabelId="lab02-x-label"
+                      ParameterId="@Lab02.XAxisId"
+                      Choices="XAxisChoices"
+                      Selected="(int)Parameters.XAxis"
+                      Disabled="Disabled"
+                      OnChoice="_chooseXAxis" />
+    </div>
+
+    @{
+        var band = Lab02Controls.Band((int)Parameters.Distribution, Text.Lab02);
+    }
+    <div class="flex flex-col gap-1">
+        <label class="inline-flex items-center gap-2 text-label tracking-label case-label text-text">
+            <input type="checkbox"
+                   id="lab02-band"
+                   data-lab-band
+                   checked="@(band.Selectable && Parameters.ShowBand)"
+                   disabled="@(Disabled || !band.Selectable)"
+                   aria-describedby="@(band.Reason is null ? null : "lab02-band-reason")"
+                   @onchange="ToggleBand"
+                   class="size-4 accent-theory disabled:cursor-not-allowed disabled:opacity-60" />
+            @Text.Lab02.ParameterLabel(Lab02.BandId)
+        </label>
+        @if (band.Reason is { } reason)
+        {
+            <p id="lab02-band-reason" class="text-caption text-text-muted">@reason</p>
+        }
+    </div>
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab02.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab02.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    private IReadOnlyList<string> DistributionChoices =>
+        Enum.GetValues<Lab02Distribution>().Select(Text.Lab02.DistributionName).ToArray();
+
+    private IReadOnlyList<string> XAxisChoices =>
+        Enum.GetValues<Lab02XAxis>().Select(Text.Lab02.XAxisName).ToArray();
+
+    // The band choice: index 0 is "on" (Q-010).
+    private const int BandOn = 0;
+    private const int BandOff = 1;
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LabSegmented> _segmented = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private LabWorkWarning? _workWarningLine;
+    private readonly Action<int> _chooseDistribution;
+    private readonly Action<int> _chooseXAxis;
+
+    public Lab02Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+        _chooseDistribution = choice => Choose(Lab02.DistributionId, choice);
+        _chooseXAxis = choice => Choose(Lab02.XAxisId, choice);
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab02Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// An option of a segmented control was clicked, or the band checkbox toggled: the parameter id
+    /// and the choice. A plain delegate: only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>).</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    private Lab02Parameters Parameters => Session.Parameters;
+
+    // Every slider parameter that applies under the current values, in definition order: the
+    // distribution's, then n and M.
+    private IEnumerable<ParameterDefinition> NumericParameters =>
+        Lab02.Definition.Parameters.Where(parameter =>
+            Lab02Controls.Kind(parameter.Id) == Lab02ControlKind.Slider && Lab02.Definition.Applies(parameter.Id, Session.Values));
+
+    /// <summary>Focuses the checked option of segmented control <paramref name="parameterId"/> after the next render.</summary>
+    public void FocusChoice(string parameterId)
+    {
+        if (_segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.FocusChecked();
+        }
+    }
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    /// <summary>Shows the boundary cue on the slider of <paramref name="parameterId"/>.</summary>
+    public void Cue(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Cue();
+        }
+    }
+
+    // An option was clicked: the island applies it and this panel renders, and with it the control.
+    private void Choose(string parameterId, int choice)
+    {
+        OnChoice?.Invoke((parameterId, choice));
+        StateHasChanged();
+    }
+
+    private void ToggleBand(ChangeEventArgs args) =>
+        OnChoice?.Invoke((Lab02.BandId, args.Value is true ? BandOn : BandOff));
+}

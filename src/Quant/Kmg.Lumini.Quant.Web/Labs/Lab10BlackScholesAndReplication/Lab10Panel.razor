@@ -1,0 +1,255 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB10's parameter panel (spec Q-035, The panel; DEC-303, DEC-271 amended, DEC-49), composing
+   the lab-generic parts as LAB07's (Lab07Panel) and LAB09's (Lab09Panel), each control the kind
+   Lab10Controls names. The shared section, in definition order: "Option" as a segmented control
+   (LabSegmented, Call / Put), then a slider and field (LabSlider) with its unit and static range
+   for S₀, K, T, r, σ and μ - r, σ and μ shown in percent over fractions stored (Q-044's
+   ControlSpec.DisplayScale) -, with under μ the line "Moves nothing on this tab." on Price and
+   "Moves nothing under Q." on Monte Carlo under Q (Lab10Controls.MuNote, LAB10-2). The tab
+   section: nothing on Price; on Monte Carlo its heading "Monte Carlo under Q" or "Monte Carlo
+   under P", "Paths N" on its ladder with, under it, muted and never blocking, the work-warning line
+   "N = <total> paths" while Session.ShowsWorkWarning (DEC-49; not announced), and "Measure" as a
+   segmented control (Q (risk-neutral) / P (real world)); on Hedging (spec Q-036, The panel) its
+   heading "Delta hedging under P", "Paths M" on its ladder with the work-warning line
+   "M × n = <total> path-steps" under it, "Rebalancing" as a segmented control (Daily / Weekly /
+   Monthly / Quarterly), "Hedge volatility" as the checkbox "Same as σ" with the σₕ slider shown
+   only when unchecked, and κ - σₕ and κ in percent over fractions stored. Then the presets and "Reset to
+   defaults". LAB10 has no constraint and no product limit, so no slider stops short of its static
+   range; a field takes any value in range, out of range refused with the range in display units.
+
+   As LAB07's: the segmented controls' radios carry data-lab-param, so the stage module routes
+   their arrow keys through SliderKey; a click on an option, a preset or Reset reaches the island
+   through a plain delegate, so only this panel renders (spec Q-009, rule 22) - for the option or
+   the rebalancing frequency, which nothing else here reads, only that control. The island renders
+   it with a tab switch. Its frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab10-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab10-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var id in Lab10Controls.SharedParameterIds)
+    {
+        @Control(id)
+        @if (id == Lab10.DriftId && Lab10Controls.MuNote(Session.Tab, Session.Parameters.Measure, Text.Lab10) is { } note)
+        {
+            <p id="lab10-mu-note" data-mu-note class="-mt-3 text-caption text-text-muted">@note</p>
+        }
+    }
+
+    @if (Lab10Controls.TabHeading(Session.Tab, Session.Parameters.Measure, Text.Lab10) is { } heading)
+    {
+        <div data-tab-section class="flex flex-col gap-5">
+            <h3 class="text-label font-strong tracking-label case-label text-text">@heading</h3>
+            @foreach (var id in Lab10Controls.TabParameterIds(Session.Tab).Where(id => Lab10Controls.IsShown(id, Session.Values)))
+            {
+                @Control(id)
+                @if (id is Lab10.PathsId or Lab10.HedgePathsId)
+                {
+                    <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+                }
+            }
+        </div>
+    }
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab10.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab10.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // "Call" / "Put" and "Q (risk-neutral)" / "P (real world)", in the choice order of their parameters.
+    private IReadOnlyList<string> OptionChoices =>
+        Enum.GetValues<OptionType>().Select(Text.Lab10.OptionLabel).ToArray();
+
+    private IReadOnlyList<string> MeasureChoices =>
+        Enum.GetValues<Lab10Measure>().Select(Text.Lab10.MeasureLabel).ToArray();
+
+    // "Daily" / "Weekly" / "Monthly" / "Quarterly", in the rebalancing parameter's choice order.
+    private IReadOnlyList<string> RebalancingChoices =>
+        Enum.GetValues<Lab10Rebalancing>().Select(Text.Lab10.RebalancingLabel).ToArray();
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LabSegmented> _segmented = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Action<int>> _choose = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private LabWorkWarning? _workWarningLine;
+
+    public Lab10Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+        foreach (var id in new[] { Lab10.TypeId, Lab10.MeasureId, Lab10.RebalancingId })
+        {
+            _choose[id] = choice => Choose(id, choice);
+        }
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab10Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// An option of a segmented control was clicked: the parameter id and the choice. A plain
+    /// delegate: only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>): never stopped short, so always false.</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    /// <summary>Focuses the checked option of segmented control <paramref name="parameterId"/> after the next render.</summary>
+    public void FocusChoice(string parameterId)
+    {
+        if (_segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.FocusChecked();
+        }
+    }
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>
+    /// Renders what a change of choice <paramref name="parameterId"/> changed, from the session:
+    /// this panel (the tab section's heading and the line under μ follow the measure; sigma_h's
+    /// slider follows "Same as σ"), or, for a choice nothing else in the panel reads, its segmented
+    /// control alone (<see cref="Lab10Controls.ChoiceRendersPanel"/>).
+    /// </summary>
+    public void RefreshChoice(string parameterId)
+    {
+        if (!Lab10Controls.ChoiceRendersPanel(parameterId) && _segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.Check((int)Session.Values[parameterId]);
+        }
+        else
+        {
+            Refresh();
+        }
+    }
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    // One control: a segmented control for a choice, else a slider and field.
+    private RenderFragment Control(string id) => __builder =>
+    {
+        var kind = Lab10Controls.Kind(id);
+        if (kind == Lab10ControlKind.Segmented)
+        {
+            var labelId = $"lab10-{id}-label";
+            <div @key="id" class="flex flex-col gap-control">
+                <span id="@labelId" class="text-label tracking-label case-label text-text">@Text.Lab10.ParameterLabel(id)</span>
+                <LabSegmented @ref="_segmented[id]"
+                              LabelId="@labelId"
+                              ParameterId="@id"
+                              Choices="@ChoicesOf(id)"
+                              Selected="(int)Session.Values[id]"
+                              Disabled="Disabled"
+                              OnChoice="_choose[id]" />
+            </div>
+        }
+        else if (kind == Lab10ControlKind.Checkbox)
+        {
+            // "Same as σ" (hvol): checked hedges with sigma, unchecked shows sigma_h's slider.
+            <div @key="id" class="flex flex-col gap-control">
+                <span class="text-label tracking-label case-label text-text">@Text.Lab10.ParameterLabel(id)</span>
+                <label class="inline-flex items-center gap-2 text-label text-text">
+                    <input type="checkbox"
+                           id="@($"lab10-{id}")"
+                           data-lab-view="@id"
+                           checked="@((int)Session.Values[id] == Lab10.Same)"
+                           disabled="@Disabled"
+                           @onchange="args => Choose(id, args.Value is true ? Lab10.Same : Lab10.Own)"
+                           class="size-4 accent-theory disabled:cursor-not-allowed disabled:opacity-60" />
+                    @Text.Lab10.SameAsSigma
+                </label>
+            </div>
+        }
+        else
+        {
+            <LabSlider @key="id"
+                       @ref="_sliders[id]"
+                       IdPrefix="lab10"
+                       Values="_values"
+                       Definition="Lab10.Definition.Parameter(id)"
+                       Spec="Lab10Controls.Spec(id)"
+                       Label="Text.Lab10.ParameterLabelParts(id)"
+                       Disabled="Disabled"
+                       OnDrag="OnDrag"
+                       OnDragEnd="OnDragEnd"
+                       OnTyped="OnTyped"
+                       DescribedBy="@(id == Lab10.DriftId && Lab10Controls.MuNote(Session.Tab, Session.Parameters.Measure, Text.Lab10) is not null ? "lab10-mu-note" : null)" />
+        }
+    };
+
+    // A segmented control's options: the option, the measure or the rebalancing frequency.
+    private IReadOnlyList<string> ChoicesOf(string id) => id switch
+    {
+        Lab10.TypeId => OptionChoices,
+        Lab10.MeasureId => MeasureChoices,
+        Lab10.RebalancingId => RebalancingChoices,
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Not a LAB10 segmented control."),
+    };
+
+    // An option was clicked: the island applies it, then this panel renders, or the control alone
+    // (RefreshChoice).
+    private void Choose(string parameterId, int choice)
+    {
+        OnChoice?.Invoke((parameterId, choice));
+        RefreshChoice(parameterId);
+    }
+}

@@ -1,0 +1,54 @@
+# Notifications service — dev overlay. image.repository/image.tag are injected by the
+# pipeline (--set). See docs/Selfhosted/01-K3s-Deployment.md §4.2.
+replicaCount: 1
+
+ingress:
+  enabled: false        # Its HTTP API, the email templates (spec 026), is reached only through
+                        # the BFF, by the k8s Service; nothing outside the cluster reaches it.
+
+env:
+  ASPNETCORE_ENVIRONMENT: Dev   # a deployed environment, NOT ASP.NET's "Development":
+                                # no dev-only middleware. Health lives on the
+                                # management port instead (chart default, see §7).
+
+  # Where email goes in dev: Mailpit, the catcher "Bootstrap DEV" deploys
+  # (deploy/mailpit/mailpit.dev.yaml), in plain text - no email leaves dev.
+  Smtp__Host: "mailpit"
+  Smtp__Port: "1025"
+  Smtp__Security: "None"
+
+  # The sender of every email. Not secret. Production's waits for the domain of its own
+  # SMTP server.
+  Email__From: "Lumini <no-reply@lumini.local>"
+
+  # Where the links in emails point (specs 024, 025): the public address of the Platform
+  # frontend, whose /invitation and /reset-password pages take the token from the link.
+  Frontend__BaseUrl: "https://vkalyniukkuber.sharpminds.com"
+
+  # The audience this service accepts: the BFF mints lumini:<cluster id> for the cluster a
+  # request is proxied to. Not secret, so it is set here rather than in the shared
+  # caller-token Secret, which carries only what every service shares.
+  CallerToken__Audience: "lumini:notifications"
+
+  # Notifications -> Access, for the gate's facts on a cache miss (spec 026). The SDK's base
+  # address is http://accessapi (the Aspire resource name), resolved by .NET service discovery;
+  # in k3s there is no AppHost, so the mapping is injected here: the access k8s Service, port 80.
+  Services__accessapi__http__0: "access:80"
+  # Secrets are NOT set here. Every one of them arrives in a Secret below, created by
+  # the Bootstrap dev pipeline from the secrets-dev variable group.
+
+# Mounted as env vars, each key a .NET configuration path:
+#   notifications-db ConnectionStrings__Notifications -> GetConnectionString("notifications")
+#   caller-token     CallerToken__Issuer, __SigningKey -> what every service validates the
+#                                                       BFF's token with. The BFF mounts the
+#                                                       same Secret, so they cannot drift apart.
+#   messaging        ConnectionStrings__messaging     -> the message broker Notifications
+#                                                       consumes from, on its queue
+#                                                       `notifications` (spec 022).
+#   notifications-cache ConnectionStrings__cache      -> the shared cache, as its ACL user
+#                                                       `notifications` (spec 030).
+envFromSecrets:
+  - notifications-db
+  - caller-token
+  - messaging
+  - notifications-cache

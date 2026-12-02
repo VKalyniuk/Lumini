@@ -1,0 +1,61 @@
+# Reusable build + test steps for PR validation. Build-only: restores, builds
+# the service's composition-root project (which pulls in everything it
+# references), then runs the zone's unit and integration tests as
+# pipelines/test-zones.json selects them (steps/dotnet-test.yml). No container
+# packaging, no registry, no deploy — that lives in the service's CD pipeline (*.yml), not here.
+#
+# Used by the thin per-service *-ci.yml pipelines that branch-policy build
+# validation runs on a PR, so a PR can only merge when this is green.
+
+parameters:
+  - name: project
+    type: string
+  - name: buildConfiguration
+    type: string
+    default: Release
+  - name: dotnetVersion
+    type: string
+    default: 10.0.x
+  # Set true for services whose build runs the Web project's MSBuild Tailwind
+  # targets (NpmInstall + TailwindCss), which need Node/npm on PATH.
+  - name: useNode
+    type: boolean
+    default: false
+  - name: nodeVersion
+    type: string
+    default: 20.x
+  # The zone's name in pipelines/test-zones.json. The map, not this pipeline, says
+  # which test projects the zone has and which shared groups it compiles against;
+  # on a PR only the shared groups the PR changes run (steps/dotnet-test.yml).
+  - name: zone
+    type: string
+
+steps:
+  # Two commits deep, so HEAD^1 exists on the build-validation merge commit
+  # whatever the pipeline's shallow-fetch setting: the PR's test selection diffs
+  # HEAD^1..HEAD, and without the parent it falls back to the zone's full set.
+  - checkout: self
+    fetchDepth: 2
+
+  - task: UseDotNet@2
+    displayName: Install .NET SDK ${{ parameters.dotnetVersion }}
+    inputs:
+      packageType: sdk
+      version: ${{ parameters.dotnetVersion }}
+
+  - ${{ if eq(parameters.useNode, true) }}:
+      - task: UseNode@1
+        displayName: Install Node ${{ parameters.nodeVersion }}
+        inputs:
+          version: ${{ parameters.nodeVersion }}
+
+  - script: dotnet restore ${{ parameters.project }}
+    displayName: dotnet restore
+
+  - script: dotnet build ${{ parameters.project }} -c ${{ parameters.buildConfiguration }} --no-restore
+    displayName: dotnet build
+
+  - template: dotnet-test.yml
+    parameters:
+      buildConfiguration: ${{ parameters.buildConfiguration }}
+      zone: ${{ parameters.zone }}

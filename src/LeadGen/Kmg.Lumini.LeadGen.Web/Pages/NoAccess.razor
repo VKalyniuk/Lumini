@@ -1,0 +1,47 @@
+@page "/no-access"
+@layout EmptyLayout
+@inject AuthState Auth
+@implements IDisposable
+
+<PageTitle>No access</PageTitle>
+
+<div class="min-h-screen flex items-center justify-center p-6">
+    <div class="w-full max-w-md space-y-4 rounded-lg border border-line p-6">
+        <h1 class="text-xl font-semibold text-ink">You have no access here</h1>
+
+        @if (Auth.CanSwitchOrganization)
+        {
+            @* A member standing where they hold no Search or Lead grant: they may hold one elsewhere in
+               their reach, and switching is the way to find out. It does not claim they do -
+               a member with no role at all sees this too. *@
+            <p class="text-sm text-muted">
+                Your sign-in worked, but you hold nothing in LeadGen in
+                @(Auth.ActiveOrganizationName ?? "the organization you stand in"). Switch to another
+                organization where you may have access, or ask an administrator to give you a role.
+            </p>
+
+            <OrganizationSwitcher />
+        }
+        else
+        {
+            @* No membership in this application: there is nowhere to switch to. *@
+            <p class="text-sm text-muted">
+                Your sign-in worked. You hold nothing in LeadGen yet, so there is nothing
+                to show you - an administrator has to give you a role.
+            </p>
+        }
+
+        <button type="button" @onclick="Auth.SignOutAsync"
+                class="rounded border border-line px-3 py-2 text-sm text-ink">
+            Sign out
+        </button>
+    </div>
+</div>
+
+@code {
+    protected override void OnInitialized() => Auth.Changed += OnAuthChanged;
+
+    private void OnAuthChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}

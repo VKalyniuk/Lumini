@@ -1,0 +1,289 @@
+@page "/subscriptions/new"
+@page "/subscriptions/{Id:guid}"
+@page "/subscriptions/{Id:guid}/edit"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Customer.Sdk
+@using Kmg.Lumini.Customer.Sdk.Subscriptions
+@using Kmg.Lumini.Platform.Web.Subscriptions
+@inject ISubscriptionApi SubscriptionApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    One subscription: shown read-only at /subscriptions/{id}, edited at /subscriptions/{id}/edit,
+    created at /subscriptions/new - one page in three modes, under the rule in CLAUDE.md. Blazor
+    keeps this component between the three, and moving between /subscriptions/{id} and its
+    /edit changes no parameter, so the mode is read on LocationChanged, and on a new Id.
+    Deleting is not editing a field, so it is a button on the read-only page, confirmed in a
+    dialog.
+*@
+
+<PageTitle>@Title</PageTitle>
+
+<EntityPage Model="model" Title="@Title" BackText="Subscriptions" Loading="loading" LoadError="@loadError"
+            OnSave="SaveAsync" CanSave="form.CanSave()" Saving="saving" SaveError="@saveError">
+    <ChildContent>
+        @if (model.Mode == EntityPageMode.View && subscription is not null)
+        {
+            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Name</dt>
+                    <dd class="mt-1 text-slate-900">@subscription.Name</dd>
+                </div>
+            </dl>
+        }
+        else if (model.Mode != EntityPageMode.View)
+        {
+            @if (model.Mode == EntityPageMode.Create)
+            {
+                <p class="mb-3 text-sm text-slate-600">
+                    Created in @(Auth.ActiveOrganizationName ?? "the organization you stand in").
+                </p>
+            }
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label>
+                    <span class="block text-sm font-medium text-slate-600">Name</span>
+                    <input class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                           required placeholder="e.g. Gold" @bind="form.Name" @bind:event="oninput" />
+                </label>
+            </div>
+        }
+    </ChildContent>
+    <Actions>
+        @if (subscription is not null)
+        {
+            <button type="button"
+                    class="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                    @onclick="OpenDelete">Delete</button>
+        }
+    </Actions>
+</EntityPage>
+
+<Dialog IsOpen="confirmingDelete" Title="Delete subscription" OnClose="CloseDelete">
+    @if (confirmingDelete && subscription is not null)
+    {
+        <div class="space-y-3">
+            <p class="text-sm text-slate-600">
+                Delete <span class="font-medium text-slate-900">@subscription.Name</span>? This cannot be undone.
+            </p>
+            @if (deleteError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@deleteError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-50"
+                        disabled="@deleting" @onclick="DeleteAsync">
+                    @(deleting ? "Deleting…" : "Delete")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseDelete">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+@code {
+    private static readonly EntityRoutes Routes = new("subscriptions");
+
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private EntityPageModel model = new(Routes, EntityPageMode.Create, null, CanWrite: false);
+    private SubscriptionDto? subscription;
+    private SubscriptionForm form = new();
+
+    private bool loading;
+    private string? loadError;
+    private bool saving;
+    private string? saveError;
+
+    private bool confirmingDelete;
+    private bool deleting;
+    private string? deleteError;
+
+    private string Title => model.Mode == EntityPageMode.Create
+        ? "New subscription"
+        : subscription?.Name ?? "Subscription";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // A new Id arrives through the parameters; a move to or from /edit only through here.
+    protected override Task OnParametersSetAsync() => ApplyLocationAsync();
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await ApplyLocationAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private async Task ApplyLocationAsync()
+    {
+        var mode = EntityRoutes.ModeOf(Id?.ToString(), Navigation.ToBaseRelativePath(Navigation.Uri));
+        model = new EntityPageModel(Routes, mode, Id?.ToString(), Auth.Can(EntityType.Subscription, AccessType.Write));
+        saveError = null;
+
+        if (model.RedirectWithoutWrite is { } elsewhere)
+        {
+            Navigation.NavigateTo(elsewhere, replace: true);
+            return;
+        }
+
+        if (mode == EntityPageMode.Create)
+        {
+            subscription = null;
+            loadError = null;
+            form = new SubscriptionForm();
+            return;
+        }
+
+        if (subscription?.Id != Id)
+        {
+            await LoadAsync(Id!.Value);
+        }
+
+        // Every entry into edit mode starts from the subscription as stored: Cancel discarded the rest.
+        if (mode == EntityPageMode.Edit && subscription is not null)
+        {
+            form = SubscriptionForm.FromSubscription(subscription);
+        }
+    }
+
+    private async Task LoadAsync(Guid id)
+    {
+        loading = true;
+        loadError = null;
+        subscription = null;
+        try
+        {
+            var result = await SubscriptionApi.GetByIdAsync(id);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                subscription = result.Data;
+            }
+            else
+            {
+                loadError = SubscriptionMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = SubscriptionMessages.ForRead(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private Task SaveAsync() => model.Mode == EntityPageMode.Create ? CreateAsync() : UpdateAsync();
+
+    private async Task UpdateAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await SubscriptionApi.UpdateAsync(id, form.ToUpdateCommand(id));
+
+            if (result.IsSuccess)
+            {
+                // Read again on the detail page, so it shows what was stored rather than what was typed.
+                subscription = null;
+                Navigation.NavigateTo(model.AfterSave(id));
+                return;
+            }
+
+            saveError = SubscriptionMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = SubscriptionMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // It names no organization: the subscription is created where the caller stands.
+    private async Task CreateAsync()
+    {
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await SubscriptionApi.CreateAsync(form.ToCreateCommand());
+
+            if (result.IsSuccess)
+            {
+                Navigation.NavigateTo(model.AfterSave(result.Data));
+                return;
+            }
+
+            saveError = SubscriptionMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = SubscriptionMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenDelete()
+    {
+        confirmingDelete = true;
+        deleteError = null;
+    }
+
+    private void CloseDelete()
+    {
+        confirmingDelete = false;
+        deleteError = null;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (subscription is null)
+        {
+            return;
+        }
+
+        deleting = true;
+        deleteError = null;
+        try
+        {
+            var result = await SubscriptionApi.DeleteAsync(subscription.Id);
+
+            if (result.IsSuccess)
+            {
+                confirmingDelete = false;
+                Navigation.NavigateTo(Routes.List);
+                return;
+            }
+
+            deleteError = SubscriptionMessages.ForDelete(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            deleteError = SubscriptionMessages.ForDelete(ex.Message);
+        }
+        finally
+        {
+            deleting = false;
+        }
+    }
+}

@@ -1,0 +1,843 @@
+docs/Architecture/01-Solution-Structure.md	# Solution and Repository Structure	1-2	37
+docs/Architecture/01-Solution-Structure.md	## Repository approach	3-22	837
+docs/Architecture/01-Solution-Structure.md	## Source zones	23-40	6032
+docs/Architecture/01-Solution-Structure.md	### Quant lab engine	41-42	22
+docs/Architecture/01-Solution-Structure.md	#### Primitives	43-46	2448
+docs/Architecture/01-Solution-Structure.md	#### What a lab runs	47-55	4558
+docs/Architecture/01-Solution-Structure.md	#### The run member pattern	56-59	1283
+docs/Architecture/01-Solution-Structure.md	#### LAB02's generation	60-63	2608
+docs/Architecture/01-Solution-Structure.md	#### LAB03's generation	64-67	2335
+docs/Architecture/01-Solution-Structure.md	#### LAB04's generation	68-71	1611
+docs/Architecture/01-Solution-Structure.md	#### LAB05's generation	72-75	2000
+docs/Architecture/01-Solution-Structure.md	#### LAB06's generation	76-79	3242
+docs/Architecture/01-Solution-Structure.md	#### LAB07's generation	80-83	3084
+docs/Architecture/01-Solution-Structure.md	#### LAB08's generation	84-87	2948
+docs/Architecture/01-Solution-Structure.md	#### LAB09's generation	88-91	2053
+docs/Architecture/01-Solution-Structure.md	#### LAB10's generation	92-97	4171
+docs/Architecture/01-Solution-Structure.md	#### LAB11's generation	98-101	1903
+docs/Architecture/01-Solution-Structure.md	#### LAB12's generation	102-105	1792
+docs/Architecture/01-Solution-Structure.md	#### LAB13's generation	106-109	785
+docs/Architecture/01-Solution-Structure.md	#### LAB14's generation	110-113	1129
+docs/Architecture/01-Solution-Structure.md	#### LAB15's generation	114-117	2157
+docs/Architecture/01-Solution-Structure.md	#### Display text, determinism and engine version	118-124	1218
+docs/Architecture/01-Solution-Structure.md	### Quant frontend: lab-generic and per-lab types	125-128	5357
+docs/Architecture/01-Solution-Structure.md	## Project naming	129-140	539
+docs/Architecture/01-Solution-Structure.md	## Solution folders mirror the filesystem	141-149	751
+docs/Architecture/02-Service-Architecture.md	# Service Architecture	1-4	1137
+docs/Architecture/02-Service-Architecture.md	## Layers and projects	5-20	1880
+docs/Architecture/02-Service-Architecture.md	## Reference graph	21-39	791
+docs/Architecture/02-Service-Architecture.md	## Architectural style	40-45	348
+docs/Architecture/02-Service-Architecture.md	## Dependency injection composition	46-71	1375
+docs/Architecture/02-Service-Architecture.md	## CQRS handler caveat	72-77	848
+docs/Architecture/02-Service-Architecture.md	## LeadGenSearch social discovery (spec LG-014)	78-88	4624
+docs/Architecture/03-SDK-and-Contracts.md	# SDK and Contracts	1-2	21
+docs/Architecture/03-SDK-and-Contracts.md	## SDK-first integration	3-14	591
+docs/Architecture/03-SDK-and-Contracts.md	## CQRS contracts (BuildingBlocks.Sdk)	15-56	2626
+docs/Architecture/03-SDK-and-Contracts.md	## CQRS handler abstractions (BuildingBlocks.Application)	57-72	1624
+docs/Architecture/03-SDK-and-Contracts.md	### LeadGenSearch leads contracts (spec LG-008)	73-86	1650
+docs/Architecture/03-SDK-and-Contracts.md	#### Exact reference filter (spec LG-031)	87-90	804
+docs/Architecture/03-SDK-and-Contracts.md	#### Saved Lead sort order (spec LG-032)	91-94	628
+docs/Architecture/03-SDK-and-Contracts.md	### LeadGenSearch attribution and capability contracts (spec LG-011)	95-103	2042
+docs/Architecture/03-SDK-and-Contracts.md	### LeadGenSearch allowance contract (spec LG-016)	104-107	875
+docs/Architecture/03-SDK-and-Contracts.md	### LeadGenSearch client registration (spec LG-007)	108-111	977
+docs/Architecture/03-SDK-and-Contracts.md	### LeadGenSearch history filters (spec LG-018)	112-119	1200
+docs/Architecture/03-SDK-and-Contracts.md	### LeadGenSearch social discovery contracts (spec LG-014)	120-125	2103
+docs/Architecture/03-SDK-and-Contracts.md	## Result envelope	126-140	1329
+docs/Architecture/03-SDK-and-Contracts.md	## Pagination	141-146	309
+docs/Architecture/03-SDK-and-Contracts.md	## HTTP clients (Refit)	147-164	2502
+docs/Architecture/03-SDK-and-Contracts.md	### Reading the caller's facts from Access	165-168	671
+docs/Architecture/03-SDK-and-Contracts.md	## Integration messages	169-177	1397
+docs/Architecture/04-Api-Endpoints.md	# API Endpoints	1-4	178
+docs/Architecture/04-Api-Endpoints.md	## IEndpoint registration	5-26	827
+docs/Architecture/04-Api-Endpoints.md	## Mediated endpoints	27-40	558
+docs/Architecture/04-Api-Endpoints.md	## Data binding	41-51	491
+docs/Architecture/04-Api-Endpoints.md	## Response decoration	52-62	924
+docs/Architecture/04-Api-Endpoints.md	## LeadGenSearch endpoints	63-66	1088
+docs/Architecture/04-Api-Endpoints.md	### Social discovery endpoint (spec LG-014)	67-69	786
+docs/Architecture/05-BFF-Topology.md	# Frontend and BFF Topology	1-2	29
+docs/Architecture/05-BFF-Topology.md	## Decision	3-20	861
+docs/Architecture/05-BFF-Topology.md	## Rationale	21-28	1158
+docs/Architecture/05-BFF-Topology.md	## Sign-in and the session	29-115	6913
+docs/Architecture/05-BFF-Topology.md	## Reverse proxy (YARP)	116-136	1826
+docs/Architecture/05-BFF-Topology.md	## Pass-through vs. aggregation	137-143	339
+docs/Architecture/05-BFF-Topology.md	## Per-frontend BFFs	144-149	832
+docs/Architecture/05-BFF-Topology.md	## Web client and static hosting	150-168	1398
+docs/Architecture/05-BFF-Topology.md	### The organization switcher	169-203	2555
+docs/Architecture/05-BFF-Topology.md	#### Picker lifetime and switch completion	204-233	2317
+docs/Architecture/05-BFF-Topology.md	### Entity pages	234-269	2390
+docs/Architecture/05-BFF-Topology.md	#### Pages per entity	270-364	7275
+docs/Architecture/05-BFF-Topology.md	### The Memberships section	365-410	3318
+docs/Architecture/05-BFF-Topology.md	### Our own script	411-429	1088
+docs/Architecture/05-BFF-Topology.md	### Content Security Policy	430-486	3334
+docs/Architecture/05-BFF-Topology.md	### Styling	487-490	812
+docs/Architecture/05-BFF-Topology.md	## Quant frontend (Blazor Web App)	491-494	428
+docs/Architecture/05-BFF-Topology.md	## LeadGen frontend (standalone WASM)	495-517	7090
+docs/Architecture/05-BFF-Topology.md	### LeadGen account forms	518-527	1969
+docs/Architecture/05-BFF-Topology.md	#### Password policy messages	528-536	1031
+docs/Architecture/05-BFF-Topology.md	### LeadGen Search pages	537-548	3125
+docs/Architecture/05-BFF-Topology.md	### LeadGen Search history filters	549-560	2145
+docs/Architecture/05-BFF-Topology.md	### LeadGen provider attribution	561-572	3345
+docs/Architecture/05-BFF-Topology.md	### LeadGen Search rerun	573-583	1833
+docs/Architecture/05-BFF-Topology.md	### LeadGen Lead pages	584-597	3202
+docs/Architecture/05-BFF-Topology.md	### Lead list filters	598-609	1808
+docs/Architecture/05-BFF-Topology.md	#### Lead list sort (spec LG-032)	610-620	1234
+docs/Architecture/05-BFF-Topology.md	#### Lead list address (spec LG-033)	621-634	2921
+docs/Architecture/05-BFF-Topology.md	#### Lead note feedback (spec LG-034)	635-647	2225
+docs/Architecture/05-BFF-Topology.md	#### Lead deletion confirmation (spec LG-035)	648-660	2604
+docs/Architecture/05-BFF-Topology.md	### LeadGen result filters and sorting	661-673	3262
+docs/Architecture/05-BFF-Topology.md	### LeadGen business result details	674-685	2624
+docs/Architecture/05-BFF-Topology.md	### LeadGen social discovery	686-698	3920
+docs/Architecture/05-BFF-Topology.md	### LeadGen search allowance	699-710	2513
+docs/Architecture/05-BFF-Topology.md	### LeadGen dialog interop lifecycle	711-720	1623
+docs/Architecture/05-BFF-Topology.md	## Current state	721-740	6662
+docs/Architecture/06-Orchestration.md	# Orchestration (.NET Aspire)	1-4	149
+docs/Architecture/06-Orchestration.md	## Projects	5-13	634
+docs/Architecture/06-Orchestration.md	## AppHost composition	14-87	6680
+docs/Architecture/06-Orchestration.md	## ServiceDefaults usage	88-104	705
+docs/Architecture/06-Orchestration.md	## Service discovery	105-119	934
+docs/Architecture/06-Orchestration.md	## Running	120-130	410
+docs/Architecture/06-Orchestration.md	## Verified	131-134	234
+docs/Architecture/06-Orchestration.md	## Backing resources	135-221	5549
+docs/Architecture/07-CICD-Pipelines.md	# CI/CD Pipelines (trunk-based, multi-stage)	1-6	238
+docs/Architecture/07-CICD-Pipelines.md	## Context	7-24	955
+docs/Architecture/07-CICD-Pipelines.md	## Decision	25-26	13
+docs/Architecture/07-CICD-Pipelines.md	### Trunk-based + multi-stage	27-104	5840
+docs/Architecture/07-CICD-Pipelines.md	### Environment names (canonical)	105-125	959
+docs/Architecture/07-CICD-Pipelines.md	### Two Terraform roots: `project` + `environments`	126-198	5107
+docs/Architecture/07-CICD-Pipelines.md	### Per-env registry, build-once-compile	199-210	712
+docs/Architecture/07-CICD-Pipelines.md	### Path-scoped triggers	211-235	1697
+docs/Architecture/07-CICD-Pipelines.md	#### The zone map	236-252	1000
+docs/Architecture/07-CICD-Pipelines.md	#### Which tests a pipeline runs	253-288	2361
+docs/Architecture/07-CICD-Pipelines.md	### Merge gating — branch-policy build validation	289-357	5137
+docs/Architecture/07-CICD-Pipelines.md	### Plans are not artifacts	358-373	931
+docs/Architecture/07-CICD-Pipelines.md	### Provider versions are locked	374-384	656
+docs/Architecture/07-CICD-Pipelines.md	## Consequences	385-450	4502
+docs/Architecture/07-CICD-Pipelines.md	## Alternatives considered	451-460	529
+docs/Architecture/08-Testing-Strategy.md	# Testing Strategy	1-14	705
+docs/Architecture/08-Testing-Strategy.md	## Context	15-34	998
+docs/Architecture/08-Testing-Strategy.md	## Decision	35-36	13
+docs/Architecture/08-Testing-Strategy.md	### Tiers: unit now, integration as the planned next phase	37-62	1621
+docs/Architecture/08-Testing-Strategy.md	### Layout: `test/` mirrors `src/`, one test project per testable project	63-82	1528
+docs/Architecture/08-Testing-Strategy.md	#### Exceptions to the default	83-88	283
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.BuildingBlocks.Api.UnitTests`	89-95	401
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.BuildingBlocks.Infrastructure.UnitTests`	96-121	1830
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.BuildingBlocks.Bff.UnitTests`	122-130	534
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Access.Infrastructure.UnitTests`	131-138	483
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Customer.Infrastructure.UnitTests`	139-143	198
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Access.Sdk.Gate.UnitTests`	144-153	646
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Notifications.Infrastructure.UnitTests`	154-166	978
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.LeadGenSearch.Infrastructure.UnitTests`	167-185	5422
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Platform.Bff.UnitTests`	186-206	1626
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Platform.Web.UnitTests`	207-231	1815
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.LeadGen.Bff.UnitTests`	232-242	828
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.LeadGen.Web.UnitTests`	243-257	6439
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.BuildingBlocks.Sdk.UnitTests`	258-263	255
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.LeadGenSearch.*.UnitTests`	264-267	3115
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Quant.Bff.UnitTests`	268-278	650
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.Quant.Web.UnitTests`	279-311	2752
+docs/Architecture/08-Testing-Strategy.md	#### `Quant.Web.UnitTests`: the progressive preview (spec Q-009)	312-326	1032
+docs/Architecture/08-Testing-Strategy.md	#### `Quant.Web.UnitTests`: lab-generic pieces and the LAB02 page (spec Q-011)	327-350	1901
+docs/Architecture/08-Testing-Strategy.md	#### `Quant.Web.UnitTests`: the LAB03 page (spec Q-014)	351-370	1590
+docs/Architecture/08-Testing-Strategy.md	#### `Quant.Web.UnitTests`: the lab session extraction (spec Q-019)	371-387	1244
+docs/Architecture/08-Testing-Strategy.md	#### `Quant.Web.UnitTests`: the control display scale (spec Q-044)	388-396	633
+docs/Architecture/08-Testing-Strategy.md	#### Labs without progress (spec Q-032)	397-406	664
+docs/Architecture/08-Testing-Strategy.md	#### `Kmg.Lumini.ServiceDefaults.UnitTests`	407-414	412
+docs/Architecture/08-Testing-Strategy.md	#### Naming and the test tree	415-473	3017
+docs/Architecture/08-Testing-Strategy.md	#### A test project with no tests	474-480	343
+docs/Architecture/08-Testing-Strategy.md	#### Mirrored in the solution file	481-486	227
+docs/Architecture/08-Testing-Strategy.md	### Toolchain (all free for commercial use, no license fees)	487-506	926
+docs/Architecture/08-Testing-Strategy.md	### Conventions for writing tests	507-531	1642
+docs/Architecture/08-Testing-Strategy.md	### Numeric tests	532-595	5053
+docs/Architecture/08-Testing-Strategy.md	### The rule: every feature is covered by tests	596-617	1257
+docs/Architecture/08-Testing-Strategy.md	### CI integration	618-645	1853
+docs/Architecture/08-Testing-Strategy.md	#### Running the same selection locally	646-658	763
+docs/Architecture/08-Testing-Strategy.md	### Integration tier, first step	659-724	5021
+docs/Architecture/08-Testing-Strategy.md	### Manual browser checks	725-732	443
+docs/Architecture/08-Testing-Strategy.md	#### Browsers	733-741	545
+docs/Architecture/08-Testing-Strategy.md	#### Shell and previews (spec Q-007)	742-755	1015
+docs/Architecture/08-Testing-Strategy.md	#### Design tokens (spec Q-008)	756-764	570
+docs/Architecture/08-Testing-Strategy.md	#### Progressive preview (spec Q-009)	765-772	514
+docs/Architecture/08-Testing-Strategy.md	#### Per-lab pages	773-776	192
+docs/Architecture/08-Testing-Strategy.md	#### The LAB01-LAB05 audit fixes and the page frame and lab grid (specs Q-025 and later)	777-850	6839
+docs/Architecture/08-Testing-Strategy.md	#### Determinism	851-859	542
+docs/Architecture/08-Testing-Strategy.md	#### Performance (ENG-60..62)	860-895	3129
+docs/Architecture/08-Testing-Strategy.md	#### Performance: memory and the measurement method	896-923	2306
+docs/Architecture/08-Testing-Strategy.md	#### Performance: the cases of LAB04 to LAB07 and how N\* is read	924-968	4035
+docs/Architecture/08-Testing-Strategy.md	#### Performance: reading a change against its base, and the gate	969-985	1364
+docs/Architecture/08-Testing-Strategy.md	### LeadGen browser checks (spec LG-019)	986-996	739
+docs/Architecture/08-Testing-Strategy.md	#### Mock boundary	997-1022	1984
+docs/Architecture/08-Testing-Strategy.md	#### Cases and results	1023-1044	1639
+docs/Architecture/08-Testing-Strategy.md	#### Manual checks	1045-1051	363
+docs/Architecture/08-Testing-Strategy.md	### LeadGen pilot verification (spec LG-020)	1052-1058	432
+docs/Architecture/08-Testing-Strategy.md	#### Fixture	1059-1081	1719
+docs/Architecture/08-Testing-Strategy.md	#### Cases and reports	1082-1090	580
+docs/Architecture/08-Testing-Strategy.md	#### Retention check suite (spec LG-036)	1091-1120	2183
+docs/Architecture/08-Testing-Strategy.md	#### Authorization check suite (spec LG-037)	1121-1149	2264
+docs/Architecture/08-Testing-Strategy.md	#### Quota check suite (spec LG-038)	1150-1177	2154
+docs/Architecture/08-Testing-Strategy.md	#### Quota suite: phases and child runs	1178-1208	2446
+docs/Architecture/08-Testing-Strategy.md	#### Quota suite: the fixed clock	1209-1237	2018
+docs/Architecture/08-Testing-Strategy.md	#### Organization cleanup check suite (spec LG-039)	1238-1273	3079
+docs/Architecture/08-Testing-Strategy.md	#### Search budget check suite (spec LG-040)	1274-1308	2917
+docs/Architecture/08-Testing-Strategy.md	## Consequences	1309-1325	1087
+docs/Architecture/08-Testing-Strategy.md	## Alternatives considered	1326-1338	798
+docs/Architecture/09-Persistence-and-CQRS.md	# Persistence & CQRS at the data layer	1-9	589
+docs/Architecture/09-Persistence-and-CQRS.md	## Read/write split	10-86	3760
+docs/Architecture/09-Persistence-and-CQRS.md	## Naming convention	87-93	319
+docs/Architecture/09-Persistence-and-CQRS.md	## Repositories and the commit boundary	94-145	2808
+docs/Architecture/09-Persistence-and-CQRS.md	### Optimistic concurrency	146-217	4524
+docs/Architecture/09-Persistence-and-CQRS.md	## Migrations	218-251	1381
+docs/Architecture/09-Persistence-and-CQRS.md	### A reference into another service's schema	252-261	604
+docs/Architecture/09-Persistence-and-CQRS.md	## Domain events	262-274	721
+docs/Architecture/09-Persistence-and-CQRS.md	## Integration messages: the outbox and the inbox	275-330	4314
+docs/Architecture/09-Persistence-and-CQRS.md	## Email deliveries	331-366	2835
+docs/Architecture/09-Persistence-and-CQRS.md	## Email templates	367-430	5165
+docs/Architecture/09-Persistence-and-CQRS.md	## LeadGen searches	431-509	7031
+docs/Architecture/09-Persistence-and-CQRS.md	### Leads and business identities (spec LG-008)	510-538	2324
+docs/Architecture/09-Persistence-and-CQRS.md	#### Lead list reference filter (spec LG-031)	539-542	846
+docs/Architecture/09-Persistence-and-CQRS.md	#### Lead list sort order (spec LG-032)	543-547	892
+docs/Architecture/09-Persistence-and-CQRS.md	### Allowance snapshot (spec LG-016)	548-551	730
+docs/Architecture/09-Persistence-and-CQRS.md	### Search history filters (spec LG-018)	552-559	1435
+docs/Architecture/09-Persistence-and-CQRS.md	### Provider failure diagnostics (spec LG-025)	560-568	2095
+docs/Architecture/09-Persistence-and-CQRS.md	## Cache	569-666	6240
+docs/Architecture/09-Persistence-and-CQRS.md	## The `bff` schema	667-692	2038
+docs/Architecture/09-Persistence-and-CQRS.md	## Testing	693-704	865
+docs/Architecture/10-Roles-and-Access.md	# Roles and Access	1-24	1482
+docs/Architecture/10-Roles-and-Access.md	## Concepts	25-36	568
+docs/Architecture/10-Roles-and-Access.md	### Entity-type-access catalog	37-75	2458
+docs/Architecture/10-Roles-and-Access.md	### Access levels	76-84	285
+docs/Architecture/10-Roles-and-Access.md	## Role business rules	85-111	1710
+docs/Architecture/10-Roles-and-Access.md	### Domain events	112-122	321
+docs/Architecture/10-Roles-and-Access.md	## Assignment	123-190	5309
+docs/Architecture/10-Roles-and-Access.md	## Seeded data: the Platform Admin role	191-212	1403
+docs/Architecture/10-Roles-and-Access.md	## Seeded data: the Quant application	213-247	2630
+docs/Architecture/10-Roles-and-Access.md	## Seeded data: the LeadGen application	248-268	1863
+docs/Architecture/10-Roles-and-Access.md	## Persistence	269-281	522
+docs/Architecture/10-Roles-and-Access.md	## API and SDK surface	282-312	1565
+docs/Architecture/11-Authentication-and-Authorization.md	# Authentication and Authorization	1-10	460
+docs/Architecture/11-Authentication-and-Authorization.md	## The seam	11-25	768
+docs/Architecture/11-Authentication-and-Authorization.md	### Which claims carry it	26-69	2805
+docs/Architecture/11-Authentication-and-Authorization.md	## Reading the caller	70-84	616
+docs/Architecture/11-Authentication-and-Authorization.md	## Identity on the user	85-102	951
+docs/Architecture/11-Authentication-and-Authorization.md	## Deciding	103-128	1715
+docs/Architecture/11-Authentication-and-Authorization.md	### The gate	129-195	4959
+docs/Architecture/11-Authentication-and-Authorization.md	### The cached caller	196-273	5015
+docs/Architecture/11-Authentication-and-Authorization.md	### The application context	274-297	1648
+docs/Architecture/11-Authentication-and-Authorization.md	### A second service that authorizes	298-373	7878
+docs/Architecture/11-Authentication-and-Authorization.md	### Email templates	374-404	2205
+docs/Architecture/11-Authentication-and-Authorization.md	### A service calling on its own behalf	405-443	2914
+docs/Architecture/11-Authentication-and-Authorization.md	### A message handler is not a request through the gate	444-464	1585
+docs/Architecture/11-Authentication-and-Authorization.md	### You cannot grant what you do not hold	465-501	2010
+docs/Architecture/11-Authentication-and-Authorization.md	### How a refusal reads	502-513	519
+docs/Architecture/11-Authentication-and-Authorization.md	## Memberships and the active organization	514-607	7496
+docs/Architecture/11-Authentication-and-Authorization.md	### Refusals that say something	608-630	1498
+docs/Architecture/11-Authentication-and-Authorization.md	## Scoping what is read	631-708	5149
+docs/Architecture/11-Authentication-and-Authorization.md	## The seeded administrator	709-724	705
+docs/Architecture/11-Authentication-and-Authorization.md	## Local credentials	725-791	5265
+docs/Architecture/11-Authentication-and-Authorization.md	### Invitations	792-829	2999
+docs/Architecture/11-Authentication-and-Authorization.md	### Password reset	830-879	4077
+docs/Architecture/11-Authentication-and-Authorization.md	### Two rules that live outside the code that enforces them	880-902	1688
+docs/Architecture/11-Authentication-and-Authorization.md	## What is not here	903-937	2656
+docs/Architecture/README.md	# Architecture	1-6	427
+docs/Architecture/README.md	## Contents	7-23	2064
+docs/Architecture/README.md	## How to use	24-29	307
+docs/Architecture/README.md	## Infrastructure & deployment (outside this folder)	30-38	759
+docs/Architecture/README.md	## Conventions for this folder	39-43	332
+docs/Architecture/quant/README.md	# Quant architecture	1-13	1050
+docs/Architecture/quant/README.md	## How to read this folder	14-23	1517
+docs/Architecture/quant/README.md	## Labs	24-45	2433
+docs/Architecture/quant/README.md	## Status	46-48	149
+docs/Architecture/quant/frontend.md	# Quant frontend: shell and hosting	1-4	283
+docs/Architecture/quant/frontend.md	## Render modes	5-17	848
+docs/Architecture/quant/frontend.md	## Where a component lives	18-30	805
+docs/Architecture/quant/frontend.md	## Quant design tokens	31-102	6320
+docs/Architecture/quant/frontend.md	## The pages	103-141	3758
+docs/Architecture/quant/frontend.md	## One lab registry	142-171	2929
+docs/Architecture/quant/frontend.md	## The top bar	172-208	2826
+docs/Architecture/quant/frontend.md	## The footer	209-216	422
+docs/Architecture/quant/frontend.md	## The page frame	217-227	764
+docs/Architecture/quant/frontend.md	## The preview island	228-260	2700
+docs/Architecture/quant/frontend.md	## Preview playback: `PreviewPolicy` and `CardPreviewSlot`	261-290	2451
+docs/Architecture/quant/frontend.md	## Methodology and About	291-325	3116
+docs/Architecture/quant/frontend.md	## Languages	326-345	1393
+docs/Architecture/quant/frontend.md	### Text per language and the offered languages	346-389	3288
+docs/Architecture/quant/frontend.md	### The prefix and the pipeline	390-417	1999
+docs/Architecture/quant/frontend.md	### Pages, links and the base	418-438	1466
+docs/Architecture/quant/frontend.md	## Content Security Policy by nonce	439-449	704
+docs/Architecture/quant/frontend.md	## Unknown paths answer 404	450-462	833
+docs/Architecture/quant/frontend.md	## Reserved paths	463-474	787
+docs/Architecture/quant/frontend.md	## Antiforgery is off, and no cookie is set	475-494	1450
+docs/Architecture/quant/frontend.md	## Quant's script tags	495-521	2029
+docs/Architecture/quant/frontend.md	## No sessions	522-530	485
+docs/Architecture/quant/frontend.md	## Caching: HTML is `private, no-cache`	531-555	1929
+docs/Architecture/quant/frontend.md	## Tests	556-633	6374
+docs/Architecture/quant/frontend.md	### Language tests	634-666	2744
+docs/Architecture/quant/lab-framework.md	# Quant lab framework	1-4	253
+docs/Architecture/quant/lab-framework.md	## The island and its prerender	5-76	6105
+docs/Architecture/quant/lab-framework.md	### The paper area	77-112	2727
+docs/Architecture/quant/lab-framework.md	## Chart y titles	113-170	4895
+docs/Architecture/quant/lab-framework.md	## Axis ends	171-194	1793
+docs/Architecture/quant/lab-framework.md	### Data-fitted and held tops	195-227	2631
+docs/Architecture/quant/lab-framework.md	### Bar axes, bounds, unbounded references and tick bands	228-248	1605
+docs/Architecture/quant/lab-framework.md	## Lab-generic and per-lab types	249-337	7162
+docs/Architecture/quant/lab-framework.md	### A lab without progress	338-393	4405
+docs/Architecture/quant/lab-framework.md	## Shared controls, readouts and feedback	394-472	6646
+docs/Architecture/quant/lab-framework.md	### Display scale and unit	473-511	3222
+docs/Architecture/quant/lab-framework.md	### Tabs and the measure badge	512-549	3175
+docs/Architecture/quant/lab-framework.md	## The stage module, `js/lab-stage.js`	550-593	3408
+docs/Architecture/quant/lab-framework.md	### The drag hook	594-619	2057
+docs/Architecture/quant/lab-framework.md	### Drawing, design tokens and stage flags	620-677	4656
+docs/Architecture/quant/lab-framework.md	### A paint reads no layout	678-688	684
+docs/Architecture/quant/lab-framework.md	### The hand-off height	689-735	3882
+docs/Architecture/quant/lab-framework.md	### Page utilities	736-753	1355
+docs/Architecture/quant/lab-framework.md	### Canvas text	754-767	882
+docs/Architecture/quant/lab-framework.md	## The layout table	768-794	2622
+docs/Architecture/quant/lab-framework.md	### The tests kind's table	795-811	1302
+docs/Architecture/quant/lab-framework.md	### The walks kind's table	812-828	1225
+docs/Architecture/quant/lab-framework.md	### The Monte Carlo kind's table	829-851	1857
+docs/Architecture/quant/lab-framework.md	### The small plots	852-872	1471
+docs/Architecture/quant/lab-framework.md	### The Brownian kind's table	873-893	1703
+docs/Architecture/quant/lab-framework.md	### The CAPM kind's table	894-914	1696
+docs/Architecture/quant/lab-framework.md	### The option value kind's table	915-932	1426
+docs/Architecture/quant/lab-framework.md	### The Monte Carlo pricing kind's table	933-963	2646
+docs/Architecture/quant/lab-framework.md	### The hedge kind's table	964-995	2772
+docs/Architecture/quant/lab-framework.md	### The local volatility kind's table	996-1025	2468
+docs/Architecture/quant/lab-framework.md	### The Fourier kind's table	1026-1050	2102
+docs/Architecture/quant/lab-framework.md	### The joint kind's table	1051-1080	2696
+docs/Architecture/quant/lab-framework.md	### The regression kind's table	1081-1104	2072
+docs/Architecture/quant/lab-framework.md	### The smile kind's table	1105-1134	2668
+docs/Architecture/quant/lab-framework.md	### The Heston paths kind's table	1135-1159	2126
+docs/Architecture/quant/lab-framework.md	## The bridge: `[JSImport]` and `[JSExport]`	1160-1188	2434
+docs/Architecture/quant/lab-framework.md	## Key routing	1189-1223	2908
+docs/Architecture/quant/lab-framework.md	## Progressive fill and provisional frames	1224-1230	390
+docs/Architecture/quant/lab-framework.md	### The run	1231-1262	2558
+docs/Architecture/quant/lab-framework.md	### `Labs/FillPolicy`	1263-1290	2186
+docs/Architecture/quant/lab-framework.md	### `Lab01Session`	1291-1313	1804
+docs/Architecture/quant/lab-framework.md	### The stage frame	1314-1327	969
+docs/Architecture/quant/lab-framework.md	### Readouts	1328-1353	2021
+docs/Architecture/quant/lab-framework.md	### No control renders the island	1354-1377	1982
+docs/Architecture/quant/lab-framework.md	### The stage SVG is built once per chart model	1378-1387	706
+docs/Architecture/quant/lab-framework.md	### The stage tag	1388-1405	1270
+docs/Architecture/quant/lab-framework.md	### The legend follows the shown result	1406-1411	264
+docs/Architecture/quant/lab-framework.md	## The address bar follows the state without history entries	1412-1430	1402
+docs/Architecture/quant/lab-framework.md	## Formulas and text	1431-1488	4609
+docs/Architecture/quant/lab-framework.md	### Text in every language	1489-1513	1942
+docs/Architecture/quant/lab-framework.md	#### Conversion rules	1514-1553	3139
+docs/Architecture/quant/lab-framework.md	#### Recipe	1554-1577	1637
+docs/Architecture/quant/lab-framework.md	#### Gates	1578-1620	3287
+docs/Architecture/quant/labs/lab01-distributions.md	# LAB01 - Distributions	1-4	282
+docs/Architecture/quant/labs/lab01-distributions.md	## Page	5-63	5243
+docs/Architecture/quant/labs/lab01-distributions.md	### The paper area	64-70	278
+docs/Architecture/quant/labs/lab01-distributions.md	### Axes	71-83	922
+docs/Architecture/quant/labs/lab01-distributions.md	## Current state	84-89	3998
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	# LAB02 - Law of large numbers	1-4	296
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	## Page	5-18	969
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### The paper area	19-25	308
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### Two charts, always both	26-43	1369
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### `Labs/Lab02LawOfLargeNumbers/Lab02ChartModel`	44-88	3835
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### Axis end labels	89-108	1478
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### Single points and n = 1	109-139	2499
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### The band at a hard bound	140-147	429
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### `Labs/Lab02LawOfLargeNumbers/Lab02Session`	148-170	1830
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### The bounded fill before live	171-188	1329
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### The work warning	189-198	635
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	### Readouts and Theory	199-214	1145
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	## Engine tests	215-234	1446
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	## Manual browser checks	235-244	599
+docs/Architecture/quant/labs/lab02-law-of-large-numbers.md	## Current state	245-249	3736
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	# LAB03 - Central limit theorem	1-4	298
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	## Page	5-23	1293
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### The paper area	24-30	290
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### Two charts, always both	31-45	1078
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### Axes	46-69	1899
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### The means kind	70-91	1665
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### `Labs/Lab03CentralLimitTheorem/Lab03Session`	92-109	1371
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### The product stop	110-124	1016
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### The panel's refresh on a size change	125-134	692
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### The work warning and the bounded fill before live	135-147	892
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### Readouts and Theory	148-160	1009
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	### The card preview	161-167	289
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	## Engine tests	168-180	930
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	## Manual browser checks	181-190	662
+docs/Architecture/quant/labs/lab03-central-limit-theorem.md	## Current state	191-195	3410
+docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md	# LAB04 - Estimation and confidence intervals	1-4	326
+docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md	## Page	5-78	6583
+docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md	### The paper area	79-85	277
+docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md	## Engine tests	86-95	656
+docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md	## Manual browser checks	96-104	585
+docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md	## Current state	105-109	3141
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	# LAB05 - Hypothesis tests	1-4	288
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	## Page	5-93	7886
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	### The paper area	94-100	289
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	### Axes	101-115	1099
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	### The stage at the hand-off	116-123	442
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	## Engine tests	124-137	1030
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	## Manual browser checks	138-149	873
+docs/Architecture/quant/labs/lab05-hypothesis-tests.md	## Current state	150-154	3951
+docs/Architecture/quant/labs/lab06-random-walks.md	# LAB06 - Random walks	1-4	280
+docs/Architecture/quant/labs/lab06-random-walks.md	## Page	5-92	7587
+docs/Architecture/quant/labs/lab06-random-walks.md	### The paper area	93-99	278
+docs/Architecture/quant/labs/lab06-random-walks.md	### Axes	100-119	1481
+docs/Architecture/quant/labs/lab06-random-walks.md	### Y-title widths	120-127	493
+docs/Architecture/quant/labs/lab06-random-walks.md	## Engine tests	128-148	1686
+docs/Architecture/quant/labs/lab06-random-walks.md	## Manual browser checks	149-163	1149
+docs/Architecture/quant/labs/lab06-random-walks.md	## Current state	164-168	4154
+docs/Architecture/quant/labs/lab07-monte-carlo.md	# LAB07 - Monte Carlo	1-4	278
+docs/Architecture/quant/labs/lab07-monte-carlo.md	## Page	5-20	1143
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The paper area	21-27	290
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### Three charts, one canvas	28-47	1584
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The square	48-68	1666
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The convergence chart	69-83	1045
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The spread chart	84-102	1455
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### Fill, caps and drags	103-114	808
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The point-read budget and the catch-up	115-131	1184
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The SVG stand-in's shape and size	132-154	1775
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The panel	155-165	698
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The work warning and the bounded fill before live	166-175	667
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### Readouts	176-186	703
+docs/Architecture/quant/labs/lab07-monte-carlo.md	### The card preview	187-197	711
+docs/Architecture/quant/labs/lab07-monte-carlo.md	## Engine tests	198-217	1541
+docs/Architecture/quant/labs/lab07-monte-carlo.md	## Manual browser checks	218-235	1366
+docs/Architecture/quant/labs/lab07-monte-carlo.md	## Current state	236-240	5059
+docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md	# LAB08 - Bachelier and Brownian motion	1-4	314
+docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md	## Page	5-54	4402
+docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md	## Engine tests	55-69	1180
+docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md	## Manual browser checks	70-95	2186
+docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md	## Current state	96-100	3866
+docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md	# LAB09 - Sharpe and the CAPM	1-4	294
+docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md	## Page	5-62	5083
+docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md	## Engine tests	63-84	1775
+docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md	## Manual browser checks	85-108	2030
+docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md	## Current state	109-114	1532
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	# LAB10 - Black-Scholes and replication	1-4	315
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	## Page	5-42	3303
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	### Tabs and the session	43-84	3484
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	### The Hedging tab's session	85-133	4197
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	### Charts and panel	134-165	2730
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	### The Hedging charts and panel	166-207	3546
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	## Engine	208-232	2051
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	## Engine tests	233-262	2458
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	## Manual browser checks	263-292	2452
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	### The Hedging tab's checks	293-319	2211
+docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md	## Current state	320-328	2137
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	# LAB11 - Dupire and local volatility	1-4	998
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	## Page	5-27	1844
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	### The session	28-66	3330
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	### The stage	67-108	3631
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	### Panel, readouts and checks	109-124	1203
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	## Performance	125-141	1285
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	## Engine	142-143	11
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	### Files and types	144-150	1688
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	### Grid and computation	151-161	4701
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	### Work items and updates	162-175	1321
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	### Link, presets and Try this	176-179	880
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	## Engine tests	180-187	3016
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	## Manual browser checks	188-214	2277
+docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md	## Current state	215-222	1521
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	# LAB12 - Carr-Madan and FFT pricing	1-4	1012
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	## Page	5-29	2090
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### The session	30-58	2554
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### The stage	59-90	2789
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### Panel and readouts	91-103	950
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### Timings	104-136	2849
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	## Performance	137-161	1830
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	## Engine	162-163	11
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### Files and types	164-170	1726
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### Strip and computation	171-180	3277
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### Monte Carlo, work items and updates	181-199	2978
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	### Link, presets and Try this	200-203	1018
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	## Engine tests	204-211	2483
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	## Manual browser checks	212-239	2411
+docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md	## Current state	240-249	1923
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	# LAB13 - Joint distributions, covariance and correlation	1-11	755
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	## Page	12-42	2695
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	### The session	43-62	1595
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	### The stage	63-88	2077
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	### Panel and readouts	89-102	1054
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	## Performance	103-119	1002
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	## Engine	120-121	11
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	### Files and types	122-136	1205
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	### Computation	137-161	2102
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	### Link, presets and Try this	162-169	497
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	## Engine tests	170-183	1015
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	## Manual browser checks	184-207	2069
+docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md	## Current state	208-225	1451
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	# LAB14 - Linear regression and least squares	1-11	746
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	## Page	12-38	2285
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	### The session	39-62	1978
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	### The stage	63-95	2722
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	### Drag targets	96-103	556
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	### Panel and readouts	104-117	1029
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	## Performance	118-131	800
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	## Engine	132-133	11
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	### Files and types	134-149	1197
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	### Computation	150-187	3045
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	### Link, presets and Try this	188-195	520
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	## Engine tests	196-216	1636
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	## Manual browser checks	217-234	1428
+docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md	## Current state	235-250	1330
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	# LAB15 - Heston and stochastic volatility	1-4	1602
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	## Page	5-42	3346
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### The session and the fill	43-78	3068
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Paths: level and caps	79-103	2024
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### The stage	104-122	1415
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### The Paths stage	123-144	1705
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Panel and readouts	145-167	2265
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	## Engine	168-169	11
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Files and types	170-177	3008
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Characteristic function and price	178-187	3438
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Implied volatility, smile and surface	188-194	1980
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Work items, cache and updates	195-205	3547
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Paths run: streams, scheme and storage	206-213	3071
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Paths run: check, histogram and updates	214-222	3782
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	### Link, presets and Try this	223-226	903
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	## Engine tests	227-237	4550
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	## Manual browser checks	238-268	2552
+docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md	## Current state	269-285	2744
+docs/Architecture/quant/status.md	# Quant status	1-4	167
+docs/Architecture/quant/status.md	## Implemented	5-6	16
+docs/Architecture/quant/status.md	### Shell, design and lab runtime	7-19	6828
+docs/Architecture/quant/status.md	### Audit fixes	20-28	7928
+docs/Architecture/quant/status.md	### Failure notices	29-32	349
+docs/Architecture/quant/status.md	### Tablet drawer	33-36	411
+docs/Architecture/quant/status.md	### Paper sections	37-41	514
+docs/Architecture/quant/status.md	### Chart parity	42-45	403
+docs/Architecture/quant/status.md	### Languages	46-53	2291
+docs/Architecture/quant/status.md	## Not yet implemented	54-70	3417
+docs/Architecture/quant/status.md	## Deferred	71-75	912
+docs/Architecture/quant/status.md	## Not yet decided	76-78	393
+docs/LeadGen/01_MVP_Scope.md	# 01 — MVP Scope	1-4	134
+docs/LeadGen/01_MVP_Scope.md	## 1. Purpose of this document	5-7	212
+docs/LeadGen/01_MVP_Scope.md	## 2. MVP vision	8-14	474
+docs/LeadGen/01_MVP_Scope.md	## 3. Target audience and tasks	15-23	546
+docs/LeadGen/01_MVP_Scope.md	## 4. MVP boundaries (In Scope)	24-44	1754
+docs/LeadGen/01_MVP_Scope.md	## 5. Out of MVP scope	45-52	423
+docs/LeadGen/01_MVP_Scope.md	## 6. Product principles and assumptions	53-60	610
+docs/LeadGen/01_MVP_Scope.md	## 7. Core entities	61-65	600
+docs/LeadGen/01_MVP_Scope.md	## 8. MVP success criteria	66-74	659
+docs/LeadGen/01_MVP_Scope.md	## 9. Risks, dependencies and constraints	75-81	488
+docs/LeadGen/01_MVP_Scope.md	## 10. Open decisions	82-88	457
+docs/LeadGen/01_MVP_Scope.md	## 11. Readiness criteria for development	89-95	407
+docs/LeadGen/02_User_Flows.md	# 02 — User Flows & Use Cases	1-4	151
+docs/LeadGen/02_User_Flows.md	## 1. Purpose and conventions	5-7	250
+docs/LeadGen/02_User_Flows.md	## 2. User roles	8-10	182
+docs/LeadGen/02_User_Flows.md	## 3. MVP navigation map	11-21	242
+docs/LeadGen/02_User_Flows.md	## 4. UF-01 — Creating a search	22-34	1169
+docs/LeadGen/02_User_Flows.md	## 5. UF-02 — Viewing and filtering results	35-42	597
+docs/LeadGen/02_User_Flows.md	## 6. UF-03 — Viewing a business and enriching data	43-50	565
+docs/LeadGen/02_User_Flows.md	## 7. UF-04 — Saving one or several leads	51-58	509
+docs/LeadGen/02_User_Flows.md	## 8. UF-05 — Working with saved leads	59-66	487
+docs/LeadGen/02_User_Flows.md	## 9. UF-06 — Repeat search and history	67-69	349
+docs/LeadGen/02_User_Flows.md	## 10. Non-standard scenarios and states	70-80	666
+docs/LeadGen/02_User_Flows.md	## 11. UX requirements and accessibility	81-86	357
+docs/LeadGen/02_User_Flows.md	## 12. Open questions	87-92	344
+docs/LeadGen/03_Functional_Requirements.md	# 03 — Functional Requirements	1-4	155
+docs/LeadGen/03_Functional_Requirements.md	## 1. Purpose and format of requirements	5-7	247
+docs/LeadGen/03_Functional_Requirements.md	## 2. Priorities and statuses	8-10	192
+docs/LeadGen/03_Functional_Requirements.md	## 3. FR-SEARCH — Search	11-22	1290
+docs/LeadGen/03_Functional_Requirements.md	## 4. FR-RESULTS — Search results	23-32	810
+docs/LeadGen/03_Functional_Requirements.md	## 5. FR-BUSINESS — Business card	33-40	609
+docs/LeadGen/03_Functional_Requirements.md	## 6. FR-ENRICH — Additional data	41-49	719
+docs/LeadGen/03_Functional_Requirements.md	## 7. FR-LEADS — Saving and managing leads	50-62	1014
+docs/LeadGen/03_Functional_Requirements.md	## 8. FR-HISTORY — Search history	63-68	347
+docs/LeadGen/03_Functional_Requirements.md	## 9. FR-UX — Interface state and messages	69-76	469
+docs/LeadGen/03_Functional_Requirements.md	## 10. FR-EXPORT — Export (outside the MVP)	77-79	204
+docs/LeadGen/03_Functional_Requirements.md	## 11. General business rules	80-87	566
+docs/LeadGen/03_Functional_Requirements.md	## 12. Traceability to scenarios	88-97	323
+docs/LeadGen/03_Functional_Requirements.md	## 13. Open questions and acceptance criteria	98-101	517
+docs/LeadGen/04_Data_Model_Dictionary.md	# 04 — Data Model & Data Dictionary	1-4	179
+docs/LeadGen/04_Data_Model_Dictionary.md	## 1. Purpose, status and conventions	5-7	342
+docs/LeadGen/04_Data_Model_Dictionary.md	## 2. Conceptual model	8-19	466
+docs/LeadGen/04_Data_Model_Dictionary.md	## 3. Entity: Business	20-41	1231
+docs/LeadGen/04_Data_Model_Dictionary.md	## 4. Entity: Search	42-55	750
+docs/LeadGen/04_Data_Model_Dictionary.md	## 5. Entity: SearchResult	56-66	442
+docs/LeadGen/04_Data_Model_Dictionary.md	## 6. Entity: Lead	67-79	666
+docs/LeadGen/04_Data_Model_Dictionary.md	## 7. Entity: LeadNote / Tag	80-90	504
+docs/LeadGen/04_Data_Model_Dictionary.md	## 8. Entity: BusinessSocialProfile	91-105	883
+docs/LeadGen/04_Data_Model_Dictionary.md	## 9. Data provenance and quality	106-108	294
+docs/LeadGen/04_Data_Model_Dictionary.md	## 10. Normalization, duplicates, updates	109-116	538
+docs/LeadGen/04_Data_Model_Dictionary.md	## 11. Lifecycle and retention	117-121	885
+docs/LeadGen/04_Data_Model_Dictionary.md	## 12. Sample records	122-142	390
+docs/LeadGen/04_Data_Model_Dictionary.md	## 13. Open decisions	143-149	370
+docs/LeadGen/05_Search_Enrichment_Spec.md	# 05 — Search & Enrichment Specification	1-4	194
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 1. Purpose and scope	5-7	354
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 2. Search input parameters	8-21	1022
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 3. Geographic area and categories	22-33	823
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 4. Search task lifecycle	34-49	1182
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 5. Retrieving and normalizing businesses	50-57	593
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 6. Deduplication and matching	58-62	474
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 7. Business enrichment	63-65	174
+docs/LeadGen/05_Search_Enrichment_Spec.md	### 7.1 Proposed order	66-72	467
+docs/LeadGen/05_Search_Enrichment_Spec.md	### 7.2 Important rules	73-79	387
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 8. Statuses, errors, retries	80-94	1052
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 9. Limits, costs and coverage transparency	95-99	811
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 10. Data freshness and reuse	100-105	418
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 11. Acceptance scenarios	106-117	892
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 12. Data sources, legal and product constraints	118-120	535
+docs/LeadGen/05_Search_Enrichment_Spec.md	## 13. Open decisions	121-127	469
+docs/LeadGen/06_Decisions.md	# LeadGen Decisions	1-30	8015
+docs/LeadGen/06_Decisions.md	## Follow-on Lead interface defaults	31-43	1638
+docs/LeadGen/06_Decisions.md	## Search run and allowance defaults	44-49	731
+docs/LeadGen/specs/README.md	# LeadGen change specifications	1-114	9210
+docs/LeadGen/specs/README.md	## LG-021 through LG-040: coding readiness	115-171	5694
+docs/Quant/General.md	# General notes on implementing the Quant application	1-12	599
+docs/Quant/General.md	## Application	13-19	351
+docs/Quant/General.md	## Architecture	20-27	320
+docs/Quant/General.md	## Development mechanics	28-41	781
+docs/Quant/General.md	### Product Owner (PO)	42-49	416
+docs/Quant/General.md	### Tech Lead (TL)	50-57	526
+docs/Quant/ideas/model-platform.md	# Quant as a model platform	1-9	577
+docs/Quant/ideas/model-platform.md	## The main idea	10-20	583
+docs/Quant/ideas/model-platform.md	## 1. Architecture	21-37	937
+docs/Quant/ideas/model-platform.md	## 2. What a model consists of	38-55	824
+docs/Quant/ideas/model-platform.md	## 3. Worked example: an inflation forecast	56-60	206
+docs/Quant/ideas/model-platform.md	### Step 1. Connect real data	61-80	1057
+docs/Quant/ideas/model-platform.md	### Step 2. Parameters	81-102	995
+docs/Quant/ideas/model-platform.md	### Step 3. Formulas, declaratively	103-140	1177
+docs/Quant/ideas/model-platform.md	## 4. Model Studio	141-164	1258
+docs/Quant/ideas/model-platform.md	## 5. Estimating coefficients from history	165-190	1310
+docs/Quant/ideas/model-platform.md	## 6. Scenarios as entities	191-206	891
+docs/Quant/ideas/model-platform.md	## 7. Model composition	207-226	1022
+docs/Quant/ideas/model-platform.md	## 8. Technical architecture	227-255	1580
+docs/Quant/ideas/model-platform.md	## 9. Two levels of working with models	256-270	898
+docs/Quant/ideas/model-platform.md	## 10. Stages	271-282	923
+docs/Quant/ideas/model-platform.md	## 11. Critical architectural decisions	283-301	1164
+docs/Quant/ideas/model-platform.md	## 12. Where to go	302-320	1102
+docs/Quant/spec/01-product-and-scope.md	# 1. Product and Scope	1-2	24
+docs/Quant/spec/01-product-and-scope.md	## 1.1 Vision	3-29	1887
+docs/Quant/spec/01-product-and-scope.md	## 1.2 Audience	30-39	1237
+docs/Quant/spec/01-product-and-scope.md	## 1.3 Product principles	40-53	2617
+docs/Quant/spec/01-product-and-scope.md	## 1.4 Stages and scope	54-55	25
+docs/Quant/spec/01-product-and-scope.md	### Stage 1 — Learning Lab (open part)	56-74	1575
+docs/Quant/spec/01-product-and-scope.md	### Stage 2 — Portfolio Lab (first B2B module)	75-78	558
+docs/Quant/spec/01-product-and-scope.md	### Later	79-82	406
+docs/Quant/spec/01-product-and-scope.md	## 1.5 Success criteria for stage 1	83-95	1243
+docs/Quant/spec/02-experience-and-design.md	# 2. Experience and Visual Design	1-4	237
+docs/Quant/spec/02-experience-and-design.md	## 2.1 Site map	5-23	1942
+docs/Quant/spec/02-experience-and-design.md	## 2.2 Live interaction	24-25	25
+docs/Quant/spec/02-experience-and-design.md	### Parameter controls	26-37	2063
+docs/Quant/spec/02-experience-and-design.md	### Playback	38-50	1645
+docs/Quant/spec/02-experience-and-design.md	### Seed	51-57	317
+docs/Quant/spec/02-experience-and-design.md	### Readouts	58-66	902
+docs/Quant/spec/02-experience-and-design.md	### Explanation	67-75	434
+docs/Quant/spec/02-experience-and-design.md	## 2.3 Lab page anatomy	76-102	3843
+docs/Quant/spec/02-experience-and-design.md	## 2.4 Visual design direction	103-106	292
+docs/Quant/spec/02-experience-and-design.md	### Concept: "lab instrument"	107-120	1658
+docs/Quant/spec/02-experience-and-design.md	### Themes	121-129	619
+docs/Quant/spec/02-experience-and-design.md	### Colour roles	130-152	2457
+docs/Quant/spec/02-experience-and-design.md	### Page composition	153-159	1268
+docs/Quant/spec/02-experience-and-design.md	### Chart conventions	160-173	2659
+docs/Quant/spec/02-experience-and-design.md	## 2.5 Design deliverables	174-183	1000
+docs/Quant/spec/02-experience-and-design.md	## 2.6 Accessibility	184-195	1531
+docs/Quant/spec/02-experience-and-design.md	## 2.7 Language	196-209	1736
+docs/Quant/spec/03-lab-engine.md	# 3. Lab Engine	1-4	214
+docs/Quant/spec/03-lab-engine.md	## 3.1 State model	5-30	2273
+docs/Quant/spec/03-lab-engine.md	## 3.2 Live parameters	31-46	2927
+docs/Quant/spec/03-lab-engine.md	## 3.3 Randomness	47-57	2300
+docs/Quant/spec/03-lab-engine.md	## 3.4 Reproducibility and URLs	58-67	1573
+docs/Quant/spec/03-lab-engine.md	## 3.5 Statistics semantics	68-79	1938
+docs/Quant/spec/03-lab-engine.md	## 3.6 Numerical accuracy	80-91	766
+docs/Quant/spec/03-lab-engine.md	## 3.7 Performance and limits	92-102	1193
+docs/Quant/spec/03-lab-engine.md	## 3.8 Verification	103-115	1143
+docs/Quant/spec/04-labs-probability-statistics.md	# 4. Labs: Probability and Statistics (LAB01–LAB07, LAB13–LAB14)	1-26	1579
+docs/Quant/spec/04-labs-probability-statistics.md	## Shared distribution catalogue	27-44	1347
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB01 — Distributions	45-52	259
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	53-66	540
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	67-89	1351
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	90-94	370
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	95-103	201
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	104-107	322
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	108-119	719
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	120-130	839
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB02 — Law of Large Numbers	131-138	263
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	139-154	866
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	155-180	1636
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	181-189	1652
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	190-193	313
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	194-197	347
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	198-213	1095
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	214-223	566
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB03 — Central Limit Theorem	224-233	424
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	234-246	1244
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	247-269	1511
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	270-281	923
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	282-294	583
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	295-298	355
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	299-314	1065
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	315-324	604
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB04 — Estimation and Confidence Intervals	325-334	385
+docs/Quant/spec/04-labs-probability-statistics.md	### Part A — Estimator bias (secondary view)	335-338	286
+docs/Quant/spec/04-labs-probability-statistics.md	### Part B — Confidence intervals (primary)	339-347	406
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	348-360	605
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	361-378	1017
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	379-384	381
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	385-398	788
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	399-402	288
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	403-418	1419
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	419-428	627
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB05 — Hypothesis Tests	429-440	863
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	441-456	994
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	457-475	1272
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	476-481	472
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	482-494	1109
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	495-498	395
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	499-512	1270
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	513-522	598
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB06 — Random Walks	523-534	774
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	535-548	980
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	549-563	1004
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	564-569	596
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	570-586	1257
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	587-590	342
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	591-604	1173
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	605-613	325
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB07 — Monte Carlo	614-630	709
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	631-648	2431
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	649-663	820
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	664-669	360
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	670-675	580
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	676-679	464
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	680-693	1366
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	694-703	458
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB13 — Joint Distributions, Covariance and Correlation	704-720	1285
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	721-735	892
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	736-750	632
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	751-756	698
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	757-768	704
+docs/Quant/spec/04-labs-probability-statistics.md	### Computation (Q-063)	769-778	2369
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	779-782	241
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	783-798	1312
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	799-809	877
+docs/Quant/spec/04-labs-probability-statistics.md	## LAB14 — Linear Regression and Least Squares	810-821	1458
+docs/Quant/spec/04-labs-probability-statistics.md	### Parameters	822-840	1169
+docs/Quant/spec/04-labs-probability-statistics.md	### URL keys	841-859	783
+docs/Quant/spec/04-labs-probability-statistics.md	### Views	860-865	553
+docs/Quant/spec/04-labs-probability-statistics.md	### Readouts	866-881	1198
+docs/Quant/spec/04-labs-probability-statistics.md	### Presets	882-885	223
+docs/Quant/spec/04-labs-probability-statistics.md	### Try this	886-901	1320
+docs/Quant/spec/04-labs-probability-statistics.md	### Acceptance criteria	902-909	783
+docs/Quant/spec/05-labs-quant-finance.md	# 5. Labs: Quantitative Finance (LAB08–LAB12, LAB15)	1-17	1432
+docs/Quant/spec/05-labs-quant-finance.md	## Shared conventions	18-30	995
+docs/Quant/spec/05-labs-quant-finance.md	## LAB08 — Bachelier and Brownian Motion	31-44	888
+docs/Quant/spec/05-labs-quant-finance.md	### Parameters	45-59	1034
+docs/Quant/spec/05-labs-quant-finance.md	### URL keys	60-77	809
+docs/Quant/spec/05-labs-quant-finance.md	### GBM overlay	78-83	722
+docs/Quant/spec/05-labs-quant-finance.md	### Views	84-91	1273
+docs/Quant/spec/05-labs-quant-finance.md	### Readouts	92-106	806
+docs/Quant/spec/05-labs-quant-finance.md	### Presets	107-110	390
+docs/Quant/spec/05-labs-quant-finance.md	### Try this	111-123	628
+docs/Quant/spec/05-labs-quant-finance.md	### Acceptance criteria	124-132	371
+docs/Quant/spec/05-labs-quant-finance.md	## LAB09 — Sharpe and CAPM	133-144	983
+docs/Quant/spec/05-labs-quant-finance.md	### Parameters	145-163	1252
+docs/Quant/spec/05-labs-quant-finance.md	### URL keys	164-178	643
+docs/Quant/spec/05-labs-quant-finance.md	### Undefined rules	179-182	975
+docs/Quant/spec/05-labs-quant-finance.md	### Presets	183-186	287
+docs/Quant/spec/05-labs-quant-finance.md	### Try this	187-198	655
+docs/Quant/spec/05-labs-quant-finance.md	### Views	199-204	609
+docs/Quant/spec/05-labs-quant-finance.md	### Readouts	205-215	372
+docs/Quant/spec/05-labs-quant-finance.md	### Acceptance criteria	216-224	557
+docs/Quant/spec/05-labs-quant-finance.md	## LAB10 — Black–Scholes and Replication	225-236	1358
+docs/Quant/spec/05-labs-quant-finance.md	### Common parameters	237-248	374
+docs/Quant/spec/05-labs-quant-finance.md	### Tab A — Price (deterministic, no playback)	249-254	392
+docs/Quant/spec/05-labs-quant-finance.md	### Tab B — Monte Carlo under Q	255-267	874
+docs/Quant/spec/05-labs-quant-finance.md	### Tab C — Delta hedging under P	268-290	4046
+docs/Quant/spec/05-labs-quant-finance.md	### Page, path and URL keys	291-319	2136
+docs/Quant/spec/05-labs-quant-finance.md	### Presets	320-330	482
+docs/Quant/spec/05-labs-quant-finance.md	### Try this	331-347	862
+docs/Quant/spec/05-labs-quant-finance.md	### Limits, Greeks and the terminal histogram	348-353	944
+docs/Quant/spec/05-labs-quant-finance.md	### Acceptance criteria	354-364	788
+docs/Quant/spec/05-labs-quant-finance.md	## LAB11 — Dupire and Local Volatility	365-372	789
+docs/Quant/spec/05-labs-quant-finance.md	### Pipeline	373-383	1577
+docs/Quant/spec/05-labs-quant-finance.md	### Parameters	384-398	695
+docs/Quant/spec/05-labs-quant-finance.md	### Link keys, grid and mask	399-420	1952
+docs/Quant/spec/05-labs-quant-finance.md	### Views	421-426	582
+docs/Quant/spec/05-labs-quant-finance.md	### Try this	427-440	734
+docs/Quant/spec/05-labs-quant-finance.md	### Acceptance criteria	441-451	914
+docs/Quant/spec/05-labs-quant-finance.md	## LAB12 — Carr–Madan and Fourier–FFT Pricing	452-466	952
+docs/Quant/spec/05-labs-quant-finance.md	### Parameters	467-481	895
+docs/Quant/spec/05-labs-quant-finance.md	### Views	482-488	565
+docs/Quant/spec/05-labs-quant-finance.md	### Readouts	489-492	208
+docs/Quant/spec/05-labs-quant-finance.md	### Page, path and URL keys	493-514	1838
+docs/Quant/spec/05-labs-quant-finance.md	### Method details (engine v1)	515-521	1161
+docs/Quant/spec/05-labs-quant-finance.md	### Presets	522-532	347
+docs/Quant/spec/05-labs-quant-finance.md	### Try this	533-545	386
+docs/Quant/spec/05-labs-quant-finance.md	### Measured tolerances (O-07, spec Q-039)	546-559	835
+docs/Quant/spec/05-labs-quant-finance.md	### Acceptance criteria	560-571	988
+docs/Quant/spec/05-labs-quant-finance.md	## LAB15 — Heston and Stochastic Volatility	572-581	970
+docs/Quant/spec/05-labs-quant-finance.md	### Parameters	582-599	768
+docs/Quant/spec/05-labs-quant-finance.md	### Feller condition	600-603	358
+docs/Quant/spec/05-labs-quant-finance.md	### Page, path and URL keys	604-624	1534
+docs/Quant/spec/05-labs-quant-finance.md	### Views	625-629	492
+docs/Quant/spec/05-labs-quant-finance.md	### Readouts	630-640	625
+docs/Quant/spec/05-labs-quant-finance.md	### Presets	641-644	312
+docs/Quant/spec/05-labs-quant-finance.md	### Try this	645-657	707
+docs/Quant/spec/05-labs-quant-finance.md	### Acceptance criteria	658-666	1495
+docs/Quant/spec/05-labs-quant-finance.md	### LAB15 measured tolerances and reference points	667-701	3893
+docs/Quant/spec/05-labs-quant-finance.md	## References	702-709	646
+docs/Quant/spec/06-portfolio-lab.md	# 6. Portfolio Lab (Stage 2)	1-4	308
+docs/Quant/spec/06-portfolio-lab.md	## 6.1 Purpose and audience	5-12	704
+docs/Quant/spec/06-portfolio-lab.md	## 6.2 Scope of the first Portfolio Lab release	13-26	1075
+docs/Quant/spec/06-portfolio-lab.md	## 6.3 Main scenario	27-30	309
+docs/Quant/spec/06-portfolio-lab.md	## 6.4 Requirements	31-49	1897
+docs/Quant/spec/06-portfolio-lab.md	## 6.5 Calculation rules	50-59	1596
+docs/Quant/spec/07-decisions.md	# 7. Decisions	1-4	185
+docs/Quant/spec/07-decisions.md	## 7.1 Decision log	5-324	114644
+docs/Quant/spec/08-open-questions.md	# 8. Open questions	1-2	21
+docs/Quant/spec/08-open-questions.md	## 8.1 Open questions	3-19	2458
+docs/Quant/spec/08-open-questions.md	## 8.2 Portfolio Lab questions (stage 2)	20-34	1535
+docs/Quant/spec/09-translation-glossary.md	# Translation glossary	1-7	402
+docs/Quant/spec/09-translation-glossary.md	## Conventions	8-29	1434
+docs/Quant/spec/09-translation-glossary.md	## Lab titles	30-54	2119
+docs/Quant/spec/09-translation-glossary.md	## UI terms	55-79	1683
+docs/Quant/spec/09-translation-glossary.md	## Probability and statistics	80-119	3333
+docs/Quant/spec/09-translation-glossary.md	## Finance	120-127	340
+docs/Quant/spec/09-translation-glossary.md	## Names	128-139	536
+docs/Quant/spec/09-translation-glossary.md	## Formula words	140-172	1848
+docs/Quant/spec/09-translation-glossary.md	## LAB02 Law of large numbers terms	173-204	2248
+docs/Quant/spec/09-translation-glossary.md	## LAB03 Central limit theorem terms	205-235	2512
+docs/Quant/spec/09-translation-glossary.md	## LAB04 Estimation and confidence intervals terms	236-269	2837
+docs/Quant/spec/09-translation-glossary.md	## LAB05 Hypothesis tests terms	270-301	2753
+docs/Quant/spec/09-translation-glossary.md	## LAB06 Random walks terms	302-334	2156
+docs/Quant/spec/09-translation-glossary.md	## LAB07 Monte Carlo terms	335-364	2212
+docs/Quant/spec/09-translation-glossary.md	## LAB08 Bachelier and Brownian motion terms	365-400	3099
+docs/Quant/spec/09-translation-glossary.md	## LAB09 Sharpe and the CAPM terms	401-440	3652
+docs/Quant/spec/09-translation-glossary.md	## Methodology terms	441-486	3509
+docs/Quant/spec/09-translation-glossary.md	## LAB10 Black-Scholes and replication terms	487-534	3984
+docs/Quant/spec/09-translation-glossary.md	## LAB11 Dupire and local volatility terms	535-571	2748
+docs/Quant/spec/09-translation-glossary.md	## LAB12 Carr-Madan and FFT pricing terms	572-608	3396
+docs/Quant/spec/09-translation-glossary.md	## LAB13 Joint distributions, covariance and correlation terms	609-630	1932
+docs/Quant/spec/09-translation-glossary.md	## LAB14 Linear regression and least squares terms	631-657	2134
+docs/Quant/spec/09-translation-glossary.md	## LAB15 Heston and stochastic volatility terms	658-698	4037
+docs/Quant/spec/README.md	# Quant — Product Specification	1-6	293
+docs/Quant/spec/README.md	## What Quant is	7-18	1090
+docs/Quant/spec/README.md	## Documents	19-34	1207
+docs/Quant/spec/README.md	## Status convention	35-44	595
+docs/Quant/spec/README.md	## Requirement IDs	45-54	312
+docs/Quant/spec/README.md	## Out of scope for this specification	55-58	435
+docs/Quant/spec/history/v0.3-drafting.md	# Draft v0.3 drafting history	1-4	175
+docs/Quant/spec/history/v0.3-drafting.md	## 7.2 How draft v0.3 questions were resolved	5-22	1675
+docs/Quant/spec/history/v0.3-drafting.md	## 7.3 Main changes from draft v0.3	23-30	1083
+docs/Specs/README.md	# Specs	1-5	126
+docs/Specs/README.md	## How this differs from docs/Architecture	6-25	889
+docs/Specs/README.md	## Lifecycle	26-37	602
+docs/Specs/README.md	## When a spec is required	38-52	771
+docs/Specs/README.md	## Limits	53-79	2007
+docs/Specs/README.md	## Branching and commits	80-107	1630
+docs/Specs/README.md	## Naming and registration	108-137	1586
+docs/Specs/README.md	## Who does what	138-161	1785
+docs/Specs/README.md	## Gates	162-181	1081
+docs/Specs/README.md	## Cost of a run	182-206	1604
+docs/Specs/README.md	## Close-out	207-213	337
+docs/Specs/README.md	## Pull request and merge	214-234	1401
+docs/Specs/README.md	## Commands	235-253	1940
+docs/Specs/_template.md	# NNN - Title	1-7	146
+docs/Specs/_template.md	## Problem	8-12	132
+docs/Specs/_template.md	## Outcome	13-16	91
+docs/Specs/_template.md	## Out of scope	17-21	135
+docs/Specs/_template.md	## Contracts	22-27	263
+docs/Specs/_template.md	## Domain	28-32	127
+docs/Specs/_template.md	## Acceptance	33-47	465
+docs/Specs/_template.md	## Architecture docs at merge	48-54	312
+docs/Specs/_template.md	## Plan	55-60	154
+docs/Specs/_template.md	## Tasks	61-65	29
+docs/Specs/_template.md	## Review	66-72	352
+docs/Specs/_template.md	## Open questions	73-76	185

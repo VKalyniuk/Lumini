@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The email templates' contracts (spec 026). The services where things happen still publish
+    their facts in their own SDKs; Notifications consumes them and renders each email from the
+    template of its kind, which this resource lets an administrator change.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Sdk\Kmg.Lumini.BuildingBlocks.Sdk.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

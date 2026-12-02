@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Notifications service (spec 023). It owns outgoing email: a delivery is recorded first
+    and sent later by a relay, so nothing a message handler does depends on an SMTP server.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Domain\Kmg.Lumini.BuildingBlocks.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

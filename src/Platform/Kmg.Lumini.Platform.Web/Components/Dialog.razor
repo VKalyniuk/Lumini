@@ -1,0 +1,124 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@*
+    A modal with no knowledge of what it holds. It closes on Esc, on the backdrop and on its close
+    button, and in each case only asks: OnClose decides, and IsOpen follows. While open, Tab stays
+    inside the panel; once closed, focus goes back to whatever had it - both through
+    wwwroot/js/dialog.js, because Blazor can do neither.
+*@
+
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 px-4 pt-16 md:pt-24"
+         @onclick="CloseAsync">
+        <div @ref="panel" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1"
+             class="flex max-h-[80vh] w-full max-w-lg flex-col rounded-lg bg-white text-slate-900 shadow-xl focus:outline-none"
+             @onclick:stopPropagation="true" @onkeydown="OnKeyDownAsync">
+            <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-4 py-3">
+                <h2 id="@titleId" class="text-base font-semibold">@Title</h2>
+                <button type="button" aria-label="Close" title="Close" @onclick="CloseAsync"
+                        class="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                    <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+            <div class="min-h-0 flex-1 overflow-y-auto p-4">
+                @ChildContent
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static int _instances;
+
+    private readonly string titleId = $"dialog-title-{Interlocked.Increment(ref _instances)}";
+
+    private ElementReference panel;
+    private IJSInProcessObjectReference? module;
+    private IJSInProcessObjectReference? session;
+    private bool trapped;
+
+    [Parameter, EditorRequired]
+    public bool IsOpen { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // Synchronous on purpose: the opener has to be remembered before the content renders and
+        // takes focus, and an awaited call would let that render happen first.
+        if (IsOpen && session is null && module is not null)
+        {
+            session = module.Invoke<IJSInProcessObjectReference>("begin");
+        }
+        else if (!IsOpen && session is not null)
+        {
+            End();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSInProcessObjectReference>("import", "./js/dialog.js");
+
+            // Opened on its very first render: nothing could be remembered earlier than now.
+            if (IsOpen && session is null)
+            {
+                session = module.Invoke<IJSInProcessObjectReference>("begin");
+            }
+        }
+
+        if (IsOpen && session is not null && !trapped)
+        {
+            session.InvokeVoid("trap", panel);
+            trapped = true;
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await CloseAsync();
+        }
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private void End()
+    {
+        session?.InvokeVoid("end");
+        session?.Dispose();
+        session = null;
+        trapped = false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            End();
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away; there is no focus left to give back.
+        }
+    }
+}

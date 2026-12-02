@@ -1,0 +1,109 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+
+# Visual Studio
+.vs/
+*.user
+*.userosscache
+*.suo
+*.userprefs
+*.dbmdl
+*.dbproj.schemaview
+*.pfx
+*.publishsettings
+
+# Rider / JetBrains
+.idea/
+*.sln.iml
+riderModule.iml
+/_ReSharper.Caches/
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+
+# VS Code
+.vscode/
+
+# Test results / coverage
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.VisualState.xml
+TestResult.xml
+nunit-*.xml
+coverage*.json
+coverage*.xml
+coverage*.info
+*.coverage
+*.coveragexml
+BenchmarkDotNet.Artifacts/
+
+# NuGet
+*.nupkg
+*.snupkg
+/packages/
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+
+# MSBuild / build artifacts
+project.lock.json
+project.fragment.lock.json
+msbuild.log
+msbuild.err
+msbuild.wrn
+*.binlog
+
+# dotnet tools / local config
+.dotnet/
+*.lock.json
+
+# Publish output
+[Pp]ublish/
+PublishScripts/
+*.[Pp]ublish.xml
+*.azurePubxml
+*.pubxml
+*.publishproj
+
+# Entity Framework
+*.edmx.diagram
+*.mdf
+*.ldf
+*.ndf
+
+# StyleCop / analyzers cache
+StyleCopReport.xml
+*.sarif
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Secrets / local environment
+*.env
+.env.*
+appsettings.*.local.json
+secrets.json
+.claude/settings.local.json
+.claude/worktrees/
+.claude/scheduled_tasks.lock
+**/serviceDependencies.local.json
+
+# Misc caches
+*.cache
+*.tmp
+*.swp
+node_modules/
+
+# Tailwind generated output (regenerated on build)
+src/Platform/Kmg.Lumini.Platform.Web/wwwroot/css/app.css
+src/LeadGen/Kmg.Lumini.LeadGen.Web/wwwroot/css/app.css
+src/Quant/Kmg.Lumini.Quant.Web/wwwroot/css/app.css
+**/node_modules/.install-stamp

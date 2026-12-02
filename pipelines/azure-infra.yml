@@ -1,0 +1,91 @@
+# Trunk-based, multi-stage Terraform pipeline for the application's Azure
+# infrastructure (resource group + Key Vault + App Configuration per env).
+#
+# Created by Terraform itself (terraform/azure-devops/project) as a single
+# pipeline named "Azure Infra". Commits to the default branch run one stage:
+#
+#   Dev
+#
+# (Stg and Prod stages are written below but commented out; their backend and
+# tfvars files are committed. Once enabled the flow is Dev -> Stg -> Prod.)
+# Each stage plans and applies its environment in one job (the plan never leaves
+# the agent — see steps/terraform-plan-apply.yml), behind that environment's ADO
+# approval gate; the plan itself is reviewed on the PR by the Terraform CI
+# pipeline (pipelines/terraform-ci.yml). Each environment has its own committed
+# backend.<env>.hcl (state) and terraform.<env>.tfvars (config). Stages chain via
+# dependsOn so a later env only runs after the earlier one applies cleanly; gate
+# promotion to Test/Prod by attaching an approval check on their ADO environments.
+#
+# Auth per stage:
+#   - lumini-terraform-deployer    : the deployer through workload identity
+#                                    federation (provider + state backend)
+#   - lumini-terraform-azure-<env> : ARM_SUBSCRIPTION_ID / ARM_TENANT_ID
+# No app secrets flow through here — azure-infra provisions the resource group,
+# Key Vault and App Configuration; the Customer DB password lives in secrets-<env>
+# and reaches the container directly (see pipelines/bootstrap-dev.yml).
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - terraform/azure-infra/**
+      - pipelines/azure-infra.yml
+      - pipelines/templates/terraform-stage.yml
+      # Both shared step templates — a change to either alters what this pipeline
+      # runs, so it must re-run. (terraform-plan-apply.yml was missing here.)
+      - pipelines/steps/terraform-plan-apply.yml
+      - pipelines/steps/install-terraform.yml
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - name: terraformVersion
+    value: 1.17.1
+  - name: TF_IN_AUTOMATION
+    value: 'true'
+  # Use Azure AD (the deployer SP) to access the state storage account, instead
+  # of a storage account access key.
+  - name: ARM_USE_AZUREAD
+    value: 'true'
+
+stages:
+  - template: templates/terraform-stage.yml
+    parameters:
+      stageName: Dev
+      displayName: Environment dev
+      workingDir: terraform/azure-infra/environments
+      backendConfig: backend.dev.hcl
+      varFileArg: -var-file="terraform.dev.tfvars"
+      variableGroup: lumini-terraform-azure-dev
+      deployEnvironment: dev
+
+# Uncomment the following stages to enable Stg and Prod environments.
+# Each stage depends on the previous one, so they will only run if the earlier stage applies cleanly.
+# Attach approval checks to the ADO environments for Stg and Prod to gate promotion.
+
+#  - template: templates/terraform-stage.yml
+#    parameters:
+#      stageName: Stg
+#      displayName: Environment stg
+#      workingDir: terraform/azure-infra/environments
+#      backendConfig: backend.stg.hcl
+#      varFileArg: -var-file="terraform.stg.tfvars"
+#      variableGroup: lumini-terraform-azure-stg
+#      deployEnvironment: stg
+#      dependsOn: [Dev]
+#
+#  - template: templates/terraform-stage.yml
+#    parameters:
+#      stageName: Prod
+#      displayName: Environment prod
+#      workingDir: terraform/azure-infra/environments
+#      backendConfig: backend.prod.hcl
+#      varFileArg: -var-file="terraform.prod.tfvars"
+#      variableGroup: lumini-terraform-azure-prod
+#      deployEnvironment: prod
+#      dependsOn: [Stg]

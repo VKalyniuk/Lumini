@@ -1,0 +1,273 @@
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* One numeric parameter of a lab (spec Q-006, Parameters and controls; UX-10, UX-14, UX-15,
+   A11Y-02; lab-generic since spec Q-011): a
+   native range input carrying data-lab-param (the stage module routes its keys through
+   SliderKey), small min and max labels under its ends, and an editable field described by its
+   allowed range. The slider's step is the control's step; the sample size's slider is the rung
+   index of its ladder, with the real value in aria-valuetext. The field, aria-valuetext, the
+   allowed range and the range labels are in the display units of its ControlSpec (spec Q-044):
+   the field a bare number, the others with the unit; the range input stays in stored units.
+
+   A drag (input events) goes to the island through a plain delegate, so only this slider renders
+   per update; its release (change) ends the drag. The range input's value is bound (get and set
+   on input), so Blazor tracks the position the browser moved the thumb to: a move stopped at a
+   constraint renders the stopped value, which then differs from that position and puts the thumb
+   back. A typed value is applied on change (Enter or
+   leaving the field); a refused one keeps the typed text with its message, aria-invalid and
+   described by the message, while the last valid value stays applied. The field's value is
+   bound the same way, so Blazor knows the typed text: every applied commit rewrites the field
+   to the canonical text of the value, grouped and in display units, also when the value did not
+   change ("4096" becomes "4 096"). A move stopped by a
+   constraint (LAB01's Uniform minimum width) shows the cue message (the boundary cue) in an
+   always-present polite live region named by the range input, until this slider or a coupled
+   parameter moves or a typed value applies (SliderCue; spec Q-025, F04, DEC-187).
+
+   It takes plain values - the parameter's definition, its ControlSpec, the lab's current
+   ParameterValues through a getter (read at each render, so a drag renders this slider alone
+   with the value it applied), its label and cue strings, an id prefix - and plain delegates
+   (spec Q-009, rule 22). *@
+
+@{
+    var cueText = _cue.Text(Values(), CueMessage);
+}
+<div class="flex flex-col gap-1">
+    <div class="flex items-baseline justify-between gap-3">
+        <label id="@LabelId" for="@RangeId" class="text-label tracking-label case-label text-text">@Label.Name@if (Label.Symbol is not null)
+            {@(" ")<span class="normal-case">@Label.Symbol</span>}</label>
+        <input type="text"
+               id="@FieldId"
+               inputmode="decimal"
+               autocomplete="off"
+               spellcheck="false"
+               @bind:get="FieldText"
+               @bind:set="OnFieldChange"
+               @bind:event="onchange"
+               aria-labelledby="@LabelId"
+               aria-describedby="@WithDescribedBy(FieldDescribedBy)"
+               aria-invalid="@(_message is null ? null : "true")"
+               disabled="@Disabled"
+               class="w-24 rounded-control border border-control-boundary bg-bg px-2 py-0.5 text-right font-mono text-label text-text
+                      aria-[invalid=true]:border-negative
+                      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                      disabled:cursor-not-allowed disabled:opacity-60" />
+        @if (SecondaryText is not null)
+        {
+            <span id="@SecondaryId" data-slider-secondary class="font-mono text-caption text-text-muted">@SecondaryText(Value)</span>
+        }
+        <span id="@AllowedId" class="sr-only">@Text.Lab.AllowedRange(Spec.ToDisplay(Definition.Min), Spec.ToDisplay(Definition.Max), Spec.DisplayUnit)</span>
+    </div>
+    <input type="range"
+           id="@RangeId"
+           data-lab-param="@ParameterId"
+           min="@Invariant(RangeMin)"
+           max="@Invariant(RangeMax)"
+           step="@Invariant(RangeStep)"
+           @bind:get="RangeText"
+           @bind:set="OnRangeInput"
+           @bind:event="oninput"
+           aria-valuemin="@Invariant(RangeMin)"
+           aria-valuemax="@Invariant(RangeMax)"
+           aria-valuetext="@Spec.DisplayText(Value)"
+           aria-describedby="@RangeDescribedBy(cueText)"
+           disabled="@Disabled"
+           @onchange="OnRangeChange"
+           style="@RangeFillStyle"
+           class="quant-range w-full" />
+    <div class="flex justify-between font-mono text-caption text-text-muted" aria-hidden="true">
+        <span>@Spec.DisplayText(Definition.Min)</span>
+        <span>@Spec.DisplayText(Definition.Max)</span>
+    </div>
+    <p id="@MessageId" aria-live="polite" class="text-caption text-negative empty:hidden">@_message</p>
+    <p id="@CueId" aria-live="polite" class="text-caption text-warning">@cueText</p>
+</div>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private string? _draft;
+    private double _draftValue;
+    private string? _message;
+    private readonly SliderCue _cue = new();
+
+    /// <summary>The lab's current values; read at each render, so a drag renders this slider alone.</summary>
+    [Parameter, EditorRequired]
+    public Func<ParameterValues> Values { get; set; } = null!;
+
+    /// <summary>The Q-005 definition of the parameter: its id and range.</summary>
+    [Parameter, EditorRequired]
+    public ParameterDefinition Definition { get; set; } = null!;
+
+    /// <summary>The parameter's control spec: its step, page step or ladder, and its display scale and unit.</summary>
+    [Parameter, EditorRequired]
+    public ControlSpec Spec { get; set; } = null!;
+
+    /// <summary>The label: its name, and a symbol that keeps its case under an uppercase label (spec Q-008).</summary>
+    [Parameter, EditorRequired]
+    public (string Name, string? Symbol) Label { get; set; }
+
+    /// <summary>The boundary cue's message (LAB01: the Uniform minimum width).</summary>
+    [Parameter]
+    public string? CueMessage { get; set; }
+
+    /// <summary>The lab's id prefix (<c>lab01</c>): the ids are <c>{prefix}-{parameter}-label</c> and so on.</summary>
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The id of a hint outside the slider that describes it (LAB07's Replicates R hint; spec Q-024,
+    /// UX-2): appended to the field's description and the range input's. None by default.
+    /// </summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    /// <summary>
+    /// A second text beside the field, computed from the current value (LAB15's approximate
+    /// volatility; spec Q-069, A2): re-rendered with every drag frame and named by the field's
+    /// description. None by default.
+    /// </summary>
+    [Parameter]
+    public Func<double, string>? SecondaryText { get; set; }
+
+    /// <summary>True while the island cannot act yet: the slider and the field render disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// A drag to a slider position (the rung index for the sample size); true when the move was
+    /// stopped at a constraint (the boundary cue). A plain delegate: the island does not render.
+    /// </summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>The release of a drag. A plain delegate: the island does not render.</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value; the change says whether it applied, or its message.</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    private string ParameterId => Definition.Id;
+
+    private double Value => Values()[ParameterId];
+
+    private bool IsLadder => Spec.Ladder is not null;
+
+    private double RangeMin => IsLadder ? 0 : Definition.Min;
+
+    private double RangeMax => IsLadder ? Spec.Ladder!.Count - 1 : Definition.Max;
+
+    private double RangeStep => IsLadder ? 1 : Spec.Step;
+
+    private double RangeValue => IsLadder ? LabControls.PositionOf(Spec, Definition.Min, Definition.Max, Value) : Value;
+
+    private string RangeText => Invariant(RangeValue);
+
+    // The track's filled part (spec Q-025, F05): rendered here, so a drag, a key or a preset
+    // moves it with the value.
+    private string RangeFillStyle =>
+        "--quant-range-fill: "
+        + (RangeMax > RangeMin ? (RangeValue - RangeMin) / (RangeMax - RangeMin) * 100 : 0).ToString("0.###", CultureInfo.InvariantCulture)
+        + "%";
+
+    // A refused typed text stays in the field until the value moves; then the field follows it.
+    private string FieldText => _draft is not null && _draftValue.Equals(Value) ? _draft : NumberFormat.Plain(Spec.ToDisplay(Value));
+
+    private string LabelId => $"{IdPrefix}-{ParameterId}-label";
+
+    private string RangeId => $"{IdPrefix}-{ParameterId}-range";
+
+    private string FieldId => $"{IdPrefix}-{ParameterId}-field";
+
+    private string AllowedId => $"{IdPrefix}-{ParameterId}-allowed";
+
+    private string MessageId => $"{IdPrefix}-{ParameterId}-message";
+
+    private string CueId => $"{IdPrefix}-{ParameterId}-cue";
+
+    private string SecondaryId => $"{IdPrefix}-{ParameterId}-secondary";
+
+    private string FieldDescribedBy =>
+        (_message is null ? AllowedId : AllowedId + " " + MessageId) + (SecondaryText is null ? "" : " " + SecondaryId);
+
+    private string WithDescribedBy(string ids) => DescribedBy is null ? ids : ids + " " + DescribedBy;
+
+    // The range input names the cue while it holds text, then the outside hint when there is one.
+    private string? RangeDescribedBy(string? cueText) => cueText is null ? DescribedBy : WithDescribedBy(CueId);
+
+    /// <summary>Renders this slider alone again from the session (a slider key; spec Q-009, rule 23).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>
+    /// Shows the boundary cue: a key or drag stopped at a constraint. A stop at the same values with
+    /// the same message sets no new text, so a drag pressing on the boundary is announced once.
+    /// </summary>
+    public void Cue()
+    {
+        if (_cue.Stop(Values(), CueMessage))
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        // The value moved elsewhere (a key, a preset): a refused draft and its message are stale.
+        if (_draft is not null && !_draftValue.Equals(Value))
+        {
+            ClearDraft();
+        }
+    }
+
+    private void OnRangeInput(string? text)
+    {
+        if (OnDrag is null || !TryParseInvariant(text, out var position))
+        {
+            return;
+        }
+
+        ClearDraft();
+        if (OnDrag(ParameterId, position))
+        {
+            Cue();
+        }
+    }
+
+    private void OnRangeChange(ChangeEventArgs args) => OnDragEnd?.Invoke(ParameterId);
+
+    private void OnFieldChange(string? text)
+    {
+        if (OnTyped is null)
+        {
+            return;
+        }
+
+        var change = OnTyped(ParameterId, text);
+        if (change.Applied)
+        {
+            ClearDraft();
+            _cue.TypedApplied();
+        }
+        else
+        {
+            _draft = text ?? string.Empty;
+            _draftValue = Value;
+            _message = change.Message;
+        }
+    }
+
+    private void ClearDraft()
+    {
+        _draft = null;
+        _message = null;
+    }
+
+    private static bool TryParseInvariant(object? value, out double result) =>
+        double.TryParse(value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+
+    private static string Invariant(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+}

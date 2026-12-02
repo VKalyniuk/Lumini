@@ -1,0 +1,80 @@
+# Reusable Terraform stage: plans and applies ONE root, in a single job.
+#
+# Plan and apply live in the same job so the applied plan is exactly the planned
+# one without the plan file ever leaving the agent — see the rationale in
+# steps/terraform-plan-apply.yml. Human review of the plan happens earlier, on
+# the PR, via pipelines/terraform-ci.yml.
+#
+# With deployEnvironment set the job is a `deployment` job, so the ADO
+# environment's approval/check gates it; with it empty it is a plain job (the
+# project root, gated by PR review). Note that an environment only gates when a
+# check is actually attached to it — see terraform/azure-devops/project/main.tf.
+#
+# Used once per Terraform root/target: the project root (pipelines) and each
+# environment (dev/stg/prod). Backend, var-file and credentials are passed in,
+# so the same template drives every stage.
+
+parameters:
+  - name: stageName
+    type: string
+  - name: displayName
+    type: string
+  - name: workingDir
+    type: string
+  - name: backendConfig
+    type: string
+  - name: varFileArg
+    type: string
+    default: ''
+  - name: variableGroup
+    type: string
+  # Extra variable groups linked on top of variableGroup, e.g. a Key Vault-linked
+  # group that supplies an additional secret to a Terraform root. Order matters:
+  # later groups win on key collisions. Roots that don't need extras pass none.
+  - name: extraVariableGroups
+    type: object
+    default: []
+  # ADO environment for the Apply gate. Leave empty to run as a plain job with no
+  # environment (e.g. the project root, gated by PR review, not a gate).
+  - name: deployEnvironment
+    type: string
+    default: ''
+  - name: dependsOn
+    type: object
+    default: []
+
+stages:
+  - stage: ${{ parameters.stageName }}
+    displayName: ${{ parameters.displayName }}
+    dependsOn: ${{ parameters.dependsOn }}
+    variables:
+      # Secrets + external deps for this target (ARM_SUBSCRIPTION_ID /
+      # ARM_TENANT_ID / TF_VAR_*); auth is the lumini-terraform-deployer
+      # connection (steps/terraform-plan-apply.yml). The state backend comes from the committed backendConfig and
+      # the config from the committed var-file.
+      - group: ${{ parameters.variableGroup }}
+      - ${{ each extraGroup in parameters.extraVariableGroups }}:
+          - group: ${{ extraGroup }}
+    jobs:
+      - ${{ if ne(parameters.deployEnvironment, '') }}:
+          - deployment: terraform
+            displayName: Plan & apply
+            environment: ${{ parameters.deployEnvironment }}
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - template: ../steps/terraform-plan-apply.yml
+                      parameters:
+                        workingDir: ${{ parameters.workingDir }}
+                        backendConfig: ${{ parameters.backendConfig }}
+                        varFileArg: ${{ parameters.varFileArg }}
+      - ${{ else }}:
+          - job: terraform
+            displayName: Plan & apply
+            steps:
+              - template: ../steps/terraform-plan-apply.yml
+                parameters:
+                  workingDir: ${{ parameters.workingDir }}
+                  backendConfig: ${{ parameters.backendConfig }}
+                  varFileArg: ${{ parameters.varFileArg }}

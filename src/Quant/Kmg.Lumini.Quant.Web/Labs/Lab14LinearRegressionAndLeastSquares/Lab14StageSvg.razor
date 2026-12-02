@@ -1,0 +1,932 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using System.Text
+
+@* LAB14's charts as inline SVG (spec Q-066, Stage module, The scatter, The SSE map and the residual
+   plot), drawn from a Lab14ChartModel built once per model (Q-012): the scatter, the stage, then -
+   side by side at a viewport of 768 px and up through Tailwind md:, stacked at full width below -
+   the SSE map left and the residual plot right. It matches the stage module's regression kind
+   (lab-stage/kinds/regression.js, layout v16 kind 16), which takes over on the canvas, and mirrors
+   its drawing constants.
+
+   The scatter (800 x 400): the true line b0 + b1 x dashed theory; the trial line's errors, a
+   segment from each drawn point (and the extra point) to the trial line in the highlight role at
+   0.5 and, with squares, a square of side |e| in y units beside it (mirrored left at the right
+   edge), filled at 0.12; the first P points as empirical dots at 0.5, the newest on top in the
+   highlight role; the line without the extra point dashed empirical (flag bit 3), the regression
+   of x on y dotted empirical (bit 5), the least-squares line solid empirical (bit 1) and the trial
+   line in the highlight role, each over the x axis and clipped to the plot inflated by 3 units
+   (DEC-511). Over the plot, unclipped: the two trial handles at x = -2 and 2, a handle beyond the
+   y axis pinned to its edge with the outward chevron (DEC-166), and the extra point in its ring.
+   The caption row above the plot: Lab14ChartModel.ScatterCaption.
+
+   The SSE map (800 x 400, c0 over [-10, 10], c1 over [-5, 5]): its heading and caption, the cells
+   as runs of one heat stop per row (fill-heat-1 .. fill-heat-9, the nearest of the ramp's nine
+   stops, as LAB11's), the contours at L x {1.25, 1.5, 2, 3, 5, 9} as exact ellipses through 96
+   points, the least-squares ring (on the nearest edge point with the outward chevron when outside)
+   and the trial point. The residual plot (800 x 400, x as the scatter's, y over +-ResidualMax):
+   its heading and caption, the zero line, the residuals as empirical dots and the extra point's
+   as a highlight dot.
+
+   As LAB09's (Lab09StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback. Chart
+   text is never in a viewBox (DEC-40). Each chart's wrapper is an image (role img) described by the
+   readouts' summary (DescribedBy). The handles are drawn, never focusable (rule 4).
+
+   Compact is a card preview's stage: the scatter's points, the true and the least-squares line
+   only, with no grid, axes, labels, caption, handles, small plots or legend.
+
+   The SVG stand-in's size: the scatter's circles inside one <g> carrying the class and opacity,
+   each <circle> holding only cx, cy and r in whole viewBox units (Q-029's rounding rule); the
+   lines keep two decimals. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @HeightText"
+         role="img"
+         aria-label="@Text.Lab14.StageChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @ScatterPlot(ClipId("scatter"), compact: true)
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @ScatterChart()
+        <div class="flex flex-col gap-6 md:grid md:grid-cols-2">
+            @MapChart()
+            @ResidualsChart()
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab14ChartModel.ViewBoxWidth;
+    private const double Height = Lab14ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab14ChartModel.SmallPlotViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The radii in viewBox units (regression.js, about half its px on the 800-unit plots): the
+    // points' (RegressionDotPx 3), the newest's (RegressionNewestDotPx 5), the extra point's dot
+    // and ring (RegressionExtraDotPx 6, RegressionExtraRingPx 12), the trial handles'
+    // (RegressionHandlePx 8), the map's trial point (RegressionMapPointPx 6) and ring
+    // (RegressionRingPx 10), the extra residual's (RegressionResidualExtraPx 5); the alphas.
+    private const string DotRadius = "2";
+    private const string NewestDotRadius = "3";
+    private const string ExtraDotRadius = "3";
+    private const string ExtraRingRadius = "6";
+    private const string HandleRadius = "4";
+    private const string MapPointRadius = "3";
+    private const string RingRadius = "5";
+    private const string ResidualExtraRadius = "3";
+    private const string DotAlpha = "0.5";
+    private const string SegmentAlpha = "0.5";
+    private const string SquareFillAlpha = "0.12";
+    private const string ContourAlpha = "0.6";
+
+    // The chevron's reach past a mark's radius and its arm, in viewBox units (RegressionChevronGapPx
+    // + RegressionChevronArmPx, RegressionChevronArmPx).
+    private const double ChevronGap = 2;
+    private const double ChevronArm = 3;
+
+    // The contours' points per ellipse (RegressionContourPoints).
+    private const int ContourPoints = 96;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SmallHeightText = F(SmallHeight);
+
+    // The invariant texts of the whole numbers 0..800: every drawn dot's coordinate.
+    private static readonly string[] Units = Enumerable.Range(0, (int)Width + 1)
+        .Select(unit => unit.ToString(CultureInfo.InvariantCulture))
+        .ToArray();
+
+    private Lab14ChartModel? _builtFor;
+    private int _yChars;
+    private int _mapChars;
+    private int _residualChars;
+    private int _smallChars;
+    private string _yTitleLines = string.Empty;
+    private string _mapTitleLines = string.Empty;
+    private string _residualTitleLines = string.Empty;
+    private AxisText _scatterX = AxisText.Empty;
+    private AxisText _scatterY = AxisText.Empty;
+    private AxisText _mapX = AxisText.Empty;
+    private AxisText _mapY = AxisText.Empty;
+    private AxisText _residualX = AxisText.Empty;
+    private AxisText _residualY = AxisText.Empty;
+    private SvgDot[] _dots = [];
+    private SvgDot? _newest;
+    private SvgLines _lines;
+    private SvgLine[] _segments = [];
+    private SvgRect[] _squares = [];
+    private SvgHandle[] _handles = [];
+    private SvgDot? _extra;
+    private SvgRect[] _cells = [];
+    private string[] _contours = [];
+    private SvgHandle? _ring;
+    private SvgDot? _mapPoint;
+    private SvgDot[] _residualDots = [];
+    private SvgDot? _residualExtra;
+    private string _zeroY = "0";
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab14ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the scatter's points and the two fixed lines alone, with no text and no other chart.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab14</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab14";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        (_dots, _newest) = Dots(Model);
+        _lines = Lines(Model);
+        if (Compact)
+        {
+            return;
+        }
+
+        (_segments, _squares) = Errors(Model);
+        _handles = Handles(Model);
+        _extra = ExtraPoint(Model);
+        _cells = MapCells(Model);
+        _contours = Contours(Model);
+        _ring = Ring(Model);
+        _mapPoint = MapPoint(Model);
+        (_residualDots, _residualExtra) = ResidualDots(Model);
+        _zeroY = F(Clamp(Model.ResidualViewY(0)));
+        BuildScatterAxes(Model);
+        BuildSmallAxes(Model);
+    }
+
+    /// <summary>
+    /// The scatter's drawn dots of a model in whole viewBox units: every point within the held
+    /// axes but the newest, in point order, and the newest (point P - 1) when it is within them;
+    /// none under NoData.
+    /// </summary>
+    public static (SvgDot[] Dots, SvgDot? Newest) Dots(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var count = model.NoData ? 0 : model.PointCount;
+        var dots = new List<SvgDot>(Math.Max(0, count - 1));
+        for (var t = 0; t < count - 1; t++)
+        {
+            if (model.IsPointInside(t))
+            {
+                dots.Add(DotAt(model.ViewX(model.PointX(t)), model.ViewY(model.PointY(t)), Height));
+            }
+        }
+
+        SvgDot? newest = count > 0 && model.IsPointInside(count - 1)
+            ? DotAt(model.ViewX(model.PointX(count - 1)), model.ViewY(model.PointY(count - 1)), Height)
+            : null;
+        return (dots.ToArray(), newest);
+    }
+
+    /// <summary>
+    /// The scatter's lines in viewBox units with two decimals, each over the x axis: the true line,
+    /// the least-squares line (flag bit 1), the line without the extra point (bit 3), the
+    /// regression of x on y (bit 5) and the trial line; null for a line that is not drawn. Compact
+    /// draws only the true and the least-squares line.
+    /// </summary>
+    public static SvgLines Lines(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var full = !model.IsCompact;
+        return new SvgLines(
+            LineOf(model, model.TrueIntercept, model.TrueSlope),
+            model.HasOlsLine ? LineOf(model, model.OlsIntercept, model.OlsSlope) : null,
+            full && model.HasWithoutExtraLine ? LineOf(model, model.WithoutExtraIntercept, model.WithoutExtraSlope) : null,
+            full && model.ShowReverse ? LineOf(model, model.ReverseIntercept, model.ReverseSlope) : null,
+            full ? LineOf(model, model.TrialIntercept, model.TrialSlope) : null);
+    }
+
+    /// <summary>
+    /// The trial line's errors in viewBox units with two decimals: a segment from each drawn point
+    /// within the axes - and the extra point when it is on - to the trial line, and with squares
+    /// (flag bit 4) a square of side |e| in y units against it, extending right and mirrored left
+    /// where it would cross the plot's right edge. None under NoData but the extra point's.
+    /// </summary>
+    public static (SvgLine[] Segments, SvgRect[] Squares) Errors(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var segments = new List<SvgLine>();
+        var squares = new List<SvgRect>();
+        void Add(double x, double y)
+        {
+            var px = model.ViewX(x);
+            var py = Clamp(model.ViewY(y));
+            var ly = Clamp(model.ViewY(model.TrialLineAt(x)));
+            segments.Add(new SvgLine(F(px), F(py), F(px), F(ly)));
+            if (model.ShowSquares)
+            {
+                var side = Math.Abs(ly - py);
+                var left = px + side > Width ? px - side : px;
+                squares.Add(new SvgRect(F(left), F(Math.Min(py, ly)), F(side), F(side), null));
+            }
+        }
+
+        var count = model.NoData ? 0 : model.PointCount;
+        for (var t = 0; t < count; t++)
+        {
+            if (model.IsPointInside(t))
+            {
+                Add(model.PointX(t), model.PointY(t));
+            }
+        }
+
+        if (model.HasExtra)
+        {
+            Add(model.ExtraX, model.ExtraY);
+        }
+
+        return (segments.ToArray(), squares.ToArray());
+    }
+
+    /// <summary>
+    /// The trial handles in viewBox units, LineLeft then LineRight: each at its x and the trial
+    /// line's y, a handle beyond the y axis pinned to that edge with its outward chevron (DEC-511).
+    /// </summary>
+    public static SvgHandle[] Handles(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return [HandleOf(model, Lab14DragTarget.LineLeft), HandleOf(model, Lab14DragTarget.LineRight)];
+    }
+
+    /// <summary>The extra point in viewBox units, clamped to the plot; null when it is off.</summary>
+    public static SvgDot? ExtraPoint(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return model.ExtraHandle is { } extra
+            ? new SvgDot(F(Clamp(model.ViewX(extra.X))), F(Clamp(model.ViewY(extra.Y))))
+            : null;
+    }
+
+    /// <summary>
+    /// The SSE map's cells as runs of neighbouring cells of one heat stop per c1 row, in viewBox
+    /// units with two decimals and the run's class (<c>fill-heat-1</c> .. <c>fill-heat-9</c>);
+    /// none under NoData or MapNoData.
+    /// </summary>
+    public static SvgRect[] MapCells(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var runs = new List<SvgRect>();
+        var g = Lab14ChartModel.MapSize;
+        var cellWidth = Width / g;
+        var cellHeight = SmallHeight / g;
+        for (var j = 0; j < g; j++)
+        {
+            var i = 0;
+            while (i < g)
+            {
+                var stop = model.MapHeatStop(i, j);
+                var first = i;
+                while (i < g && model.MapHeatStop(i, j) == stop)
+                {
+                    i++;
+                }
+
+                if (stop >= 0)
+                {
+                    runs.Add(new SvgRect(
+                        F(first * cellWidth),
+                        F(SmallHeight - ((j + 1) * cellHeight)),
+                        F((i - first) * cellWidth),
+                        F(cellHeight),
+                        Lab11ChartModel.HeatClasses[stop]));
+                }
+            }
+        }
+
+        return runs.ToArray();
+    }
+
+    /// <summary>
+    /// The contours SSE = k L about the least-squares centre, one closed path per level k of
+    /// <see cref="Lab14ChartModel.ContourLevels"/> with k L above the SSE, each the exact ellipse
+    /// <c>m (dc0 + XMean dc1)^2 + Sxx dc1^2 = k L - Sse</c> through 96 points; none without
+    /// contours.
+    /// </summary>
+    public static string[] Contours(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var m = model.FitCount;
+        var sxx = model.Sxx;
+        var level = model.LevelBase;
+        if (!model.HasContours || !(m > 0) || !(sxx > 0) || !(level > 0) || !double.IsFinite(model.XMean))
+        {
+            return [];
+        }
+
+        var sse = model.FitSse;
+        var paths = new List<string>(Lab14ChartModel.ContourLevels.Count);
+        foreach (var k in Lab14ChartModel.ContourLevels)
+        {
+            var d = (k * level) - sse;
+            if (!(d > 0))
+            {
+                continue;
+            }
+
+            var du = Math.Sqrt(d / sxx);
+            var dw = Math.Sqrt(d / m);
+            var path = new StringBuilder();
+            for (var p = 0; p < ContourPoints; p++)
+            {
+                var t = 2 * Math.PI * p / ContourPoints;
+                var dc1 = du * Math.Sin(t);
+                var dc0 = (dw * Math.Cos(t)) - (model.XMean * dc1);
+                path.Append(p == 0 ? 'M' : 'L')
+                    .Append(F(Clamp(Lab14ChartModel.MapViewX(model.OlsIntercept + dc0))))
+                    .Append(' ')
+                    .Append(F(Clamp(Lab14ChartModel.MapViewY(model.OlsSlope + dc1))));
+            }
+
+            paths.Add(path.Append('Z').ToString());
+        }
+
+        return paths.ToArray();
+    }
+
+    /// <summary>The least-squares ring on the map in viewBox units, with its outward chevron when clamped; null without contours.</summary>
+    public static SvgHandle? Ring(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (model.OlsRing is not { } ring)
+        {
+            return null;
+        }
+
+        var x = Lab14ChartModel.MapViewX(ring.C0);
+        var y = Lab14ChartModel.MapViewY(ring.C1);
+        return new SvgHandle(F(x), F(y), ring.HasChevron ? Chevron(x, y, 5, ring.SideC0, -ring.SideC1) : null);
+    }
+
+    /// <summary>The trial point on the map, (c0, c1), in viewBox units.</summary>
+    public static SvgDot MapPoint(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var handle = model.MapHandle;
+        return new SvgDot(F(Clamp(Lab14ChartModel.MapViewX(handle.X))), F(Clamp(Lab14ChartModel.MapViewY(handle.Y))));
+    }
+
+    /// <summary>
+    /// The residual plot's dots in whole viewBox units: each drawn point's least-squares residual
+    /// within the axes, and the extra point's; none under NoData or MapNoData.
+    /// </summary>
+    public static (SvgDot[] Dots, SvgDot? Extra) ResidualDots(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (model.NoData || model.MapNoData)
+        {
+            return ([], null);
+        }
+
+        SvgDot? At(double x, double e) =>
+            x >= model.XMin && x <= model.XMax && e >= -model.ResidualMax && e <= model.ResidualMax
+                ? DotAt(model.ViewX(x), model.ResidualViewY(e), SmallHeight)
+                : null;
+
+        var dots = new List<SvgDot>(model.PointCount);
+        for (var t = 0; t < model.PointCount; t++)
+        {
+            if (At(model.PointX(t), model.Residual(t)) is { } dot)
+            {
+                dots.Add(dot);
+            }
+        }
+
+        var extra = model.HasExtra ? At(model.ExtraX, model.Residual(model.PointCount)) : null;
+        return (dots.ToArray(), extra);
+    }
+
+    private static SvgHandle HandleOf(Lab14ChartModel model, Lab14DragTarget target)
+    {
+        var handle = model.TrialHandle(target);
+        var x = model.ViewX(handle.X);
+        var y = model.ViewY(handle.Y);
+        return new SvgHandle(F(x), F(y), handle.Side != 0 ? Chevron(x, y, 4 + 2, 0, -handle.Side) : null);
+    }
+
+    // LAB07's open chevron past a mark of radius at (x, y), pointing along (dx, dy) in viewBox
+    // units (y down), as the module's strokeChevron.
+    private static string Chevron(double x, double y, double radius, int dx, int dy)
+    {
+        var reach = radius + ChevronGap + ChevronArm;
+        var path = new StringBuilder();
+        if (dy != 0)
+        {
+            var tipY = y + (dy * reach);
+            path.Append('M').Append(F(x - ChevronArm)).Append(' ').Append(F(tipY - (dy * ChevronArm)))
+                .Append('L').Append(F(x)).Append(' ').Append(F(tipY))
+                .Append('L').Append(F(x + ChevronArm)).Append(' ').Append(F(tipY - (dy * ChevronArm)));
+        }
+
+        if (dx != 0)
+        {
+            var tipX = x + (dx * reach);
+            path.Append('M').Append(F(tipX - (dx * ChevronArm))).Append(' ').Append(F(y - ChevronArm))
+                .Append('L').Append(F(tipX)).Append(' ').Append(F(y))
+                .Append('L').Append(F(tipX - (dx * ChevronArm))).Append(' ').Append(F(y + ChevronArm));
+        }
+
+        return path.ToString();
+    }
+
+    private static SvgLine? LineOf(Lab14ChartModel model, double intercept, double slope)
+    {
+        if (!double.IsFinite(intercept) || !double.IsFinite(slope))
+        {
+            return null;
+        }
+
+        var from = model.XMin;
+        var to = model.XMax;
+        return new SvgLine(
+            F(Clamp(model.ViewX(from))), F(Clamp(model.ViewY(intercept + (slope * from)))),
+            F(Clamp(model.ViewX(to))), F(Clamp(model.ViewY(intercept + (slope * to)))));
+    }
+
+    /// <summary>
+    /// The width in characters of the scatter's y label column: the longest of its y labels, added
+    /// end labels included (DS-20, DEC-202); the stage's legend starts after it.
+    /// </summary>
+    public static int YLabelChars(Lab14ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return YLabelChars(Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.YLabelTicks(), count: false));
+    }
+
+    private static int YLabelChars(params Lab02StageSvg.AxisLabels[] axes) =>
+        axes.SelectMany(axis => axis.Texts).Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    private void BuildScatterAxes(Lab14ChartModel model)
+    {
+        // Grid lines at the grid ticks, labels at the label ticks (DS-20).
+        var y = Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.YLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(model.XTicks(), model.XLabelTicks(), count: false);
+        _yChars = YLabelChars(y);
+        var chars = _yChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _scatterY = AxisText.ForY(y, model.ViewY, Height, plotWidth);
+        _scatterX = AxisText.ForX(x, model.ViewX, plotWidth);
+        _yTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab14.ScatterAxisY), chars * Lab01ChartModel.CharRem, Height / Width);
+    }
+
+    private void BuildSmallAxes(Lab14ChartModel model)
+    {
+        var mapXTicks = Lab14ChartModel.MapXTicks();
+        var mapYTicks = Lab14ChartModel.MapYTicks();
+        var mapY = Lab02StageSvg.AxisLabels.Of(mapYTicks, ChartTicks.WithEnds(mapYTicks, Lab14ChartModel.MapC1Min, Lab14ChartModel.MapC1Max), count: false);
+        var mapX = Lab02StageSvg.AxisLabels.Of(mapXTicks, ChartTicks.WithEnds(mapXTicks, Lab14ChartModel.MapC0Min, Lab14ChartModel.MapC0Max), count: false);
+        var residualY = Lab02StageSvg.AxisLabels.Of(model.ResidualYTicks(), model.ResidualYLabelTicks(), count: false);
+        var residualX = Lab02StageSvg.AxisLabels.Of(model.XTicks(), model.XLabelTicks(), count: false);
+        _mapChars = YLabelChars(mapY);
+        _residualChars = YLabelChars(residualY);
+        _smallChars = Math.Max(_mapChars, _residualChars);
+        var mapCharsCopy = _mapChars;
+        var residualCharsCopy = _residualChars;
+        Func<double, double> mapWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, mapCharsCopy);
+        Func<double, double> residualWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, residualCharsCopy);
+        _mapY = AxisText.ForY(mapY, Lab14ChartModel.MapViewY, SmallHeight, mapWidth);
+        _mapX = AxisText.ForX(mapX, Lab14ChartModel.MapViewX, mapWidth);
+        _residualY = AxisText.ForY(residualY, model.ResidualViewY, SmallHeight, residualWidth);
+        _residualX = AxisText.ForX(residualX, model.ViewX, residualWidth);
+        var smallLabelRem = _smallChars * Lab01ChartModel.CharRem;
+        _mapTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab14.MapAxisY), smallLabelRem, SmallHeight / Width);
+        _residualTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab14.ResidualsAxisY), smallLabelRem, SmallHeight / Width);
+    }
+
+    // A dot within a plot of height in whole viewBox units, from the cached invariant texts.
+    private static SvgDot DotAt(double x, double y, double height) =>
+        new(Units[UnitIndex(x, Width)], Units[UnitIndex(y, height)]);
+
+    private static int UnitIndex(double value, double max) =>
+        (int)Math.Clamp(Math.Round(double.IsFinite(value) ? value : 0, MidpointRounding.AwayFromZero), 0, max);
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // The scatter's full-form chart (DEC-40): the caption row, the y title, the y labels' column,
+    // the plot with the handles over it, the x labels and title.
+    private RenderFragment ScatterChart() => __builder =>
+    {
+        var yTitle = Text.Lab14.ScatterAxisY;
+        <div role="img"
+             aria-label="@Text.Lab14.StageChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="scatter"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <div data-scatter-captions class="relative col-start-3 row-start-1 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.ScatterCaption(Text.Lab, Text.Lab14) is { } caption)
+                    {
+                        <span data-scatter-caption data-caption="@(Model.HasCaption ? "above-level" : null)" class="absolute top-0 left-0 whitespace-nowrap">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-2 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                @YLabels(_scatterY, "col-start-2 row-start-2", $"width:{_yChars.ToString(CultureInfo.InvariantCulture)}ch")
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @ScatterPlot(ClipId("scatter"), compact: false)
+                    </svg>
+                </div>
+
+                @XLabels(_scatterX, "row-start-3")
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@Text.Lab14.ScatterAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The scatter's plot: the true line, the errors, the dots, the newest dot, the empirical lines,
+    // the trial line, the axes and - unclipped - the handles and the extra point; compact without
+    // the errors, the trial line, the axes and the handles.
+    private RenderFragment ScatterPlot(string clipId, bool compact) => @<text>
+        @Clip(clipId, Height)
+
+        <g clip-path="url(#@clipId)">
+            @if (_lines.True is { } trueLine)
+            {
+                <line data-true-line x1="@trueLine.X1" y1="@trueLine.Y1" x2="@trueLine.X2" y2="@trueLine.Y2" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                      class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+
+            @if (!compact && _squares.Length > 0)
+            {
+                <g data-squares fill-opacity="@SquareFillAlpha" stroke-width="1" class="fill-highlight stroke-highlight">
+                    @foreach (var square in _squares)
+                    {
+                        <rect x="@square.X" y="@square.Y" width="@square.Width" height="@square.Height" vector-effect="non-scaling-stroke" />
+                    }
+                </g>
+            }
+
+            @if (!compact && _segments.Length > 0)
+            {
+                <g data-errors stroke-width="1" stroke-opacity="@SegmentAlpha" class="stroke-highlight">
+                    @foreach (var segment in _segments)
+                    {
+                        <line x1="@segment.X1" y1="@segment.Y1" x2="@segment.X2" y2="@segment.Y2" vector-effect="non-scaling-stroke" />
+                    }
+                </g>
+            }
+
+            @if (_dots.Length > 0)
+            {
+                <g data-dots fill-opacity="@DotAlpha" class="fill-empirical">
+                    @foreach (var dot in _dots)
+                    {
+                        <circle cx="@dot.Cx" cy="@dot.Cy" r="@DotRadius" />
+                    }
+                </g>
+            }
+
+            @if (_newest is { } newest)
+            {
+                <circle data-newest cx="@newest.Cx" cy="@newest.Cy" r="@NewestDotRadius" class="fill-highlight" />
+            }
+
+            @if (_lines.WithoutExtra is { } without)
+            {
+                <line data-without-extra-line x1="@without.X1" y1="@without.Y1" x2="@without.X2" y2="@without.Y2" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                      class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+            }
+
+            @if (_lines.Reverse is { } reverse)
+            {
+                <line data-reverse-line x1="@reverse.X1" y1="@reverse.Y1" x2="@reverse.X2" y2="@reverse.Y2" stroke-width="2" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"
+                      class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+            }
+
+            @if (_lines.Ols is { } olsLine)
+            {
+                <line data-ols-line x1="@olsLine.X1" y1="@olsLine.Y1" x2="@olsLine.X2" y2="@olsLine.Y2" stroke-width="2" vector-effect="non-scaling-stroke"
+                      class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+            }
+
+            @if (_lines.Trial is { } trial)
+            {
+                <line data-trial-line x1="@trial.X1" y1="@trial.Y1" x2="@trial.X2" y2="@trial.Y2" stroke-width="2" vector-effect="non-scaling-stroke"
+                      class="stroke-highlight [stroke-width:var(--quant-stroke-line)]" />
+            }
+        </g>
+
+        @if (!compact)
+        {
+            @Axes(Height, _scatterX.Ticks, _scatterY.Ticks, Model.ViewX, Model.ViewY)
+
+            @foreach (var handle in _handles)
+            {
+                <circle data-handle cx="@handle.Cx" cy="@handle.Cy" r="@HandleRadius" stroke-width="2" class="fill-highlight stroke-surface" />
+                @if (handle.Chevron is { } chevron)
+                {
+                    <path data-handle-chevron d="@chevron" fill="none" stroke-width="1.5" class="stroke-highlight" />
+                }
+            }
+
+            @if (_extra is { } extra)
+            {
+                <circle data-extra-point cx="@extra.Cx" cy="@extra.Cy" r="@ExtraDotRadius" class="fill-highlight" />
+                <circle data-extra-ring cx="@extra.Cx" cy="@extra.Cy" r="@ExtraRingRadius" fill="none" stroke-width="1.5" class="stroke-highlight" />
+            }
+        }
+    </text>;
+
+    // The SSE map: the heading and caption rows, the y title, the y labels, the cells, contours,
+    // ring and trial point, the x labels and title.
+    private RenderFragment MapChart() => __builder =>
+    {
+        var clipId = ClipId("map");
+        var yTitle = Text.Lab14.MapAxisY;
+        <div role="img"
+             aria-label="@Text.Lab14.MapChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="map"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab14.MapHeading</span>
+                <div data-map-captions class="col-start-3 row-start-2 mb-1 min-h-5 text-caption text-text-muted">
+                    @if (Model.MapCaption(Text.Lab14) is { } note)
+                    {
+                        <span data-map-caption>@note</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-3 row-span-2" Lines="@_mapTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                @SmallYLabels(_mapY, _mapChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        @if (_cells.Length > 0)
+                        {
+                            <g data-map-cells stroke="none">
+                                @foreach (var cell in _cells)
+                                {
+                                    <rect x="@cell.X" y="@cell.Y" width="@cell.Width" height="@cell.Height" class="@cell.Class" />
+                                }
+                            </g>
+                        }
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_contours.Length > 0)
+                            {
+                                <g data-contours fill="none" stroke-width="1" stroke-opacity="@ContourAlpha" class="stroke-text-muted">
+                                    @foreach (var contour in _contours)
+                                    {
+                                        <path d="@contour" vector-effect="non-scaling-stroke" />
+                                    }
+                                </g>
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _mapX.Ticks, _mapY.Ticks, Lab14ChartModel.MapViewX, Lab14ChartModel.MapViewY)
+
+                        @if (_ring is { } ring)
+                        {
+                            <circle data-ols-ring cx="@ring.Cx" cy="@ring.Cy" r="@RingRadius" fill="none" stroke-width="2" class="stroke-empirical" />
+                            @if (ring.Chevron is { } chevron)
+                            {
+                                <path data-ring-chevron d="@chevron" fill="none" stroke-width="1.5" class="stroke-empirical" />
+                            }
+                        }
+
+                        @if (_mapPoint is { } point)
+                        {
+                            <circle data-map-point cx="@point.Cx" cy="@point.Cy" r="@MapPointRadius" class="fill-highlight" />
+                        }
+                    </svg>
+                </div>
+
+                @XLabels(_mapX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab14.MapAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The residual plot: the heading and caption rows, the y title, the y labels, the zero line,
+    // the dots, the x labels and title.
+    private RenderFragment ResidualsChart() => __builder =>
+    {
+        var clipId = ClipId("residuals");
+        var yTitle = Text.Lab14.ResidualsAxisY;
+        <div role="img"
+             aria-label="@Text.Lab14.ResidualsChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="residuals"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab14.ResidualsHeading</span>
+                <div data-residuals-captions class="col-start-3 row-start-2 mb-1 min-h-5 text-caption text-text-muted">
+                    @if (Model.ResidualsCaption(Text.Lab14) is { } note)
+                    {
+                        <span data-residuals-caption>@note</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-3 row-span-2" Lines="@_residualTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                @SmallYLabels(_residualY, _residualChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            <line data-zero-line x1="0" y1="@_zeroY" x2="@WidthText" y2="@_zeroY" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+
+                            @if (_residualDots.Length > 0)
+                            {
+                                <g data-residuals fill-opacity="@DotAlpha" class="fill-empirical">
+                                    @foreach (var dot in _residualDots)
+                                    {
+                                        <circle cx="@dot.Cx" cy="@dot.Cy" r="@DotRadius" />
+                                    }
+                                </g>
+                            }
+
+                            @if (_residualExtra is { } extra)
+                            {
+                                <circle data-extra-residual cx="@extra.Cx" cy="@extra.Cy" r="@ResidualExtraRadius" class="fill-highlight" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _residualX.Ticks, _residualY.Ticks, Model.ViewX, Model.ResidualViewY)
+                    </svg>
+                </div>
+
+                @XLabels(_residualX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab14.ResidualsAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A y labels' column at placement, sized by style.
+    private static RenderFragment YLabels(AxisText axis, string placement, string style) => __builder =>
+    {
+        <div class="relative @placement font-mono text-xs text-text-muted" style="@style">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A small plot's y labels' column: narrow the pair's shared width (the wider of both label
+    // sets), so the two plots' x axes line up; wide (md:) its own.
+    private RenderFragment SmallYLabels(AxisText axis, int ownChars) => __builder =>
+    {
+        <div class="relative col-start-2 row-start-3 w-(--quant-ylabels) font-mono text-xs text-text-muted md:w-(--quant-ylabels-wide)"
+             style="--quant-ylabels:@(_smallChars.ToString(CultureInfo.InvariantCulture))ch;--quant-ylabels-wide:@(ownChars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A plot's x labels' row at row.
+    private static RenderFragment XLabels(AxisText axis, string row) => __builder =>
+    {
+        <div class="relative col-start-3 @row mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>One dot's centre, formatted invariant (whole units for the data dots).</summary>
+    public readonly record struct SvgDot(string Cx, string Cy);
+
+    /// <summary>One line's ends in viewBox units with two decimals, formatted invariant.</summary>
+    public readonly record struct SvgLine(string X1, string Y1, string X2, string Y2);
+
+    /// <summary>One rect in viewBox units with two decimals, and its fill class (a map run's heat class), if any.</summary>
+    public readonly record struct SvgRect(string X, string Y, string Width, string Height, string? Class);
+
+    /// <summary>A handle's or a ring's centre in viewBox units with two decimals, and its outward chevron's path when pinned.</summary>
+    public readonly record struct SvgHandle(string Cx, string Cy, string? Chevron);
+
+    /// <summary>The scatter's lines; null for one that is not drawn.</summary>
+    public readonly record struct SvgLines(SvgLine? True, SvgLine? Ols, SvgLine? WithoutExtra, SvgLine? Reverse, SvgLine? Trial);
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the plot and their visibility classes, thinned at ChartTickBands'
+    // floors with the plot's width in rem for a container width (Lab09StageSvg's).
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

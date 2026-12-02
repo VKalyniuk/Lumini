@@ -1,0 +1,3 @@
+# What a pilot run writes - its manifest, published BFFs, fixture, credentials and cleanup records:
+# local to the run, never committed (spec LG-020, Contracts).
+runs/

@@ -1,0 +1,36 @@
+# PR build validation for the LeadGen frontend. Build + test only (no image,
+# no deploy - the image and the dev deploy are pipelines/leadgen.yml's, on main).
+# Attached to main as a branch-policy build validation (Terraform:
+# terraform/azure-devops/project), so a PR touching LeadGen's code - or the
+# shared code it compiles against - can only merge once this is green.
+#
+# Both triggers are off: the build-validation policy queues this pipeline, not
+# the YAML triggers. Leaving `pr` enabled would double-run it on every PR.
+
+trigger: none
+pr: none
+
+# Microsoft-hosted agent, not the self-hosted SH-Ubuntu. The org has one free
+# parallel job of each kind and they are counted separately, so running this
+# gate here lets it run alongside the other services' CI instead of queueing behind it.
+# The free hosted grant is 1800 min/month with a 60 min job timeout. This gate
+# needs nothing on the VM.
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  # The Bff is the composition root; building it pulls in the Web WASM client
+  # (and its Tailwind/npm build) and BuildingBlocks.Bff.
+  - name: bffProject
+    value: src/LeadGen/Kmg.Lumini.LeadGen.Bff/Kmg.Lumini.LeadGen.Bff.csproj
+
+steps:
+  - template: steps/dotnet-ci.yml
+    parameters:
+      project: $(bffProject)
+      useNode: true
+      # The zone in pipelines/test-zones.json, which maps it to its own tests and the
+      # shared groups it compiles against (BuildingBlocks, ServiceDefaults, ...). On a
+      # PR its own tests always run and a shared group's only when the PR changes that
+      # group; see steps/dotnet-test.yml.
+      zone: LeadGen

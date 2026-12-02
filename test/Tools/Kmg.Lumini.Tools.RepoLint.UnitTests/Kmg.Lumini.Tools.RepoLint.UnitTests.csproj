@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\tools\Kmg.Lumini.Tools.RepoLint\Kmg.Lumini.Tools.RepoLint.csproj" />
+  </ItemGroup>
+
+</Project>

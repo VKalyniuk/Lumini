@@ -1,0 +1,97 @@
+# PR validation for Terraform changes. Format, validate and PLAN every root —
+# no apply, no state lock, no plan artifact.
+#
+# Attached to main as a branch-policy build validation (Terraform:
+# terraform/azure-devops/project), path-scoped to terraform/** and the pipeline
+# files that drive it, so a PR touching infrastructure can only merge once the
+# plan is green and a human has seen what it would change. Before this pipeline
+# existed, the first plan of a Terraform change ran AFTER the merge, with apply
+# already queued behind it.
+#
+# Both triggers are off: the build-validation policy queues this pipeline, not
+# the YAML triggers. Leaving `pr` enabled would double-run it.
+
+trigger: none
+pr: none
+
+# Microsoft-hosted, like the Terraform CD pipelines (the self-hosted SH-Ubuntu
+# agent is reserved for builds and the k3s deploys).
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - name: terraformVersion
+    value: 1.17.1
+  - name: TF_IN_AUTOMATION
+    value: 'true'
+  # Use Azure AD (the deployer SP) to access the state storage account, instead
+  # of a storage account access key.
+  - name: ARM_USE_AZUREAD
+    value: 'true'
+
+parameters:
+  # Every Terraform root in the repo, with what it needs to plan. Keep in sync
+  # with the stages in azure-devops.yml / azure-infra.yml — same roots, same
+  # backends, same var-files, same variable groups.
+  - name: roots
+    type: object
+    default:
+      - key: adoProject
+        name: azure-devops/project
+        dir: terraform/azure-devops/project
+        backend: backend.project.hcl
+        varFileArg: ''
+        group: lumini-terraform-azure-project
+      - key: adoDev
+        name: azure-devops/environments (dev)
+        dir: terraform/azure-devops/environments
+        backend: backend.dev.hcl
+        varFileArg: -var-file="terraform.dev.tfvars"
+        group: lumini-terraform-azure-dev
+      - key: infraDev
+        name: azure-infra/environments (dev)
+        dir: terraform/azure-infra/environments
+        backend: backend.dev.hcl
+        varFileArg: -var-file="terraform.dev.tfvars"
+        group: lumini-terraform-azure-dev
+
+jobs:
+  # Cheap, credential-free gate: formatting and config validity. Runs first so an
+  # obvious mistake fails in seconds without touching any state or secret.
+  - job: validate
+    displayName: fmt + validate
+    steps:
+      - template: steps/install-terraform.yml
+        parameters:
+          version: $(terraformVersion)
+
+      - script: terraform fmt -check -recursive
+        displayName: terraform fmt -check
+        workingDirectory: terraform
+
+      - ${{ each root in parameters.roots }}:
+          # -backend=false: validate needs the providers, not the state, so this
+          # job needs no credentials at all.
+          - script: |
+              set -euo pipefail
+              terraform init -input=false -backend=false
+              terraform validate
+            displayName: validate ${{ root.name }}
+            workingDirectory: ${{ root.dir }}
+
+  # One plan per root, each with its own variable group. Plans run in parallel
+  # after validate; a failure names the root that broke.
+  - ${{ each root in parameters.roots }}:
+      - job: plan_${{ root.key }}
+        displayName: Plan ${{ root.name }}
+        dependsOn: validate
+        variables:
+          - group: ${{ root.group }}
+        steps:
+          - template: steps/terraform-plan-apply.yml
+            parameters:
+              workingDir: ${{ root.dir }}
+              backendConfig: ${{ root.backend }}
+              varFileArg: ${{ root.varFileArg }}
+              apply: false
+              planExtraArgs: -lock=false

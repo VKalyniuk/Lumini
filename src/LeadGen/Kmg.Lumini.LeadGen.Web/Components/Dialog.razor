@@ -1,0 +1,73 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@*
+    A modal with no knowledge of what it holds. It closes on Esc, on the backdrop and on its close
+    button, and in each case only asks: OnClose decides, and IsOpen follows. While open, Tab stays
+    inside the panel; once closed, focus goes back to whatever had it - both through
+    wwwroot/js/dialog.js, because Blazor can do neither.
+*@
+
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 px-4 pt-16 md:pt-24"
+         @onclick="CloseAsync">
+        <div @ref="panel" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1"
+             class="flex max-h-[80vh] w-full max-w-lg flex-col rounded-lg bg-white text-slate-900 shadow-xl focus:outline-none"
+             @onclick:stopPropagation="true" @onkeydown="OnKeyDownAsync">
+            <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-4 py-3">
+                <h2 id="@titleId" class="text-base font-semibold">@Title</h2>
+                <button type="button" aria-label="Close" title="Close" @onclick="CloseAsync"
+                        class="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                    <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+            <div class="min-h-0 flex-1 overflow-y-auto p-4">
+                @ChildContent
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private static int _instances;
+
+    private readonly string titleId = $"dialog-title-{Interlocked.Increment(ref _instances)}";
+
+    private ElementReference panel;
+    private DialogInteropState? interop;
+
+    [Parameter, EditorRequired]
+    public bool IsOpen { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized() => interop = new DialogInteropState(JS);
+
+    // Forwarded synchronously: an opening dialog remembers its opener before the content renders.
+    protected override void OnParametersSet() => interop!.SetOpen(IsOpen);
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => interop!.AfterRenderAsync(panel);
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await CloseAsync();
+        }
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    public ValueTask DisposeAsync() => interop?.DisposeAsync() ?? ValueTask.CompletedTask;
+}

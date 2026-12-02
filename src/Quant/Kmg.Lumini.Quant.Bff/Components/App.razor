@@ -1,0 +1,76 @@
+@using Kmg.Lumini.Quant.Web.Text
+<!DOCTYPE html>
+<html lang="@Page.Language.Code">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    @* The same base in every language (spec Q-059, R8): every internal link is absolute and
+       carries its own prefix, so one _framework serves every language. *@
+    <base href="/" />
+    @* Not indexed until launch (DEC-17), in every language. *@
+    <meta name="robots" content="noindex" />
+    @* One alternate per language the page is offered in, and English as x-default (R9). *@
+    @foreach (var language in Page.Offered)
+    {
+        <link rel="alternate" hreflang="@language.Code" href="@SitePaths.For(language, Page.Path)" />
+    }
+    <link rel="alternate" hreflang="x-default" href="@SitePaths.For(QuantLanguage.En, Page.Path)" />
+    @* No Quant icon is defined yet; an empty data: icon stops the browser asking for
+       /favicon.ico, which would 404. img-src admits data: (ContentSecurityPolicy). *@
+    <link rel="icon" href="data:," />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="@Assets["css/app.css"]" />
+    <ImportMap nonce="@Nonce" />
+    @* The boot script: classic and synchronous, so the stored or system theme and motion are
+       on <html> before first paint (DS-01, A11Y-03); a module would be deferred and flash.
+       Admitted by the request's nonce. It has two jobs, each kept in step with its module:
+       data-theme from localStorage "quant-theme" (js/theme.js), and data-motion from
+       localStorage "quant-motion" (js/motion.js). *@
+    <script nonce="@Nonce">
+        (function () {
+            var root = document.documentElement;
+
+            var theme = null;
+            try { theme = window.localStorage.getItem("quant-theme"); } catch (e) { }
+            if (theme !== "light" && theme !== "dark") {
+                theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+            }
+            root.setAttribute("data-theme", theme);
+
+            var motion = null;
+            try { motion = window.localStorage.getItem("quant-motion"); } catch (e) { }
+            if (motion !== "reduce" && motion !== "full") {
+                motion = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "reduce" : "full";
+            }
+            root.setAttribute("data-motion", motion);
+        })();
+    </script>
+    <HeadOutlet />
+</head>
+
+<body class="min-h-screen bg-bg text-text antialiased">
+    <CascadingValue Value="Page" IsFixed="true">
+        <Routes />
+    </CascadingValue>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script type="module" src="@Assets["js/theme.js"]"></script>
+    <script type="module" src="@Assets["js/motion.js"]"></script>
+</body>
+
+</html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    // Set by the nonce middleware for every request, the not-found re-execution included.
+    private string? Nonce => HttpContext?.Items[CspNonce.ItemsKey] as string;
+
+    // The request's language, its text and offered languages, cascaded to the layout and the
+    // pages (spec Q-059, R12).
+    private PageLanguage Page { get; set; } = null!;
+
+    protected override void OnInitialized() =>
+        Page = PageLanguage.For(HttpContext ?? throw new InvalidOperationException("App renders only on the server, with an HttpContext."));
+}

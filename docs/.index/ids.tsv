@@ -1,0 +1,602 @@
+A11Y-01	docs/Quant/spec/02-experience-and-design.md:188	A11Y-01 WCAG 2.2 AA contrast for text and essential UI in both themes; data colours have ≥ 3:1 contr
+A11Y-02	docs/Quant/spec/02-experience-and-design.md:189	A11Y-02 Every control is keyboard-operable with a visible focus ring. Sliders support arrow keys (fi
+A11Y-03	docs/Quant/spec/02-experience-and-design.md:190	A11Y-03 Reduced motion: if the OS requests reduced motion (or the user toggles it), morphs and cross
+A11Y-04	docs/Quant/spec/02-experience-and-design.md:191	A11Y-04 Every chart has a text alternative: a summary sentence and an accessible table of its curren
+A11Y-05	docs/Quant/spec/02-experience-and-design.md:192	A11Y-05 Meaning is never carried by colour alone (DS-10; plus icons or labels for inside/outside, ac
+A11Y-06	docs/Quant/spec/02-experience-and-design.md:193	A11Y-06 Screen readers announce readout changes politely and at most once per second during playback
+A11Y-07	docs/Quant/spec/02-experience-and-design.md:194	A11Y-07 Reflow (WCAG 2.2 SC 1.4.10): every page works at 320 CSS px wide with no horizontal page scr
+D01	docs/Quant/spec/08-open-questions.md:26	D01 Target users and buyer of stage 2, and how to validate value Users inside customer organizations
+D02	docs/Quant/spec/08-open-questions.md:27	D02 Release content Document 6 scope; end-to-end scenario first, optimiser after
+D03	docs/Quant/spec/08-open-questions.md:28	D03 Assets, currencies, frequency Limited ETF catalogue, USD, daily, long only, no leverage
+D04	docs/Quant/spec/08-open-questions.md:29	D04 Data source and semantics Versioned dividend- and split-adjusted data; gap thresholds; licensing
+D05	docs/Quant/spec/08-open-questions.md:30	D05 Portfolio rules Buy-and-hold and month-end rebalancing, fractional shares, no flows; weight tole
+D06	docs/Quant/spec/08-open-questions.md:31	D06 Models and calibration Minimum history, degenerate covariance handling
+D07	docs/Quant/spec/08-open-questions.md:32	D07 Formulas and accuracy Quantile method, reference examples, tolerances; criteria for adding Sharp
+D08	docs/Quant/spec/08-open-questions.md:33	D08 Limits and timing Assets, steps, paths, hardware, time, storage — from measurement
+D09	docs/Quant/spec/08-open-questions.md:34	D09 Commercial features of stage 2 Accounts, organizations and access are Lumini's (DEC-593, DEC-594
+DEC-01	docs/Quant/spec/07-decisions.md:14	DEC-01 2026-10-08 Start Quant with a standalone Learning Lab for probability and statistics on synth
+DEC-02	docs/Quant/spec/07-decisions.md:15	DEC-02 2026-10-08 Include all five topics from Roman Paolucci's video in the Learning Lab: Bachelier
+DEC-03	docs/Quant/spec/07-decisions.md:16	DEC-03 2026-10-14 Learning Lab models depend on user-controlled parameters, and redrawing is dynamic
+DEC-04	docs/Quant/spec/07-decisions.md:17	DEC-04 2026-10-14 All Learning Lab pages are public; no authorization. Owner
+DEC-05	docs/Quant/spec/07-decisions.md:18	DEC-05 2026-10-14 At least two themes, dark and light. The design looks modern, slightly futuristic.
+DEC-06	docs/Quant/spec/07-decisions.md:19	DEC-06 2026-10-14 The specification is rewritten in English in `spec/`, without repetition and with
+DEC-07	docs/Quant/spec/07-decisions.md:20	DEC-07 2026-10-14 The technology stack already exists and is not described in the specification; it
+DEC-08	docs/Quant/spec/07-decisions.md:21	DEC-08 2026-10-14 The Quant Compute API service is deferred to the Portfolio Lab (stage 2). The Lear
+DEC-09	docs/Quant/spec/07-decisions.md:22	DEC-09 2026-10-14 Search-engine visibility is required for release 1.0: public pages expose their ex
+DEC-10	docs/Quant/spec/07-decisions.md:23	DEC-10 2026-10-14 Quant change specs are numbered separately from platform specs (`Q-NNN`) and archi
+DEC-11	docs/Quant/spec/07-decisions.md:24	DEC-11 2026-10-14 The Quant Admin role holds `Write` on every entity type Quant owns; seeded empty i
+DEC-12	docs/Quant/spec/07-decisions.md:25	DEC-12 2026-10-14 The Quant Platform organization, the Quant application and the Quant Admin role ar
+DEC-13	docs/Quant/spec/07-decisions.md:26	DEC-13 2026-10-14 Quant is a single built-in application instance: creating another application of t
+DEC-14	docs/Quant/spec/07-decisions.md:27	DEC-14 2026-10-14 Quant memberships are allowed in stage 1 like any application's (at or below Quant
+DEC-15	docs/Quant/spec/07-decisions.md:28	DEC-15 2026-10-14 Quant's frontend is a Blazor Web App in its own host: pages rendered on the server
+DEC-16	docs/Quant/spec/07-decisions.md:29	DEC-16 2026-10-14 Quant may set cookies as far as GDPR and ePrivacy allow: strictly necessary ones (
+DEC-17	docs/Quant/spec/07-decisions.md:30	DEC-17 2026-10-14 Until the public launch every Quant page is served with `<meta name="robots" conte
+DEC-18	docs/Quant/spec/07-decisions.md:31	DEC-18 2026-10-14 Quant is served at the root of its own origin. Deep links load directly with the q
+DEC-19	docs/Quant/spec/07-decisions.md:32	DEC-19 2026-10-15 ENG-32 corrected: uniforms are `(k + 0.5) / 2^52` for a 52-bit `k`, exact and stri
+DEC-20	docs/Quant/spec/07-decisions.md:33	DEC-20 2026-10-15 Seed text is 8 lowercase zero-padded hex characters; typed or linked seeds are tri
+DEC-21	docs/Quant/spec/07-decisions.md:34	DEC-21 2026-10-15 One engine-wide default seed, `3f9a01c2`, for every lab; a lab's document may over
+DEC-22	docs/Quant/spec/07-decisions.md:35	DEC-22 2026-10-15 Histogram bins are half-open `[a, b)` except the last, which is closed; a value on
+DEC-23	docs/Quant/spec/07-decisions.md:36	DEC-23 2026-10-15 Non-production Quant deployments show no environment marker on the page; the host
+DEC-24	docs/Quant/spec/07-decisions.md:37	DEC-24 2026-10-15 ENG-34 corrected: the discrete inverse CDF returns the smallest x with F(x) >= u,
+DEC-25	docs/Quant/spec/07-decisions.md:38	DEC-25 2026-10-15 Until O-02 is decided the first slice uses a provisional look from the 2.4 tokens:
+DEC-26	docs/Quant/spec/07-decisions.md:39	DEC-26 2026-10-15 First slice delivered as Q-005 (LAB01 model, computation, link), Q-006 (LAB01 page
+DEC-27	docs/Quant/spec/07-decisions.md:40	DEC-27 2026-10-15 The first slice includes the tablet drawer and phone bottom sheet, A11Y-01..06, Tr
+DEC-28	docs/Quant/spec/07-decisions.md:41	DEC-28 2026-10-15 O-02 is prepared by the agents as two design directions within "lab instrument", d
+DEC-29	docs/Quant/spec/07-decisions.md:42	DEC-29 2026-10-15 LAB01 link and model: path `/labs/distributions`, URL keys `dist`, `mu`, `sigma`,
+DEC-30	docs/Quant/spec/07-decisions.md:43	DEC-30 2026-10-15 A11Y-03 under reduced motion: playback progress keeps the selected speed, but the
+DEC-31	docs/Quant/spec/07-decisions.md:44	DEC-31 2026-10-15 Keyboard shortcuts (DEC-27) are excluded per key by the focused control: Space on
+DEC-32	docs/Quant/spec/07-decisions.md:45	DEC-32 2026-10-15 Home: headline "See probability happen.", calls to action "Start with Distribution
+DEC-33	docs/Quant/spec/07-decisions.md:46	DEC-33 2026-10-15 Catalogue: a group is shown only when it has a built lab, no "coming soon" cards;
+DEC-34	docs/Quant/spec/07-decisions.md:47	DEC-34 2026-10-15 About shows the roadmap as Now / Next / Later in lab order, without release number
+DEC-35	docs/Quant/spec/07-decisions.md:48	DEC-35 2026-10-15 Top bar: logo, Labs menu, Methodology, theme and motion; footer "Labs · Methodolog
+DEC-36	docs/Quant/spec/07-decisions.md:49	DEC-36 2026-10-15 O-02 directions for the owner: A "Observatory" (2.4 palette, Manrope + JetBrains M
+DEC-37	docs/Quant/spec/07-decisions.md:50	DEC-37 2026-10-15 The O-02 review is one private review page outside the repository: 12 screenshot p
+DEC-38	docs/Quant/spec/07-decisions.md:51	DEC-38 2026-10-15 Control boundaries: 3:1 (A11Y-01, WCAG 1.4.11) applies to the slider track and thu
+DEC-39	docs/Quant/spec/07-decisions.md:52	DEC-39 2026-10-15 Reduced motion removes animated glow only; static data glow stays (A11Y-03 clarifi
+DEC-40	docs/Quant/spec/07-decisions.md:53	DEC-40 2026-10-15 Chart text is at least 0.75rem at every width, the SVG prerender and no-script sti
+DEC-41	docs/Quant/spec/07-decisions.md:54	DEC-41 2026-10-15 O-02 closed: Quant adopts direction A "Observatory" as it is, with no families swa
+DEC-42	docs/Quant/spec/07-decisions.md:55	DEC-42 2026-10-15 Chart text has fixed sizes at every width - tick labels 0.75rem, axis titles 0.875
+DEC-43	docs/Quant/spec/07-decisions.md:56	DEC-43 2026-10-15 Reflow at 320 px: no horizontal page scroll at 320 CSS px (WCAG 2.2 SC 1.4.10, A11
+DEC-44	docs/Quant/spec/07-decisions.md:57	DEC-44 2026-10-15 Progressive preview (ENG-14) is shown only during a continuous drag of a model sli
+DEC-45	docs/Quant/spec/07-decisions.md:58	DEC-45 2026-10-15 Preview readouts (UX-43): every empirical value is marked provisional (`text-muted
+DEC-46	docs/Quant/spec/07-decisions.md:59	DEC-46 2026-10-15 Discrete changes at large n, and dragging n, show no preview: the last full view s
+DEC-47	docs/Quant/spec/07-decisions.md:60	DEC-47 2026-10-15 LAB02 is delivered as Q-010 (model, computation and link; no UI) and Q-011 (page).
+DEC-48	docs/Quant/spec/07-decisions.md:61	DEC-48 2026-10-15 LAB02 link and model: path `/labs/law-of-large-numbers` (a lab's slug is its title
+DEC-49	docs/Quant/spec/07-decisions.md:62	DEC-49 2026-10-16 LAB02 work warning (ENG-63): muted, never blocking, "n × M = <total> draws" (group
+DEC-50	docs/Quant/spec/07-decisions.md:63	DEC-50 2026-10-16 LAB02 page: Running means is the stage with a smaller always-shown Error chart (al
+DEC-51	docs/Quant/spec/07-decisions.md:64	DEC-51 2026-10-16 LAB02 stage colours: band as theory-role fill with 1px edges, E[X] dashed theory l
+DEC-52	docs/Quant/spec/07-decisions.md:65	DEC-52 2026-10-16 LAB02 catalogue card: prerequisites 'high-school algebra; the Distributions lab he
+DEC-53	docs/Quant/spec/07-decisions.md:66	DEC-53 2026-10-16 LAB02 keeps n 1..100 000 and M 1..50. ENG-61 applies to LAB02 up to Lab02.WorkWarn
+DEC-54	docs/Quant/spec/07-decisions.md:67	DEC-54 2026-10-16 LAB02 above Lab02.WorkWarningLevel: the prerender and no-script view draw axes, E[
+DEC-55	docs/Quant/spec/07-decisions.md:68	DEC-55 2026-10-16 A readout pair stacks (theory under empirical) at every width where two columns ca
+DEC-56	docs/Quant/spec/07-decisions.md:69	DEC-56 2026-10-16 LAB02 curated sizes: no Try this, preset, preview state or default sets n × M abov
+DEC-57	docs/Quant/spec/07-decisions.md:70	DEC-57 2026-10-16 A readout value (four significant digits, UX-41) is fixed notation when its expone
+DEC-58	docs/Quant/spec/07-decisions.md:71	DEC-58 2026-10-17 Next three specs: Q-012 "Lab render cost", Q-013 LAB03 model, computation and link
+DEC-59	docs/Quant/spec/07-decisions.md:72	DEC-59 2026-10-17 LAB03 link and model: path `/labs/central-limit-theorem`; sources Normal, Uniform,
+DEC-60	docs/Quant/spec/07-decisions.md:73	DEC-60 2026-10-17 LAB03 views and curated items: the Z histogram covers [−4, 4] (40 bins of 0.2 for
+DEC-65	docs/Quant/spec/07-decisions.md:74	DEC-65 2026-10-17 Readout refresh during a drag or playback (refines DEC-44): the stage, sample stri
+DEC-66	docs/Quant/spec/07-decisions.md:75	DEC-66 2026-10-17 The address bar may be updated a moment after the frame that draws a change: `repl
+DEC-67	docs/Quant/spec/07-decisions.md:76	DEC-67 2026-10-17 Rolling numbers (UX-12) are kept on every device, with no device detection; only t
+DEC-68	docs/Quant/spec/07-decisions.md:77	DEC-68 2026-10-17 The drags that still miss 33 ms per frame at x6 after Q-012 (a fixed per-input .NE
+DEC-69	docs/Quant/spec/07-decisions.md:78	DEC-69 2026-10-17 ~~LAB02 stage: non-highlighted sequences drawn as one stroke per alpha so overlaps
+DEC-70	docs/Quant/spec/07-decisions.md:79	DEC-70 2026-10-17 LAB03 page layout: the Z / raw-means histogram is the stage with a smaller always-
+DEC-71	docs/Quant/spec/07-decisions.md:80	DEC-71 2026-10-17 The home hero stays LAB01 after LAB03 ships (resolves DEC-26's condition: LAB03's
+DEC-72	docs/Quant/spec/07-decisions.md:81	DEC-72 2026-10-17 LAB03 encodings: the Source chart draws theory only - a pdf as the dashed theory c
+DEC-73	docs/Quant/spec/07-decisions.md:82	DEC-73 2026-10-17 LAB03 axes: Z-mode ticks at every integer; raw-means ticks are LAB01's round ticks
+DEC-74	docs/Quant/spec/07-decisions.md:83	DEC-74 2026-10-19 Next three specs: Q-015 LAB04 model, computation and link, Q-016 "Discrete change
+DEC-75	docs/Quant/spec/07-decisions.md:84	DEC-75 2026-10-19 LAB04 link and model: path `/labs/estimation-and-confidence-intervals`; URL keys `
+DEC-76	docs/Quant/spec/07-decisions.md:85	DEC-76 2026-10-19 LAB04 presets (UX-16): `conf-90` "90 % confidence", `conf-95` "95 % confidence", `
+DEC-77	docs/Quant/spec/07-decisions.md:86	DEC-77 2026-10-19 LAB04 Try this, in order, each keeping the seed and ending at End: `try-drag-confi
+DEC-78	docs/Quant/spec/07-decisions.md:87	DEC-78 2026-10-19 LAB04 readouts: Replicates r / R; coverage covered / completed vs theory (1 − α fo
+DEC-81	docs/Quant/spec/07-decisions.md:88	DEC-81 2026-10-19 Discrete changes at every size, the defaults included, may follow DEC-46's hold (t
+DEC-86	docs/Quant/spec/07-decisions.md:89	DEC-86 2026-10-19 LAB04 page layout: the interval stack is the stage; Running coverage (x 1..R, y [0
+DEC-87	docs/Quant/spec/07-decisions.md:90	DEC-87 2026-10-19 LAB04 interval stack: 100 fixed rows, newest on top; each interval a 2px segment c
+DEC-88	docs/Quant/spec/07-decisions.md:91	DEC-88 2026-10-19 LAB04 panel in definition order: Mean μ, Std. deviation σ, Observations per replic
+DEC-89	docs/Quant/spec/07-decisions.md:92	DEC-89 2026-10-19 LAB04 readout presentation (refines DEC-78): coverage as a fraction with "{covered
+DEC-90	docs/Quant/spec/07-decisions.md:93	DEC-90 2026-10-19 LAB04 copy (title, question "What does \"95 % confidence\" actually promise?", the
+DEC-91	docs/Quant/spec/07-decisions.md:94	DEC-91 2026-10-19 LAB04 is listed after LAB03 in the catalogue, the Labs menu and About once Q-017 m
+DEC-92	docs/Quant/spec/07-decisions.md:95	DEC-92 2026-10-19 LAB04 stack sizing, caption, legend and card (refines DEC-86, DEC-87): 100 rows at
+DEC-93	docs/Quant/spec/07-decisions.md:96	DEC-93 2026-10-19 Methodology (DEC-34) for LAB04: stream ("lab04", "obs", r), one generator per repl
+DEC-94	docs/Quant/spec/07-decisions.md:97	DEC-94 2026-10-19 LAB04 summary above the work-warning level (DEC-54): before the first complete liv
+DEC-95	docs/Quant/spec/07-decisions.md:98	DEC-95 2026-10-19 LAB04 bias plot y-axis title is "Variance" (replaces "Average variance estimate",
+DEC-100	docs/Quant/spec/07-decisions.md:99	DEC-100 2026-10-19 Next three specs: Q-018 LAB05 model, computation and link, Q-019 lab session extr
+DEC-101	docs/Quant/spec/07-decisions.md:100	DEC-101 2026-10-19 LAB05 link and model: path `/labs/hypothesis-tests`; URL keys `mu0` (−5..5, 0), `
+DEC-102	docs/Quant/spec/07-decisions.md:101	DEC-102 2026-10-19 LAB05 presets (UX-16), Cohen's d benchmarks: `no-effect` (μ = 0), `small-effect`
+DEC-103	docs/Quant/spec/07-decisions.md:102	DEC-103 2026-10-19 LAB05 Try this, in order, each keeping the seed and ending at End: `try-false-rej
+DEC-104	docs/Quant/spec/07-decisions.md:103	DEC-104 2026-10-19 LAB05 readouts: Replicates r / R; rejection rate ("False rejection rate" when μ =
+DEC-115	docs/Quant/spec/07-decisions.md:104	DEC-115 2026-10-19 LAB05 page layout: the test-statistic chart is the stage; "Power curve" and "Fami
+DEC-116	docs/Quant/spec/07-decisions.md:105	DEC-116 2026-10-19 LAB05 test-statistic chart: x "Test statistic Z" over [min(0, Δc) − 4, max(0, Δc)
+DEC-117	docs/Quant/spec/07-decisions.md:106	DEC-117 2026-10-19 LAB05 power curve: x "True mean μ" over [μ₀ − 2σ, μ₀ + 2σ], y "P(reject)" [0, 1];
+DEC-118	docs/Quant/spec/07-decisions.md:107	DEC-118 2026-10-19 LAB05 families chart: one tile per complete family in a 10 × 10 grid of at most 1
+DEC-119	docs/Quant/spec/07-decisions.md:108	DEC-119 2026-10-19 LAB05 panel in definition order: Hypothesised mean μ₀, True mean μ, Known std. de
+DEC-120	docs/Quant/spec/07-decisions.md:109	DEC-120 2026-10-19 LAB05 readout presentation (refines DEC-104): Replicates, the rejection rate and
+DEC-121	docs/Quant/spec/07-decisions.md:110	DEC-121 2026-10-19 LAB05 copy (title, question "What do significance level, false rejections and pow
+DEC-122	docs/Quant/spec/07-decisions.md:111	DEC-122 2026-10-19 LAB05 is listed after LAB04 in the catalogue, the Labs menu and About once Q-020
+DEC-123	docs/Quant/spec/07-decisions.md:112	DEC-123 2026-10-19 Methodology (DEC-34) for LAB05: stream ("lab05", "obs", r), one generator per rep
+DEC-130	docs/Quant/spec/07-decisions.md:113	DEC-130 2026-10-19 Next four specs: Q-021 LAB06 model, Q-022 LAB06 page, Q-023 LAB07 model, Q-024 LA
+DEC-131	docs/Quant/spec/07-decisions.md:114	DEC-131 2026-10-19 LAB06 link and model: path `/labs/random-walks`; URL keys `p` (0..1, 0.5), `steps
+DEC-132	docs/Quant/spec/07-decisions.md:115	DEC-132 2026-10-19 LAB06 presets (UX-16): `fair` "Fair coin (p = 0.5)", `slight-drift` "Slight drift
+DEC-133	docs/Quant/spec/07-decisions.md:116	DEC-133 2026-10-19 LAB06 Try this, in order, each keeping the seed and ending at End: `try-one-vs-cr
+DEC-134	docs/Quant/spec/07-decisions.md:117	DEC-134 2026-10-19 LAB06 readouts at step k over all M paths: Steps k / K; mean of S_k vs k(2p − 1);
+DEC-135	docs/Quant/spec/07-decisions.md:118	DEC-135 2026-10-19 LAB06 time above zero is in release 1.0 as a third, smaller, always-shown chart:
+DEC-140	docs/Quant/spec/07-decisions.md:119	DEC-140 2026-10-19 LAB06 page layout: the paths chart is the stage; "Positions at step k" and "Time
+DEC-141	docs/Quant/spec/07-decisions.md:120	DEC-141 2026-10-19 LAB06 paths chart: x "Step k" over [0, K], y "Position S" from p and K only (mean
+DEC-142	docs/Quant/spec/07-decisions.md:121	DEC-142 2026-10-19 LAB06 position chart: x "Position Sₖ" over the paths chart's y range, y "Probabil
+DEC-143	docs/Quant/spec/07-decisions.md:122	DEC-143 2026-10-19 LAB06 time-above-zero chart: x "Share of steps above 0" [0, 1], y "Density" up to
+DEC-144	docs/Quant/spec/07-decisions.md:123	DEC-144 2026-10-19 LAB06 panel in definition order: "Up-probability p" slider 0..1, "Steps K" ladder
+DEC-145	docs/Quant/spec/07-decisions.md:124	DEC-145 2026-10-19 LAB06 readout presentation (refines DEC-134): "{k} / {K} steps", "Mean position"
+DEC-146	docs/Quant/spec/07-decisions.md:125	DEC-146 2026-10-19 LAB06 copy (title, question, theory, the arcsine paragraph, caveats, preset and T
+DEC-147	docs/Quant/spec/07-decisions.md:126	DEC-147 2026-10-19 LAB06 is listed after LAB05 in the catalogue, the Labs menu and About once Q-022
+DEC-148	docs/Quant/spec/07-decisions.md:127	DEC-148 2026-10-19 Methodology (DEC-34) for LAB06: stream ("lab06", "steps", j), one generator per w
+DEC-149	docs/Quant/spec/07-decisions.md:128	DEC-149 2026-10-19 LAB06 p drag uses the progressive preview (ENG-14, DEC-44) at every size, the def
+DEC-150	docs/Quant/spec/07-decisions.md:129	DEC-150 2026-10-19 LAB06 SVG stand-in (prerender and the /labs card): each path, the band and its ed
+DEC-151	docs/Quant/spec/07-decisions.md:130	DEC-151 2026-10-20 LAB06 sizes retuned to the measured N* = 100 000 (DEC-56): default paths M 200 (K
+DEC-152	docs/Quant/spec/07-decisions.md:131	DEC-152 2026-10-20 LAB06 stand-in rendered in the browser (before the canvas's first draw or if the
+DEC-155	docs/Quant/spec/07-decisions.md:132	DEC-155 2026-10-19 LAB07 link and model: path `/labs/monte-carlo`; URL keys `n` (1..1 000 000, 20 00
+DEC-156	docs/Quant/spec/07-decisions.md:133	DEC-156 2026-10-19 LAB07 presets (UX-16): `hit-or-miss` and `mean-value` (estimator only), `few-poin
+DEC-157	docs/Quant/spec/07-decisions.md:134	DEC-157 2026-10-19 LAB07 Try this, in order, each keeping the seed and ending at End: `try-switch-es
+DEC-158	docs/Quant/spec/07-decisions.md:135	DEC-158 2026-10-19 LAB07 readouts: Points k / N; hits (hit-or-miss only); π̂ vs π; abs(π̂ − π); the
+DEC-165	docs/Quant/spec/07-decisions.md:136	DEC-165 2026-10-19 LAB07 page layout: the square is the stage, convergence (left) and spread (right)
+DEC-166	docs/Quant/spec/07-decisions.md:137	DEC-166 2026-10-19 LAB07 axes: the square [0, 1]²; convergence x log from 1 to max(N, 10) (held duri
+DEC-167	docs/Quant/spec/07-decisions.md:138	DEC-167 2026-10-19 LAB07 panel and readouts: Points N and Replicates R on 1-2-5 ladders, the estimat
+DEC-168	docs/Quant/spec/07-decisions.md:139	DEC-168 2026-10-19 LAB07 copy is the *LAB07 copy* section of spec Q-024, verbatim in `Text/Lab07Text
+DEC-169	docs/Quant/spec/07-decisions.md:140	DEC-169 2026-10-19 LAB07 is listed after LAB06 in the catalogue, the Labs menu and About once Q-024
+DEC-170	docs/Quant/spec/07-decisions.md:141	DEC-170 2026-10-19 Methodology (DEC-34) for LAB07: streams ("lab07", "points", i) and ("lab07", "rep
+DEC-171	docs/Quant/spec/07-decisions.md:142	DEC-171 2026-10-19 LAB07 spread chart at R = 1 draws only the curve N(π, v/k) and the main-run marke
+DEC-172	docs/Quant/spec/07-decisions.md:143	DEC-172 2026-10-20 LAB07 SVG stand-in shape: the first min(k, 2 000) dots as round-cap zero-length s
+DEC-173	docs/Quant/spec/07-decisions.md:144	DEC-173 2026-10-20 LAB07 SVG stand-in (prerender, no-script and client render before the canvas's fi
+DEC-174	docs/Quant/spec/07-decisions.md:145	DEC-174 2026-10-20 LAB07 Lab07.WorkWarningLevel = 100 000 (measured at x6); above it a change holds
+DEC-175	docs/Quant/spec/07-decisions.md:146	DEC-175 2026-10-20 LAB07 `try-long-run` and `many-points` keep n 100 000 at the level; their seed-ch
+DEC-176	docs/Quant/spec/07-decisions.md:147	DEC-176 2026-10-20 LAB07 1x playback at the default sizes (p95 48.1 ms per frame at x6, against Q-02
+DEC-180	docs/Quant/spec/07-decisions.md:148	DEC-180 2026-10-20 O-08 closed without a real ENG-60 phone measurement: x6 CPU throttling stays the
+DEC-181	docs/Quant/spec/07-decisions.md:149	DEC-181 2026-10-20 Try this feedback (refines 2.2): applying one scrolls the stage's top to 12 px be
+DEC-182	docs/Quant/spec/07-decisions.md:150	DEC-182 2026-10-20 Unparseable typed text (refines UX-14): a real value that would parse with commas
+DEC-183	docs/Quant/spec/07-decisions.md:151	DEC-183 2026-10-20 Digit grouping by face (refines 2.7): sans (Manrope) running text groups digits w
+DEC-184	docs/Quant/spec/07-decisions.md:152	DEC-184 2026-10-20 LAB02 other sequences meet A11Y-01 (refines DEC-51): 1px empirical, full colour i
+DEC-185	docs/Quant/spec/07-decisions.md:153	DEC-185 2026-10-20 LAB02 under Cauchy: the theory cell beside "Inside the band" shows "—" with "Unde
+DEC-186	docs/Quant/spec/07-decisions.md:154	DEC-186 2026-10-20 Readout explanations without a mouse (refines UX-42): every readout name and ever
+DEC-187	docs/Quant/spec/07-decisions.md:155	DEC-187 2026-10-20 Boundary cue (refines UX-15): the text that says why a slider stopped stays until
+DEC-188	docs/Quant/spec/07-decisions.md:156	DEC-188 2026-10-20 Formula notation under the 0.75rem floor (DEC-41): a formula with a second-level
+DEC-189	docs/Quant/spec/07-decisions.md:157	DEC-189 2026-10-20 LAB05 share bar (refines DEC-118): the empirical fill keeps alpha 0.55 and gets a
+DEC-190	docs/Quant/spec/07-decisions.md:158	DEC-190 2026-10-20 Rotated y-axis titles longer than a short plot (refines DEC-40/DEC-42): centred,
+DEC-191	docs/Quant/spec/07-decisions.md:159	DEC-191 2026-10-20 LAB02 Error chart message at narrow widths (refines DEC-50): it wraps within the
+DEC-192	docs/Quant/spec/07-decisions.md:160	DEC-192 2026-10-20 Page alignment (DS-16): one content frame per page; header, title row, body and f
+DEC-193	docs/Quant/spec/07-decisions.md:161	DEC-193 2026-10-20 No dead strip (DS-17): at >= 1200 px no empty strip wider than 3rem between two b
+DEC-194	docs/Quant/spec/07-decisions.md:162	DEC-194 2026-10-20 Chart range fit (DS-18, DS-19, DS-20): parameter-determined content (plus data on
+DEC-195	docs/Quant/spec/07-decisions.md:163	DEC-195 2026-10-20 Content frame (refines DS-16, DEC-192): content width min(100% - 2rem, 1440px), c
+DEC-196	docs/Quant/spec/07-decisions.md:164	DEC-196 2026-10-20 Lab grid from 1200 px (refines 2.3, DS-17, DEC-193): Readouts stays under the pan
+DEC-197	docs/Quant/spec/07-decisions.md:165	DEC-197 2026-10-20 LAB02 Error chart y axis (DS-18): parameter-fixed, spanning max(1.2·L, 1 decade)
+DEC-198	docs/Quant/spec/07-decisions.md:166	DEC-198 2026-10-20 LAB02 Running means y axis (DS-18, DS-19): E[X] ∓ 1.1·1.96·σ clamped to the suppo
+DEC-199	docs/Quant/spec/07-decisions.md:167	DEC-199 2026-10-20 LAB02 single points (off-scale dots: DEC-205): a one-point path is a filled dot i
+DEC-200	docs/Quant/spec/07-decisions.md:168	DEC-200 2026-10-20 Spec Q-027 scope: the content frame and the lab grid for every page and lab; DS-1
+DEC-201	docs/Quant/spec/07-decisions.md:169	DEC-201 2026-10-20 Lab title row from 1200 px (refines 2.3 and DEC-196): the title spans the left re
+DEC-202	docs/Quant/spec/07-decisions.md:170	DEC-202 2026-10-20 DS-20 added end labels: on a real-valued axis at most 3 significant digits, round
+DEC-203	docs/Quant/spec/07-decisions.md:171	DEC-203 2026-10-20 LAB02 Error chart at n = 1: no marks and the message "Needs at least 2 observatio
+DEC-205	docs/Quant/spec/07-decisions.md:172	DEC-205 2026-10-20 LAB02 off-scale dots (DS-19, after review CR-1): a one-point path's dot outside t
+DEC-206	docs/Quant/spec/07-decisions.md:173	DEC-206 2026-10-20 LAB08 link and model: title "Bachelier and Brownian motion", path `/labs/bachelie
+DEC-207	docs/Quant/spec/07-decisions.md:174	DEC-207 2026-10-20 LAB08 readouts and the "Distribution of S_t" chart are at step k (t_k = kT/K) ove
+DEC-208	docs/Quant/spec/07-decisions.md:175	DEC-208 2026-10-20 LAB08 GBM overlay with drift: S0 exp((mu - sigma^2/2) t + sigma W_t), sigma = sig
+DEC-209	docs/Quant/spec/07-decisions.md:176	DEC-209 2026-10-20 LAB08 at S0 = 0: S0 keeps [0, 200]; the GBM values are undefined with a reason, t
+DEC-210	docs/Quant/spec/07-decisions.md:177	DEC-210 2026-10-20 LAB08 histograms: Distribution of S_t in 40 equal bins over the run's band envelo
+DEC-211	docs/Quant/spec/07-decisions.md:178	DEC-211 2026-10-20 LAB08 presets, each setting all four model values and keeping sizes, view keys, s
+DEC-212	docs/Quant/spec/07-decisions.md:179	DEC-212 2026-10-20 LAB08 Try this, in order, each keeping the seed and ending at End: `try-one-path`
+DEC-216	docs/Quant/spec/07-decisions.md:180	DEC-216 2026-10-20 Paper header for the finance labs (doc 05): a shared static, prerendered `LabPape
+DEC-217	docs/Quant/spec/07-decisions.md:181	DEC-217 2026-10-20 LAB08 stage data: the chart model packs the unscaled Brownian sums B = W / sqrt(T
+DEC-218	docs/Quant/spec/07-decisions.md:182	DEC-218 2026-10-20 LAB08 paths chart: x "Time t (years)" [0, T], y "Price S"; the zero line labelled
+DEC-219	docs/Quant/spec/07-decisions.md:183	DEC-219 2026-10-20 LAB08 Distribution of Sₜ chart: x "Price S", y "Density" by DEC-73; 40 bars as de
+DEC-220	docs/Quant/spec/07-decisions.md:184	DEC-220 2026-10-20 LAB08 Increments row (incr on): the Z histogram (x "Shock Z" [−4, 4], N(0, 1) das
+DEC-221	docs/Quant/spec/07-decisions.md:185	DEC-221 2026-10-20 LAB08 panel in definition order with units (LAB08-3, FIN-02): "Initial price S₀"
+DEC-222	docs/Quant/spec/07-decisions.md:186	DEC-222 2026-10-20 LAB08 is listed after LAB07 in a new "Quantitative Finance" group in the catalogu
+DEC-223	docs/Quant/spec/07-decisions.md:187	DEC-223 2026-10-20 LAB08 copy is the *LAB08 copy* section of spec Q-029, verbatim in `Text/Lab08Text
+DEC-224	docs/Quant/spec/07-decisions.md:188	DEC-224 2026-10-20 LAB08 readouts: Time (t / T years, "step k of K"), Mean price vs E[Sₜ], Variance
+DEC-225	docs/Quant/spec/07-decisions.md:189	DEC-225 2026-10-20 Methodology (DEC-34) gains LAB08's `StreamsLab08` (stream ("lab08", "z", j) per p
+DEC-226	docs/Quant/spec/07-decisions.md:190	DEC-226 2026-10-20 FIN-03 on LAB08: no P/Q badge; LAB08 has one model and no change of measure, and
+DEC-227	docs/Quant/spec/07-decisions.md:191	DEC-227 2026-10-20 LAB08 SVG stand-in: whole viewBox-unit coordinates, thinned by DEC-150's stride t
+DEC-228	docs/Quant/spec/07-decisions.md:192	DEC-228 2026-10-20 LAB08 Increments row headings, amending DEC-220: the Z histogram is headed "Shock
+DEC-229	docs/Quant/spec/07-decisions.md:193	DEC-229 2026-10-20 LAB08 price axes after review UI-3, amending DEC-218 and DEC-219: the paths chart
+DEC-230	docs/Quant/spec/07-decisions.md:194	DEC-230 2026-10-20 Paper area below 1200 px (after review UX-1, refines DEC-216): a native, no-scrip
+DEC-231	docs/Quant/spec/07-decisions.md:195	DEC-231 2026-10-20 LAB08 at S0 = 0 with gbm on (after review UX-2, refines DEC-209): the chart summa
+DEC-232	docs/Quant/spec/07-decisions.md:196	DEC-232 2026-10-20 LAB08 sized to the measured work level: Lab08.WorkWarningLevel = 100 000 (DEC-56'
+DEC-236	docs/Quant/spec/07-decisions.md:197	DEC-236 2026-10-22 LAB09-LAB12 are specified as Q-030..Q-040 - per lab a model spec then a page spec
+DEC-237	docs/Quant/spec/07-decisions.md:198	DEC-237 2026-10-22 Finance lab titles and paths (DEC-48's slug rule, sentence case): LAB09 "Sharpe a
+DEC-238	docs/Quant/spec/07-decisions.md:199	DEC-238 2026-10-22 A finance lab's paper link (DEC-216's format) is the publisher's canonical record
+DEC-239	docs/Quant/spec/07-decisions.md:200	DEC-239 2026-10-22 Each finance lab's last page spec adds the lab, in lab order, to the catalogue's
+DEC-240	docs/Quant/spec/07-decisions.md:201	DEC-240 2026-10-22 LAB09 works in months and simple excess returns per month, its link values stored
+DEC-266	docs/Quant/spec/07-decisions.md:202	DEC-266 2026-10-22 Entering progress (a lab state without progress becoming one with progress - LAB1
+DEC-267	docs/Quant/spec/07-decisions.md:203	DEC-267 2026-10-23 A lab state without progress previews as its completed still: a card does not pla
+DEC-268	docs/Quant/spec/07-decisions.md:204	DEC-268 2026-10-23 Without a playback bar, ENG-04's partial mark is an inline lab notice above the s
+DEC-269	docs/Quant/spec/07-decisions.md:205	DEC-269 2026-10-23 A lab state without progress is always `completed` (or `failed`); its link never
+DEC-271	docs/Quant/spec/07-decisions.md:206	DEC-271 2026-10-22 LAB10 is one page with tabs "Price", "Monte Carlo", "Hedging", the active one the
+DEC-273	docs/Quant/spec/07-decisions.md:207	DEC-273 2026-10-22 LAB10 presets: `at-the-money` "At the money (S₀ = K = 100)", `in-the-money` "In t
+DEC-274	docs/Quant/spec/07-decisions.md:208	DEC-274 2026-10-22 LAB10 Try this: ten items, 3 Price, 3 Monte Carlo, 4 Hedging (offered once spec Q
+DEC-275	docs/Quant/spec/07-decisions.md:209	DEC-275 2026-10-22 LAB10 distribution of S_T: 40 equal bins over the lognormal 0.001 and 0.999 quant
+DEC-276	docs/Quant/spec/07-decisions.md:210	DEC-276 2026-10-22 LAB10 Greeks at T = 0 or σ = 0 are undefined, shown "—" with "Needs T > 0 and σ >
+DEC-277	docs/Quant/spec/07-decisions.md:211	DEC-277 2026-10-22 LAB10 Monte Carlo convergence band: centred on the measure's expected value with
+DEC-278	docs/Quant/spec/07-decisions.md:212	DEC-278 2026-10-22 Finance-lab link values: rates, volatilities and costs are fractions per year in
+DEC-287	docs/Quant/spec/07-decisions.md:213	DEC-287 2026-10-22 LAB10 delta hedge: V₀, every delta and the marked model value use the hedge volat
+DEC-289	docs/Quant/spec/07-decisions.md:214	DEC-289 2026-10-22 LAB10 hedge-error histogram range: [min(0, c) − 1.5·C − L, max(0, c) + L] with c
+DEC-296	docs/Quant/spec/07-decisions.md:215	DEC-296 2026-10-22 FIN-03 measure badges: the letter P or Q is always on the badge, in the `measure-
+DEC-299	docs/Quant/spec/07-decisions.md:216	DEC-299 2026-10-22 LAB10 before spec Q-036: a link with `tab=hedging` silently opens the Price tab,
+DEC-303	docs/Quant/spec/07-decisions.md:217	DEC-303 2026-10-22 LAB10 panel: Price has no tab-section heading; the Monte Carlo heading follows th
+DEC-304	docs/Quant/spec/07-decisions.md:218	DEC-304 2026-10-22 LAB10 tab switch during playback: the playback pauses; the incoming tab opens at
+DEC-313	docs/Quant/spec/07-decisions.md:219	DEC-313 2026-10-24 Measure-token fallback (refines DEC-296): where a starting point fails, change li
+DEC-314	docs/Quant/spec/07-decisions.md:220	DEC-314 2026-10-24 Lab tabs (`LabTabs`) are never rendered disabled: before the stage is live they a
+DEC-315	docs/Quant/spec/07-decisions.md:221	DEC-315 2026-10-24 Finance-lab text alternatives (FIN-03): a measure-dependent chart's accessible na
+DEC-317	docs/Quant/spec/07-decisions.md:222	DEC-317 2026-10-22 LAB10 Hedging tab drags: a continuous drag of S₀, K, r, σ, μ, σₕ or κ previews th
+DEC-318	docs/Quant/spec/07-decisions.md:223	DEC-318 2026-10-22 LAB10 Hedging views: three rows sharing the time axis (price, hedge and model val
+DEC-319	docs/Quant/spec/07-decisions.md:224	DEC-319 2026-10-24 LAB10 Hedging curated sizes: with N\* = 25 200 path-steps (T = 1, 252 steps), the
+DEC-320	docs/Quant/spec/07-decisions.md:225	DEC-320 2026-10-24 DEC-289's "more than 99 % of final errors inside at every curated state" is check
+DEC-321	docs/Quant/spec/07-decisions.md:226	DEC-321 2026-10-24 LAB10 Hedging Try this copy at M 100: `try-hedge-daily` says the spread "falls by
+DEC-322	docs/Quant/spec/07-decisions.md:227	DEC-322 2026-10-25 LAB10 Hedging at M 100, x6, has three named residuals: a rebalancing click's fina
+DEC-331	docs/Quant/spec/07-decisions.md:228	DEC-331 2026-10-22 LAB11 surfaces are 2D only: a heatmap per surface plus the "Slice at T*" chart, T
+DEC-334	docs/Quant/spec/07-decisions.md:229	DEC-334 2026-10-22 LAB11 maturity slice T* in [0.02, 1.98], default 0.5, slider step 0.04, snapped t
+DEC-338	docs/Quant/spec/07-decisions.md:230	DEC-338 2026-10-22 LAB11 presets, each setting σ₀, s, c and τ and keeping noise, smoothing, views an
+DEC-339	docs/Quant/spec/07-decisions.md:231	DEC-339 2026-10-22 LAB11 Try this, in order: `try-flat-control`, `try-implied-flatter`, `try-noise`,
+DEC-340	docs/Quant/spec/07-decisions.md:232	DEC-340 2026-10-25 LAB11-3 holds at ε = 0 and h = 0. With h > 0 the no-arbitrage checks count the vi
+DEC-341	docs/Quant/spec/07-decisions.md:233	DEC-341 2026-10-26 LAB11-1/-2 tolerances (implied 1e-4 and recovered 0.002 at constant sigma, 0.01 a
+DEC-352	docs/Quant/spec/07-decisions.md:234	DEC-352 2026-10-22 Heatmap colour (first in LAB11, spec Q-038): a perceptually uniform sequential ra
+DEC-353	docs/Quant/spec/07-decisions.md:235	DEC-353 2026-10-25 LAB11: a model drag holds the heatmap scales (the shared volatility scale, the Er
+DEC-354	docs/Quant/spec/07-decisions.md:236	DEC-354 2026-10-26 LAB11 colour-scale ticks at the largest 1, 2, 2.5 or 5 x 10^n step splitting the
+DEC-355	docs/Quant/spec/07-decisions.md:237	DEC-355 2026-10-26 LAB11 Dupire at x6 has named residuals: drag p95 skew 161.6, sigma0 113.4, noise
+DEC-376	docs/Quant/spec/07-decisions.md:238	DEC-376 2026-10-26 LAB12 page values left open by spec Q-040: panel page steps, the grid slider show
+DEC-377	docs/Quant/spec/07-decisions.md:239	DEC-377 2026-10-26 LAB12 browser-check fixes: the node-subset caption and summary name the actual dr
+DEC-378	docs/Quant/spec/07-decisions.md:240	DEC-378 2026-10-26 LAB12 timing readouts scale their unit per value (ns, µs, ms, s), show 3 signific
+DEC-379	docs/Quant/spec/07-decisions.md:241	DEC-379 2026-10-26 LAB12 sized at x6: WorkWarningLevel 50 000 (DEC-56's floor), default paths 50 000
+DEC-396	docs/Quant/spec/07-decisions.md:242	DEC-396 2026-10-23 Percent controls (`ControlSpec.DisplayScale`): the field shows and takes the valu
+DEC-397	docs/Quant/spec/07-decisions.md:243	DEC-397 2026-10-27 LAB02 zero errors and zero-width band (extends DEC-205, DEC-203): at σ = 0 the ba
+DEC-398	docs/Quant/spec/07-decisions.md:244	DEC-398 2026-10-27 DS-20 at a 0 start: a y axis starting at 0 labels its 0; at a shared 0/0 corner b
+DEC-399	docs/Quant/spec/07-decisions.md:245	DEC-399 2026-10-27 Data-fitted top end (DS-18, DS-20; refines DEC-198, DEC-202): 1.1 x the content m
+DEC-400	docs/Quant/spec/07-decisions.md:246	DEC-400 2026-10-27 Discrete bar axes (refines DS-19, DS-20): an axis of bars centred on support valu
+DEC-401	docs/Quant/spec/07-decisions.md:247	DEC-401 2026-10-27 DS-19 exception: a reference with a pole inside the axis domain (LAB06's arcsine
+DEC-402	docs/Quant/spec/07-decisions.md:248	DEC-402 2026-10-27 LAB04 axes (amends DEC-87): the Stack x [μ − 4σ, μ + 4σ] is a decided domain exem
+DEC-403	docs/Quant/spec/07-decisions.md:249	DEC-403 2026-10-27 LAB05 true distribution beyond the axis (DS-19 exception): Δ stays clamped to ±8
+DEC-404	docs/Quant/spec/07-decisions.md:250	DEC-404 2026-10-27 LAB06 paths y and position x (amends DEC-141): mean ± 2.5 sd at K rounded inward
+DEC-405	docs/Quant/spec/07-decisions.md:251	DEC-405 2026-10-27 LAB07 axes (amends DEC-166): the convergence y is the estimate's support [0, 4],
+DEC-410	docs/Quant/spec/07-decisions.md:252	DEC-410 2026-10-27 LAB11 implied inversion by safeguarded Newton with a flat-price bisection restart
+DEC-415	docs/Quant/spec/07-decisions.md:253	DEC-415 2026-10-27 Lab island reading and focus order: Share, paper or tabs, notices, stage, paramet
+DEC-416	docs/Quant/spec/07-decisions.md:254	DEC-416 2026-10-27 The paper essay of spec Q-048 applies to the five finance labs LAB08-LAB12, which
+DEC-417	docs/Quant/spec/07-decisions.md:255	DEC-417 2026-10-27 Paper section from 1200 px (refines DEC-216, DEC-230): the area spans all three g
+DEC-418	docs/Quant/spec/07-decisions.md:256	DEC-418 2026-10-27 The paper section links nowhere: the citation stays as plain text with no URL or
+DEC-419	docs/Quant/spec/07-decisions.md:257	DEC-419 2026-10-27 A finance lab's paper note is an essay of two to three paragraphs, 70-130 words e
+DEC-420	docs/Quant/spec/07-decisions.md:258	DEC-420 2026-10-27 The paper section of DEC-417..419 is on every lab: LAB01-LAB07 get one too (spec
+DEC-421	docs/Quant/spec/07-decisions.md:259	DEC-421 2026-10-27 The statistics labs' works, chosen as the work that answers the lab's question: L
+DEC-422	docs/Quant/spec/07-decisions.md:260	DEC-422 2026-10-27 The paper section's noun follows the work: "book" for LAB02 ("1713 · About the bo
+DEC-423	docs/Quant/spec/07-decisions.md:261	DEC-423 2026-10-27 On LAB01-LAB07 the essay (DEC-419) also uses no formulas or symbols, glosses a no
+DEC-424	docs/Quant/spec/07-decisions.md:262	DEC-424 2026-10-27 Every block formula renders at one size: a fraction in a two-line or cases table
+DEC-425	docs/Quant/spec/07-decisions.md:263	DEC-425 2026-10-27 LAB10's paper section (refines DEC-417) shows, after the essay and before the cit
+DEC-426	docs/Quant/spec/07-decisions.md:264	DEC-426 2026-10-27 A lab caption row is as tall as the most lines any caption reachable for the curr
+DEC-427	docs/Quant/spec/07-decisions.md:265	DEC-427 2026-10-27 A same-page navigation (the Labs menu's own lab entry, Back) keeps the live islan
+DEC-428	docs/Quant/spec/07-decisions.md:266	DEC-428 2026-10-27 ENG-04's partial mark is DEC-268's notice on every lab page, with or without a pl
+DEC-429	docs/Quant/spec/07-decisions.md:267	DEC-429 2026-10-27 A stopped stage (its frame threw) shows a notice without Dismiss, "The interactiv
+DEC-430	docs/Quant/spec/07-decisions.md:268	DEC-430 2026-10-27 A lab whose computation failed before any complete result keeps DEC-54's not-comp
+DEC-431	docs/Quant/spec/07-decisions.md:269	DEC-431 2026-10-27 The tablet parameter drawer stays non-modal; it closes, focus staying where it is
+DEC-432	docs/Quant/spec/07-decisions.md:270	DEC-432 2026-10-27 The SVG stand-in draws the same plot grid as its canvas, so the hand-off shows no
+DEC-433	docs/Quant/spec/07-decisions.md:271	DEC-433 2026-10-28 Top bar display choices: at every width Theme (System / Light / Dark) and Motion
+DEC-434	docs/Quant/spec/07-decisions.md:272	DEC-434 2026-10-28 Quant's UI languages are English, Spanish and Ukrainian, offered per the Quant ap
+DEC-435	docs/Quant/spec/07-decisions.md:273	DEC-435 2026-10-28 The settings key `languages` lists codes in switcher order; English is always off
+DEC-436	docs/Quant/spec/07-decisions.md:274	DEC-436 2026-10-28 The language is a path prefix: English unprefixed, `/es`, `/uk`, same paths and s
+DEC-437	docs/Quant/spec/07-decisions.md:275	DEC-437 2026-10-28 The page is the unit of translation: a page is offered in a language only when al
+DEC-438	docs/Quant/spec/07-decisions.md:276	DEC-438 2026-10-28 The language switcher is its own top-bar control after Display: globe and endonym
+DEC-439	docs/Quant/spec/07-decisions.md:277	DEC-439 2026-10-28 Every language uses 2.7's fixed number profile (decimal point, comma refused in t
+DEC-440	docs/Quant/spec/07-decisions.md:278	DEC-440 2026-10-28 Translations are agent-written straight into each language's Text classes by the
+DEC-441	docs/Quant/spec/07-decisions.md:279	DEC-441 2026-10-28 Quant.Bff keeps the last language list it read when a later read finds no applica
+DEC-442	docs/Quant/spec/07-decisions.md:280	DEC-442 2026-10-28 A lab card's live preview is decorative, not page copy: text inside its aria-hidd
+DEC-443	docs/Quant/spec/07-decisions.md:281	DEC-443 2026-10-28 A translated chart y title that cannot fit DEC-190's three-line cap at 320 px is
+DEC-444	docs/Quant/spec/07-decisions.md:282	DEC-444 2026-10-28 Formula text: words that read as prose in a formula (connectives, conditions, ann
+DEC-445	docs/Quant/spec/07-decisions.md:283	DEC-445 2026-10-28 On a translated lab page the paper essay is translated and the citation kept as p
+DEC-446	docs/Quant/spec/07-decisions.md:284	DEC-446 2026-10-29 A readout value in E notation is spoken in the page's language on every lab, refi
+DEC-447	docs/Quant/spec/07-decisions.md:285	DEC-447 2026-10-29 LAB13 Joint distributions, LAB14 Linear regression and LAB15 Heston join Stage 1
+DEC-448	docs/Quant/spec/07-decisions.md:286	DEC-448 2026-10-29 New labs take new IDs LAB13-LAB15 and no lab is renumbered; slugs `joint-distribu
+DEC-449	docs/Quant/spec/07-decisions.md:287	DEC-449 2026-10-29 The catalogue is a curriculum, not a timeline: LAB13 and LAB14 follow LAB05; LAB1
+DEC-450	docs/Quant/spec/07-decisions.md:288	DEC-450 2026-10-29 LAB14 is generic regression by hand - trial line, SSE map, residuals, one draggab
+DEC-451	docs/Quant/spec/07-decisions.md:289	DEC-451 2026-10-29 LAB13 shows joint, marginal and conditional views, covariance against correlation
+DEC-452	docs/Quant/spec/07-decisions.md:290	DEC-452 2026-10-29 LAB15 has tabs Smile (default) and Paths, Q only; prices by the semi-closed form
+DEC-453	docs/Quant/spec/07-decisions.md:291	DEC-453 2026-10-29 LAB12's GBM/Heston model selector is a later spec after LAB15's pricer merges (sp
+DEC-454	docs/Quant/spec/07-decisions.md:292	DEC-454 2026-10-29 The new labs' works: LAB13 Galton 1888 (paper), LAB14 Legendre 1805 (book, in Fre
+DEC-455	docs/Quant/spec/07-decisions.md:293	DEC-455 2026-10-29 A new lab's page ships in English and gets Spanish and Ukrainian by the Tier 0 re
+DEC-456	docs/Quant/spec/07-decisions.md:294	DEC-456 2026-10-29 LAB13-LAB15 are specified as Q-062 (product rules) then Q-063..Q-070 - per lab a
+DEC-511	docs/Quant/spec/07-decisions.md:295	DEC-511 2026-10-30 DS-19 exception, LAB14 trial line: the learner's line (c0, c1), its residual segm
+DEC-512	docs/Quant/spec/07-decisions.md:296	DEC-512 2026-10-30 LAB14 readouts: a row that never has a theory value (both SSEs, the SEs, both int
+DEC-513	docs/Quant/spec/07-decisions.md:297	DEC-513 2026-10-30 LAB14 axes padding (DS-19): the scatter x range is [−3.3, 3.3] with the extra poi
+DEC-531	docs/Quant/spec/07-decisions.md:298	DEC-531 2026-10-30 LAB15 Smile: in a continuous model-slider drag, a panel that cannot recompute eve
+DEC-532	docs/Quant/spec/07-decisions.md:299	DEC-532 2026-10-30 LAB15 Try this: the Paths items set progress to End, the Smile items keep it (the
+DEC-533	docs/Quant/spec/07-decisions.md:300	DEC-533 2026-10-30 LAB15 pricer at slow-decay corners (small v₀ and κθT, large ξ, ρ near ±1): the qu
+DEC-561	docs/Quant/spec/07-decisions.md:301	DEC-561 2026-10-30 A new lab whose page ships in English only (DEC-455) still ships its catalogue ti
+DEC-562	docs/Quant/spec/07-decisions.md:302	DEC-562 2026-10-30 LAB15 Caveats: four paragraphs - European calls on one stock, no dividends, const
+DEC-563	docs/Quant/spec/07-decisions.md:303	DEC-563 2026-10-30 LAB15 Feller readout: it sits last in the readouts block, after ATM volatility an
+DEC-564	docs/Quant/spec/07-decisions.md:304	DEC-564 2026-10-30 LAB15 link-notice labels for keys not on the Smile panel: "Tab", "Check strike K/
+DEC-565	docs/Quant/spec/07-decisions.md:305	DEC-565 2026-10-31 LAB15 Smile fill ceiling: `SmileCharacteristicFunctionsPerFrame` is 1 000 phi, be
+DEC-566	docs/Quant/spec/07-decisions.md:306	DEC-566 2026-10-31 LAB15 fill with a ceiling (`Lab15Run.Fill(target, maxItems, ceiling)`): the surfa
+DEC-581	docs/Quant/spec/07-decisions.md:307	DEC-581 2026-10-30 LAB15 default `paths` is 100, so 100 x 252 = 25 200 path-steps sits at the measur
+DEC-582	docs/Quant/spec/07-decisions.md:308	DEC-582 2026-10-30 LAB15 Paths transitions: s0 and rate re-transform and morph at once; v0, θ, κ, ξ,
+DEC-583	docs/Quant/spec/07-decisions.md:309	DEC-583 2026-10-30 LAB15 Paths model drag (v0, θ, κ, ξ, ρ): at drag start N = min(50, paths, floor(P
+DEC-584	docs/Quant/spec/07-decisions.md:310	DEC-584 2026-10-30 LAB15 terminal histogram: DensityMax = 1.1 x the larger of the tallest bar and th
+DEC-585	docs/Quant/spec/07-decisions.md:311	DEC-585 2026-10-30 LAB15 off-rung `steps` within 12..504: kept, shown as a bare number with no rung
+DEC-586	docs/Quant/spec/07-decisions.md:312	DEC-586 2026-10-30 LAB15 Methodology: `StreamsLab15` after LAB11's and before LAB12's paragraph (DEC
+DEC-587	docs/Quant/spec/07-decisions.md:313	DEC-587 2026-10-30 LAB15 Paths work warning: "{paths} paths × {n} steps = {total} path-steps", n = `
+DEC-588	docs/Quant/spec/07-decisions.md:314	DEC-588 2026-10-30 LAB15 Paths shows a nonzero quadrature truncation bound (DEC-533) as a separate m
+DEC-589	docs/Quant/spec/07-decisions.md:315	DEC-589 2026-11-09 LAB15's ENG-61 engine follow-up (spec Q-071) and LAB12's GBM/Heston selector (DEC
+DEC-590	docs/Quant/spec/07-decisions.md:316	DEC-590 2026-11-09 LAB15 Smile: while the smile's T maturity is not ready (Smile tab, smile not yet
+DEC-591	docs/Quant/spec/07-decisions.md:317	DEC-591 2026-11-09 LAB15 Smile fills under two phi-equivalent ceilings per frame: a drag ceiling whi
+DEC-592	docs/Quant/spec/07-decisions.md:318	DEC-592 2026-11-22 From the start Quant is a B2B product in the Lumini infrastructure. The models of
+DEC-593	docs/Quant/spec/07-decisions.md:319	DEC-593 2026-11-22 B2B users are Lumini accounts in Lumini organizations with Lumini roles and permi
+DEC-594	docs/Quant/spec/07-decisions.md:320	DEC-594 2026-11-22 A customer of Quant is a Lumini organization under Quant Platform; its users hold
+DEC-595	docs/Quant/spec/07-decisions.md:321	DEC-595 2026-11-22 The first B2B core is the Portfolio Lab as in document 6 (DEC-01), not the model
+DEC-596	docs/Quant/spec/07-decisions.md:322	DEC-596 2026-11-26 Every lab, at every width: the paper is one closed `<details>` ("{year} · About t
+DEC-597	docs/Quant/spec/07-decisions.md:323	DEC-597 2026-11-26 Every lab from 1200 px: the readouts card stands directly under the stage's playb
+DEC-598	docs/Quant/spec/07-decisions.md:324	DEC-598 2026-11-27 Catalogue-card prerequisites for LAB09, LAB14 and LAB15 are the wording of specs
+DS-01	docs/Quant/spec/02-experience-and-design.md:125	DS-01 Two themes: Dark and Light, plus "System" (follows the OS preference). Default is System. The
+DS-02	docs/Quant/spec/02-experience-and-design.md:126	DS-02 Switching theme recolours everything, charts included, instantly and without recomputing data
+DS-03	docs/Quant/spec/02-experience-and-design.md:127	DS-03 Light is designed, not inverted: same hierarchy, accent colours darkened for contrast, no glow
+DS-04	docs/Quant/spec/02-experience-and-design.md:128	DS-04 All colours come from design tokens (2.5). Charts use the same tokens as the UI.
+DS-10	docs/Quant/spec/02-experience-and-design.md:164	DS-10 Empirical data: filled shapes or solid lines in `empirical`. Theoretical references: thin dash
+DS-11	docs/Quant/spec/02-experience-and-design.md:165	DS-11 Axes are labelled with quantity and unit. Probability mass, frequency and density are never on
+DS-12	docs/Quant/spec/02-experience-and-design.md:166	DS-12 Axis ranges animate when they change (same timing as UX-12) so the user can tell a data change
+DS-13	docs/Quant/spec/02-experience-and-design.md:167	DS-13 Tooltips show exact values and the unit, for example bin range, count, frequency/density.
+DS-14	docs/Quant/spec/02-experience-and-design.md:168	DS-14 When many items exist (paths, points, intervals), the chart draws a stated subset and says so
+DS-15	docs/Quant/spec/02-experience-and-design.md:169	DS-15 3D views (LAB11 surfaces) are optional enhancements; every 3D view has a 2D equivalent (heatma
+DS-16	docs/Quant/spec/02-experience-and-design.md:157	DS-16 Every page has one content frame: the header content, the page title row, the lab grid or page
+DS-17	docs/Quant/spec/02-experience-and-design.md:158	DS-17 At 1200 px and wider, no empty horizontal strip wider than 3rem (the section spacing) lies bet
+DS-18	docs/Quant/spec/02-experience-and-design.md:170	DS-18 Each axis range fits what the chart draws: at every parameter setting and every progress, the
+DS-19	docs/Quant/spec/02-experience-and-design.md:171	DS-19 Nothing that follows from the parameters (reference lines, curves, bands, markers) is cut by a
+DS-20	docs/Quant/spec/02-experience-and-design.md:172	DS-20 Both ends of every numeric axis carry a tick label unless a regular labelled tick lies within
+ENG-01	docs/Quant/spec/03-lab-engine.md:25	ENG-01 **Determinism.** For the same lab version, params, seed and progress, `generate` returns the
+ENG-02	docs/Quant/spec/03-lab-engine.md:26	ENG-02 **Speed and pauses do not matter.** Playback speed, pauses, frame rate, batch sizes and wheth
+ENG-03	docs/Quant/spec/03-lab-engine.md:27	ENG-03 **Path independence.** The result depends only on the current inputs, not on the history of h
+ENG-04	docs/Quant/spec/03-lab-engine.md:28	ENG-04 **Lifecycle.** Playback states: `ready` (progress 0) → `playing` ⇄ `paused` → `completed` (pr
+ENG-05	docs/Quant/spec/03-lab-engine.md:29	ENG-05 **No stale frames.** A computation started for older inputs never updates the view after newe
+ENG-10	docs/Quant/spec/03-lab-engine.md:37	ENG-10 **Base variates.** Every stochastic lab draws base variates — independent `U(0,1)` uniforms o
+ENG-11	docs/Quant/spec/03-lab-engine.md:38	ENG-11 **Parameter classes.** Each parameter belongs to exactly one class: **Model** — enters only t
+ENG-12	docs/Quant/spec/03-lab-engine.md:39	ENG-12 **Model change:** keeps seed and progress; re-transforms the same base variates; the view mor
+ENG-13	docs/Quant/spec/03-lab-engine.md:40	ENG-13 **Size change:** item *i* always uses the same base variates regardless of the total count. I
+ENG-14	docs/Quant/spec/03-lab-engine.md:41	ENG-14 **Progressive preview.** If recomputing for a new parameter value would exceed the frame budg
+ENG-15	docs/Quant/spec/03-lab-engine.md:42	ENG-15 **Structure or seed change:** keeps progress (clamped to the new maximum) and regenerates; th
+ENG-16	docs/Quant/spec/03-lab-engine.md:43	ENG-16 **Continuity by construction.** For one-dimensional distributions, sampling uses the inverse-
+ENG-30	docs/Quant/spec/03-lab-engine.md:51	ENG-30 **Generator.** A seeded, counter-based or splittable pseudo-random generator with ≥ 64-bit st
+ENG-31	docs/Quant/spec/03-lab-engine.md:52	ENG-31 **Streams.** Each logical stream is derived deterministically from `(seed, lab id, stream nam
+ENG-32	docs/Quant/spec/03-lab-engine.md:53	ENG-32 **Uniforms** are in the open interval (0, 1): `U = (k + 0.5) / 2⁵²` for a 52-bit integer `k`
+ENG-33	docs/Quant/spec/03-lab-engine.md:54	ENG-33 **Normals** are `Φ⁻¹(U)` using an algorithm with relative error ≤ 1e-15 over (1e-300, 1 − 1e-
+ENG-34	docs/Quant/spec/03-lab-engine.md:55	ENG-34 **Discrete inverse CDF** (binomial, Poisson). The result is the smallest integer x with F(x)
+ENG-35	docs/Quant/spec/03-lab-engine.md:56	ENG-35 **Seeds.** A new lab opens with the lab's default seed (fixed, so first impressions are repro
+ENG-40	docs/Quant/spec/03-lab-engine.md:62	ENG-40 **Canonical URL.** A lab state is encoded in its URL: lab path, engine version `v`, seed `s`,
+ENG-41	docs/Quant/spec/03-lab-engine.md:63	ENG-41 **All items count.** Statistics are computed from all generated items up to progress, never f
+ENG-42	docs/Quant/spec/03-lab-engine.md:64	ENG-42 **Robust links.** Unknown keys are ignored; invalid or out-of-range values fall back to defau
+ENG-43	docs/Quant/spec/03-lab-engine.md:65	ENG-43 **No server state.** Nothing about a user's lab session is stored on a server. "Share" copies
+ENG-44	docs/Quant/spec/03-lab-engine.md:66	ENG-44 **Version.** The engine version changes whenever a change could alter generated values (gener
+ENG-50	docs/Quant/spec/03-lab-engine.md:74	ENG-50 Sample mean of k values is undefined for k = 0. Sample variance uses `s² = Σ(xᵢ − x̄)² / (k −
+ENG-51	docs/Quant/spec/03-lab-engine.md:75	ENG-51 Histogram: *frequency* = count / k; *density* = count / (k × bin width); discrete distributio
+ENG-52	docs/Quant/spec/03-lab-engine.md:76	ENG-52 Histogram bins for continuous distributions span a range set per side: each end stops at the
+ENG-53	docs/Quant/spec/03-lab-engine.md:77	ENG-53 Theoretical references are values of the model, not estimates. A confidence interval for a pa
+ENG-54	docs/Quant/spec/03-lab-engine.md:78	ENG-54 Undefined or not-yet-computable quantities are shown as undefined with a reason (UX-42); neve
+ENG-60	docs/Quant/spec/03-lab-engine.md:96	ENG-60 **Reference devices** (Default): a 2022 mid-range laptop (4-core CPU, integrated GPU) and a 2
+ENG-61	docs/Quant/spec/03-lab-engine.md:97	ENG-61 **Frame budget.** While a parameter is being dragged with default sizes, the view updates at
+ENG-62	docs/Quant/spec/03-lab-engine.md:98	ENG-62 **Responsiveness.** Pause, step and scrubbing respond within 100 ms. Heavy computation never
+ENG-63	docs/Quant/spec/03-lab-engine.md:99	ENG-63 **Limits.** Each lab states maximum sizes. The UI cannot exceed them; the parameter panel sho
+ENG-64	docs/Quant/spec/03-lab-engine.md:100	ENG-64 **Drawing limits.** Each lab states how many items are drawn (paths, points, intervals). Beyo
+ENG-65	docs/Quant/spec/03-lab-engine.md:101	ENG-65 **Memory.** A single lab never needs more than 256 MB of working memory at its maximum sizes.
+FIN-01	docs/Quant/spec/05-labs-quant-finance.md:22	FIN-01 Time is in years. Rates are continuously compounded per year. No dividends unless stated.
+FIN-02	docs/Quant/spec/05-labs-quant-finance.md:23	FIN-02 Arithmetic volatility (LAB08) has units price/√year; geometric volatility (LAB10–LAB12) is a
+FIN-03	docs/Quant/spec/05-labs-quant-finance.md:24	FIN-03 Real-world measure **P** and risk-neutral measure **Q** are never mixed. Every chart and read
+FIN-04	docs/Quant/spec/05-labs-quant-finance.md:25	FIN-04 Deterministic results (analytic prices, FFT prices, PDE surfaces) do not depend on the seed;
+FIN-05	docs/Quant/spec/05-labs-quant-finance.md:26	FIN-05 When methods are compared, the model, contract, parameters and estimated quantity are identic
+FIN-06	docs/Quant/spec/05-labs-quant-finance.md:27	FIN-06 Option contracts are European, on one non-dividend-paying underlying, with S₀ > 0 and K > 0.
+LAB01	docs/Architecture/quant/README.md:28	LAB01 `/labs/distributions` [labs/lab01-distributions.md](labs/lab01-distributions.md)
+LAB01	docs/Architecture/quant/lab-framework.md:321	- **LAB01 stays on its own session and frame** (DEC-112): `Lab01Session` and
+LAB01	docs/Architecture/quant/labs/lab01-distributions.md:1	# LAB01 - Distributions
+LAB01	docs/Quant/spec/04-labs-probability-statistics.md:9	LAB01 Pearson, skew variation in homogeneous material 1895
+LAB01	docs/Quant/spec/04-labs-probability-statistics.md:45	## LAB01 — Distributions
+LAB01-1	docs/Quant/spec/04-labs-probability-statistics.md:122	- **LAB01-1** The progress counter equals the number of observations in all bars plus the out-of-ran
+LAB01-2	docs/Quant/spec/04-labs-probability-statistics.md:123	- **LAB01-2** Frequencies plus out-of-range shares sum to 1 (abs 1e-12). For density, Σ density × wi
+LAB01-3	docs/Quant/spec/04-labs-probability-statistics.md:124	- **LAB01-3** Density is compared only with the pdf, mass only with the pmf; the y-axis label states
+LAB01-4	docs/Quant/spec/04-labs-probability-statistics.md:125	- **LAB01-4** Changing μ of a Normal moves every observation by exactly Δμ; changing σ scales every
+LAB01-5	docs/Quant/spec/04-labs-probability-statistics.md:126	- **LAB01-5** Bin(m, 0) or Bin(m, 1) is allowed: all mass at one value, x̄ exact, s² = 0 for k ≥ 2;
+LAB01-6	docs/Quant/spec/04-labs-probability-statistics.md:127	- **LAB01-6** Statistical test (3.8) at n = 1 000 for each catalogue default: x̄ and s² agree with E
+LAB02	docs/Architecture/quant/README.md:29	LAB02 `/labs/law-of-large-numbers` [labs/lab02-law-of-large-numbers.md](labs/lab02-law-of-large-numb
+LAB02	docs/Architecture/quant/labs/lab02-law-of-large-numbers.md:1	# LAB02 - Law of large numbers
+LAB02	docs/Architecture/quant/labs/lab02-law-of-large-numbers.md:217	- **LAB02 golden runs** (spec Q-010). `Lab02RunTests` pins each distribution's default run,
+LAB02	docs/Quant/spec/04-labs-probability-statistics.md:10	LAB02 Bernoulli, *Ars conjectandi* (a book, in Latin) 1713
+LAB02	docs/Quant/spec/04-labs-probability-statistics.md:131	## LAB02 — Law of Large Numbers
+LAB02	docs/Quant/spec/09-translation-glossary.md:173	## LAB02 Law of large numbers terms
+LAB02-1	docs/Quant/spec/04-labs-probability-statistics.md:216	- **LAB02-1** x̄ₖ uses only the first k values of its sequence.
+LAB02-2	docs/Quant/spec/04-labs-probability-statistics.md:217	- **LAB02-2** Explanation states convergence holds for i.i.d. draws with a finite mean, and does not
+LAB02-3	docs/Quant/spec/04-labs-probability-statistics.md:218	- **LAB02-3** For a degenerate source (σ = 0) the band collapses onto the line and all running means
+LAB02-4	docs/Quant/spec/04-labs-probability-statistics.md:219	- **LAB02-4** Adding a sequence (M + 1) does not change existing sequences; removing it restores the
+LAB02-5	docs/Quant/spec/04-labs-probability-statistics.md:220	- **LAB02-5** Cauchy shows no theoretical line or band and labels E[X] as undefined.
+LAB03	docs/Architecture/quant/README.md:30	LAB03 `/labs/central-limit-theorem` [labs/lab03-central-limit-theorem.md](labs/lab03-central-limit-t
+LAB03	docs/Architecture/quant/labs/lab03-central-limit-theorem.md:1	# LAB03 - Central limit theorem
+LAB03	docs/Architecture/quant/labs/lab03-central-limit-theorem.md:170	- **LAB03 golden runs and moments** (spec Q-013). `Lab03RunTests` pins each source's default
+LAB03	docs/Quant/spec/04-labs-probability-statistics.md:11	LAB03 de Moivre, *Approximatio ad summam terminorum binomii* (in Latin) 1733
+LAB03	docs/Quant/spec/04-labs-probability-statistics.md:224	## LAB03 — Central Limit Theorem
+LAB03	docs/Quant/spec/09-translation-glossary.md:205	## LAB03 Central limit theorem terms
+LAB03-1	docs/Quant/spec/04-labs-probability-statistics.md:317	- **LAB03-1** The histogram shows standardised means of replicates, never transformed raw observatio
+LAB03-2	docs/Quant/spec/04-labs-probability-statistics.md:318	- **LAB03-2** Degenerate sources cannot be selected (σ = 0 is outside the allowed ranges).
+LAB03-3	docs/Quant/spec/04-labs-probability-statistics.md:319	- **LAB03-3** Changing n keeps R and the first min(n_old, n_new) observations of every replicate.
+LAB03-4	docs/Quant/spec/04-labs-probability-statistics.md:320	- **LAB03-4** The explanation states that the quality of the normal approximation depends on the sou
+LAB03-5	docs/Quant/spec/04-labs-probability-statistics.md:321	- **LAB03-5** Statistical test at Exp(1), n = 5, R = 20 000: mean, sd, skewness of Z agree with 0, 1
+LAB04	docs/Architecture/quant/README.md:31	LAB04 `/labs/estimation-and-confidence-intervals` [labs/lab04-estimation-and-confidence-intervals.md
+LAB04	docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md:1	# LAB04 - Estimation and confidence intervals
+LAB04	docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md:88	- **LAB04 golden runs and coverage** (spec Q-015). `Lab04RunTests` pins the defaults and the
+LAB04	docs/Quant/spec/04-labs-probability-statistics.md:12	LAB04 Neyman, outline of a theory of statistical estimation 1937
+LAB04	docs/Quant/spec/04-labs-probability-statistics.md:325	## LAB04 — Estimation and Confidence Intervals
+LAB04	docs/Quant/spec/09-translation-glossary.md:236	## LAB04 Estimation and confidence intervals terms
+LAB04-1	docs/Quant/spec/04-labs-probability-statistics.md:421	- **LAB04-1** For n < 2, s² and the interval are undefined (prevented by the range, verified by test
+LAB04-2	docs/Quant/spec/04-labs-probability-statistics.md:422	- **LAB04-2** Coverage = intervals containing μ / completed replicates; the method never uses μ or σ
+LAB04-3	docs/Quant/spec/04-labs-probability-statistics.md:423	- **LAB04-3** The explanation states that a completed interval either contains μ or not; 1 − α descr
+LAB04-4	docs/Quant/spec/04-labs-probability-statistics.md:424	- **LAB04-4** Estimating the variance does not imply showing a confidence interval for the variance.
+LAB04-5	docs/Quant/spec/04-labs-probability-statistics.md:425	- **LAB04-5** Statistical test: coverage at defaults within ±4 binomial SE of 0.95 (t) and of the ex
+LAB05	docs/Architecture/quant/README.md:32	LAB05 `/labs/hypothesis-tests` [labs/lab05-hypothesis-tests.md](labs/lab05-hypothesis-tests.md)
+LAB05	docs/Architecture/quant/labs/lab05-hypothesis-tests.md:1	# LAB05 - Hypothesis tests
+LAB05	docs/Architecture/quant/labs/lab05-hypothesis-tests.md:126	- **LAB05 golden runs and rejection rates** (spec Q-018). `Lab05RunTests` pins the defaults and
+LAB05	docs/Quant/spec/04-labs-probability-statistics.md:13	LAB05 Neyman and Pearson, on the most efficient tests of statistical hypotheses 1933
+LAB05	docs/Quant/spec/04-labs-probability-statistics.md:429	## LAB05 — Hypothesis Tests
+LAB05	docs/Quant/spec/09-translation-glossary.md:270	## LAB05 Hypothesis tests terms
+LAB05-1	docs/Quant/spec/04-labs-probability-statistics.md:515	- **LAB05-1** α is shown before running; rejection counts and denominators are always visible.
+LAB05-2	docs/Quant/spec/04-labs-probability-statistics.md:516	- **LAB05-2** Every replicate uses an independent sample; tests on growing prefixes of one sample ar
+LAB05-3	docs/Quant/spec/04-labs-probability-statistics.md:517	- **LAB05-3** The explanation separates the level of one test from the probability of at least one f
+LAB05-4	docs/Quant/spec/04-labs-probability-statistics.md:518	- **LAB05-4** Incomplete trailing blocks are excluded from the family statistic.
+LAB05-5	docs/Quant/spec/04-labs-probability-statistics.md:519	- **LAB05-5** Statistical test: rejection rate at defaults within ±4 SE of α; at μ = 0.5 within ±4 S
+LAB06	docs/Architecture/quant/README.md:33	LAB06 `/labs/random-walks` [labs/lab06-random-walks.md](labs/lab06-random-walks.md)
+LAB06	docs/Architecture/quant/labs/lab06-random-walks.md:1	# LAB06 - Random walks
+LAB06	docs/Architecture/quant/labs/lab06-random-walks.md:130	- **LAB06 golden runs and walk statistics** (spec Q-021). `Lab06RunTests` pins two fixtures, seed
+LAB06	docs/Quant/spec/04-labs-probability-statistics.md:14	LAB06 Pearson, the problem of the random walk 1905
+LAB06	docs/Quant/spec/04-labs-probability-statistics.md:523	## LAB06 — Random Walks
+LAB06	docs/Quant/spec/09-translation-glossary.md:302	## LAB06 Random walks terms
+LAB06-1	docs/Quant/spec/04-labs-probability-statistics.md:607	- **LAB06-1** Every increment is ±1; every S_k has the parity of k.
+LAB06-2	docs/Quant/spec/04-labs-probability-statistics.md:608	- **LAB06-2** Statistics use all M paths even when 200 are drawn.
+LAB06-3	docs/Quant/spec/04-labs-probability-statistics.md:609	- **LAB06-3** p = 0 gives every path S_k = −k; p = 1 gives +k; variance readout 0.
+LAB06-4	docs/Quant/spec/04-labs-probability-statistics.md:610	- **LAB06-4** Increasing K extends paths without altering existing steps.
+LAB07	docs/Architecture/quant/README.md:34	LAB07 `/labs/monte-carlo` [labs/lab07-monte-carlo.md](labs/lab07-monte-carlo.md)
+LAB07	docs/Architecture/quant/labs/lab07-monte-carlo.md:1	# LAB07 - Monte Carlo
+LAB07	docs/Architecture/quant/labs/lab07-monte-carlo.md:200	- **LAB07 golden runs and spread** (spec Q-023). `Lab07RunTests` pins two fixtures, seed
+LAB07	docs/Quant/spec/04-labs-probability-statistics.md:15	LAB07 Metropolis and Ulam, the Monte Carlo method 1949
+LAB07	docs/Quant/spec/04-labs-probability-statistics.md:614	## LAB07 — Monte Carlo
+LAB07	docs/Quant/spec/09-translation-glossary.md:335	## LAB07 Monte Carlo terms
+LAB07-1	docs/Quant/spec/04-labs-probability-statistics.md:696	- **LAB07-1** π̂ is undefined at N = 0 and defined from N = 1.
+LAB07-2	docs/Quant/spec/04-labs-probability-statistics.md:697	- **LAB07-2** Counters N and hits match all generated points, not only drawn ones.
+LAB07-3	docs/Quant/spec/04-labs-probability-statistics.md:698	- **LAB07-3** Speed changes never alter π̂ for the same N and seed.
+LAB07-4	docs/Quant/spec/04-labs-probability-statistics.md:699	- **LAB07-4** Explanation states the spread is demonstrated by replicates, not guaranteed for one ru
+LAB07-5	docs/Quant/spec/04-labs-probability-statistics.md:700	- **LAB07-5** Statistical test: sd of π̂ over replicates within ±4 SE of √(v/N) for both estimators.
+LAB08	docs/Architecture/quant/README.md:35	LAB08 `/labs/bachelier-and-brownian-motion` [labs/lab08-bachelier-and-brownian-motion.md](labs/lab08
+LAB08	docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md:1	# LAB08 - Bachelier and Brownian motion
+LAB08	docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md:57	- **LAB08 golden runs and Brownian statistics** (spec Q-028). `Lab08RunTests` pins two fixtures,
+LAB08	docs/Quant/spec/05-labs-quant-finance.md:7	LAB08 Bachelier, Brownian motion 1900 02:07 1.1
+LAB08	docs/Quant/spec/05-labs-quant-finance.md:31	## LAB08 — Bachelier and Brownian Motion
+LAB08	docs/Quant/spec/09-translation-glossary.md:365	## LAB08 Bachelier and Brownian motion terms
+LAB08-1	docs/Quant/spec/05-labs-quant-finance.md:126	- **LAB08-1** Negative values are never clipped or floored; the explanation states that the Bachelie
+LAB08-2	docs/Quant/spec/05-labs-quant-finance.md:127	- **LAB08-2** Moment readouts pass the statistical test (3.8) at defaults.
+LAB08-3	docs/Quant/spec/05-labs-quant-finance.md:128	- **LAB08-3** Units are displayed on σ_abs and ν.
+LAB08-4	docs/Quant/spec/05-labs-quant-finance.md:129	- **LAB08-4** Changing T morphs paths; changing K regenerates them (cross-fade).
+LAB09	docs/Architecture/quant/README.md:36	LAB09 `/labs/sharpe-and-the-capm` [labs/lab09-sharpe-and-the-capm.md](labs/lab09-sharpe-and-the-capm
+LAB09	docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md:1	# LAB09 - Sharpe and the CAPM
+LAB09	docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md:65	- **LAB09 definition, link and theory** (spec Q-030). `LabDefinitionTests`, `PresetTests`,
+LAB09	docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md:72	- **LAB09 golden runs and regression statistics** (spec Q-030). `Lab09RunTests` pins two fixtures,
+LAB09	docs/Quant/spec/05-labs-quant-finance.md:8	LAB09 Sharpe, CAPM 1964 05:37 1.1
+LAB09	docs/Quant/spec/05-labs-quant-finance.md:133	## LAB09 — Sharpe and CAPM
+LAB09	docs/Quant/spec/09-translation-glossary.md:401	## LAB09 Sharpe and the CAPM terms
+LAB09-1	docs/Quant/spec/05-labs-quant-finance.md:218	- **LAB09-1** The explanation separates the CAPM equilibrium statement E[R_i] − R_f = β_i(E[R_m] − R
+LAB09-2	docs/Quant/spec/05-labs-quant-finance.md:219	- **LAB09-2** With true α = 0, a non-zero α̂ is shown with its t-statistic and labelled as estimatio
+LAB09-3	docs/Quant/spec/05-labs-quant-finance.md:220	- **LAB09-3** Zero sample variance of x blocks estimation with a reason; for n < 3 standard errors a
+LAB09-4	docs/Quant/spec/05-labs-quant-finance.md:221	- **LAB09-4** Statistical test at defaults: β̂ and α̂ unbiased within ±4 SE; R² readout identity hol
+LAB10	docs/Architecture/01-Solution-Structure.md:96	**LAB10 tab C** (spec Q-034). M paths under P on `n = Lab10.HedgeSteps(T)` steps, the progress unit
+LAB10	docs/Architecture/quant/README.md:37	LAB10 `/labs/black-scholes-and-replication` (Price, Monte Carlo and Hedging) [labs/lab10-black-schol
+LAB10	docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md:1	# LAB10 - Black-Scholes and replication
+LAB10	docs/Quant/spec/05-labs-quant-finance.md:9	LAB10 Black–Scholes, replication 1973 09:04 1.1
+LAB10	docs/Quant/spec/05-labs-quant-finance.md:225	## LAB10 — Black–Scholes and Replication
+LAB10	docs/Quant/spec/09-translation-glossary.md:487	## LAB10 Black-Scholes and replication terms
+LAB10-1	docs/Quant/spec/05-labs-quant-finance.md:356	- **LAB10-1** Put–call parity holds within 1e-12 relative for all parameters in range.
+LAB10-2	docs/Quant/spec/05-labs-quant-finance.md:357	- **LAB10-2** Price and Monte Carlo under Q are unaffected by μ.
+LAB10-3	docs/Quant/spec/05-labs-quant-finance.md:358	- **LAB10-3** T = 0 and σ = 0 return the limits above; closed-form formulas are evaluated only for T
+LAB10-4	docs/Quant/spec/05-labs-quant-finance.md:359	- **LAB10-4** Monte Carlo under Q is within ±4 SE of the analytic price (statistical test).
+LAB10-5	docs/Quant/spec/05-labs-quant-finance.md:360	- **LAB10-5** Self-financing: at every rebalancing, the cash change equals −(share change)·S − cost,
+LAB10-6	docs/Quant/spec/05-labs-quant-finance.md:361	- **LAB10-6** With σ_h = σ and κ = 0, mean hedge error is within ±4 SE of 0 and sd(e) decreases as f
+LAB11	docs/Architecture/quant/README.md:38	LAB11 `/labs/dupire-and-local-volatility` (page and engine; listed) [labs/lab11-dupire-and-local-vol
+LAB11	docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md:1	# LAB11 - Dupire and local volatility
+LAB11	docs/Quant/spec/05-labs-quant-finance.md:10	LAB11 Dupire, local volatility 1994 13:52 1.2
+LAB11	docs/Quant/spec/05-labs-quant-finance.md:365	## LAB11 — Dupire and Local Volatility
+LAB11	docs/Quant/spec/09-translation-glossary.md:535	## LAB11 Dupire and local volatility terms
+LAB11-1	docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md:184	- **LAB11-1 and LAB11-2** (O-07 for LAB11, owner, DEC-341). Asserted on the **acceptance region**, v
+LAB11-1	docs/Quant/spec/05-labs-quant-finance.md:443	- **LAB11-1** Constant σ (s = c = τ = 0, ε = 0): implied volatility equals σ₀ within 1e-4 and σ̂_loc
+LAB11-2	docs/Quant/spec/05-labs-quant-finance.md:444	- **LAB11-2** Default family (ε = 0): σ̂_loc − σ_loc ≤ 0.01 on the acceptance region (DEC-341).
+LAB11-3	docs/Quant/spec/05-labs-quant-finance.md:445	- **LAB11-3** With ε = 0 and h = 0 all no-arbitrage checks pass; with h > 0 the checks count what sm
+LAB11-4	docs/Quant/spec/05-labs-quant-finance.md:446	- **LAB11-4** Implied and local volatility are always labelled differently and never drawn as the sa
+LAB11-5	docs/Quant/spec/05-labs-quant-finance.md:447	- **LAB11-5** Invalid cells are visible and counted; substitutions in repricing are reported.
+LAB11-6	docs/Quant/spec/05-labs-quant-finance.md:448	- **LAB11-6** Surfaces are independent of the seed when ε = 0.
+LAB12	docs/Architecture/quant/README.md:39	LAB12 `/labs/carr-madan-and-fft-pricing` (page and engine; listed) [labs/lab12-carr-madan-and-fft-pr
+LAB12	docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md:1	# LAB12 - Carr-Madan and FFT pricing
+LAB12	docs/Quant/spec/05-labs-quant-finance.md:12	LAB12 Carr–Madan, Fourier–FFT pricing 1999 17:02 1.2
+LAB12	docs/Quant/spec/05-labs-quant-finance.md:452	## LAB12 — Carr–Madan and Fourier–FFT Pricing
+LAB12	docs/Quant/spec/09-translation-glossary.md:572	## LAB12 Carr-Madan and FFT pricing terms
+LAB12-1	docs/Quant/spec/05-labs-quant-finance.md:562	- **LAB12-1** a > 0 is enforced; the condition E_Q[S_T^{a+1}] < ∞ is stated (always true for GBM, ch
+LAB12-2	docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md:208	- **LAB12-2 and LAB12-3** (O-07, measured in spec Q-039, *Plan*). At the defaults the worst node err
+LAB12-2	docs/Quant/spec/05-labs-quant-finance.md:563	- **LAB12-2** At defaults, FFT − analytic ≤ 1e-6 at grid nodes and ≤ 1e-4 after interpolation, for s
+LAB12-3	docs/Quant/spec/05-labs-quant-finance.md:564	- **LAB12-3** Doubling N with η fixed changes node prices in the window by ≤ 1e-6.
+LAB12-4	docs/Quant/spec/05-labs-quant-finance.md:565	- **LAB12-4** FFT and analytic prices do not depend on the seed; Monte Carlo does and shows its SE.
+LAB12-5	docs/Quant/spec/05-labs-quant-finance.md:566	- **LAB12-5** Grid parameters, quadrature, interpolation, error and time are all visible next to the
+LAB13	docs/Architecture/quant/README.md:40	LAB13 `/labs/joint-distributions-covariance-and-correlation` (page and engine; listed) [labs/lab13-j
+LAB13	docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md:1	# LAB13 - Joint distributions, covariance and correlation
+LAB13	docs/Quant/spec/04-labs-probability-statistics.md:16	LAB13 Galton, co-relations and their measurement 1888
+LAB13	docs/Quant/spec/04-labs-probability-statistics.md:704	## LAB13 — Joint Distributions, Covariance and Correlation
+LAB13	docs/Quant/spec/09-translation-glossary.md:609	## LAB13 Joint distributions, covariance and correlation terms
+LAB13-1	docs/Quant/spec/04-labs-probability-statistics.md:801	- **LAB13-1** Statistical test at the defaults, per family: the sample r is within 4 standard errors
+LAB13-2	docs/Quant/spec/04-labs-probability-statistics.md:802	- **LAB13-2** Changing σ_x or σ_y leaves the sample r unchanged (relative 1e-12) and scales the samp
+LAB13-3	docs/Quant/spec/04-labs-probability-statistics.md:803	- **LAB13-3** L·Lᵀ = Σ within relative 1e-12, theory and sample.
+LAB13-4	docs/Quant/spec/04-labs-probability-statistics.md:804	- **LAB13-4** With the parabola, the theory r is exactly 0 and the ρ control is disabled with its no
+LAB13-5	docs/Quant/spec/04-labs-probability-statistics.md:805	- **LAB13-5** The conditional density is drawn only for the normal family.
+LAB13-6	docs/Quant/spec/04-labs-probability-statistics.md:806	- **LAB13-6** The explanation states that correlation measures linear dependence only, that ρ = 0 im
+LAB14	docs/Architecture/quant/README.md:41	LAB14 `/labs/linear-regression-and-least-squares` (page and engine; listed) [labs/lab14-linear-regre
+LAB14	docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md:1	# LAB14 - Linear regression and least squares
+LAB14	docs/Quant/spec/04-labs-probability-statistics.md:17	LAB14 Legendre, *Nouvelles méthodes pour la détermination des orbites des comètes* (a book, in Frenc
+LAB14	docs/Quant/spec/04-labs-probability-statistics.md:810	## LAB14 — Linear Regression and Least Squares
+LAB14	docs/Quant/spec/09-translation-glossary.md:631	## LAB14 Linear regression and least squares terms
+LAB14-1	docs/Quant/spec/04-labs-probability-statistics.md:904	- **LAB14-1** SSE at the OLS fit is at most the SSE of any trial line; "Fit OLS" makes them equal (a
+LAB14-2	docs/Quant/spec/04-labs-probability-statistics.md:905	- **LAB14-2** Statistical test at the defaults: b̂₀ and b̂₁ unbiased within 4 SE over seeds; the 95
+LAB14-3	docs/Quant/spec/04-labs-probability-statistics.md:906	- **LAB14-3** The product of the y-on-x and x-on-y slopes equals r² (relative 1e-12).
+LAB14-4	docs/Quant/spec/04-labs-probability-statistics.md:907	- **LAB14-4** With the extra point, both fits are shown and the leverage readout equals its formula.
+LAB14-5	docs/Quant/spec/04-labs-probability-statistics.md:908	- **LAB14-5** With h > 0 the constant-noise note is shown; with h = 0 it is not.
+LAB14-6	docs/Quant/spec/04-labs-probability-statistics.md:909	- **LAB14-6** The explanation states OLS as minimising SSE, the normal equations, the slope as r·s_y
+LAB15	docs/Architecture/quant/README.md:42	LAB15 `/labs/heston-and-stochastic-volatility` (page and engine, Smile and Paths tabs; listed) [labs
+LAB15	docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md:1	# LAB15 - Heston and stochastic volatility
+LAB15	docs/Quant/spec/05-labs-quant-finance.md:11	LAB15 Heston, stochastic volatility 1993 — 1.3
+LAB15	docs/Quant/spec/05-labs-quant-finance.md:572	## LAB15 — Heston and Stochastic Volatility
+LAB15	docs/Quant/spec/05-labs-quant-finance.md:667	### LAB15 measured tolerances and reference points
+LAB15	docs/Quant/spec/09-translation-glossary.md:658	## LAB15 Heston and stochastic volatility terms
+LAB15-1	docs/Quant/spec/05-labs-quant-finance.md:660	- **LAB15-1** With ξ = 0.01, ρ = 0 and v₀ = θ, every implied volatility on the smile is within 0.001
+LAB15-2	docs/Quant/spec/05-labs-quant-finance.md:661	- **LAB15-2** The semi-closed-form price agrees with an independent reference (Q-067 names it) withi
+LAB15-3	docs/Quant/spec/05-labs-quant-finance.md:662	- **LAB15-3** Statistical test (3.8) at the defaults (Feller holds) and steps 252: over 200 seeds, t
+LAB15-4	docs/Quant/spec/05-labs-quant-finance.md:663	- **LAB15-4** The Feller readout labels as stated, and the violation never clamps a parameter.
+LAB15-5	docs/Quant/spec/05-labs-quant-finance.md:664	- **LAB15-5** Every chart and readout carries the Q badge (FIN-03); the semi-closed-form prices and
+LAB15-6	docs/Quant/spec/05-labs-quant-finance.md:665	- **LAB15-6** The explanation states what ρ, ξ, κ and θ do to the smile and term structure, and that
+O-03	docs/Quant/spec/08-open-questions.md:7	O-03 Product name, domain and logo. "Quant" is a working name. Quant Public launch
+O-04	docs/Quant/spec/08-open-questions.md:8	O-04 Confirm the release split 1.0 / 1.1 / 1.2. As in 1.4 Release planning
+O-05	docs/Quant/spec/08-open-questions.md:9	O-05 Analytics: none, or anonymous aggregate usage counts? Which tool, and is a consent banner neede
+O-06	docs/Quant/spec/08-open-questions.md:10	O-06 Add Merton jump-diffusion to LAB12? Not included LAB12 scope
+O-07	docs/Quant/spec/08-open-questions.md:11	O-07 Confirm numerical tolerances for LAB12 after a prototype (LAB11 decided, DEC-341; measurements
+O-09	docs/Quant/spec/08-open-questions.md:12	O-09 How to validate learning value with real users (number of testers, method)? Informal sessions w
+O-10	docs/Quant/spec/08-open-questions.md:13	O-10 Stack and architecture document. — (DEC-07) Start of implementation
+O-11	docs/Quant/spec/08-open-questions.md:14	O-11 Ownership, contact and legal notice: who is named as owner or publisher, a contact address, any
+O-12	docs/Quant/spec/08-open-questions.md:15	O-12 Buyer segment: which organizations Quant is sold to first (banks, asset managers, corporates, c
+O-14	docs/Quant/spec/08-open-questions.md:16	O-14 Commercial model and terms: plans, pricing, trial, contract or self-service payment, terms of s
+O-15	docs/Quant/spec/08-open-questions.md:17	O-15 Route from the open labs to the product: the contact channel (mailto, form, demo booking), wher
+O-16	docs/Quant/spec/08-open-questions.md:18	O-16 Customer onboarding and administration: who creates a customer organization under Quant Platfor
+PF-01	docs/Quant/spec/06-portfolio-lab.md:35	PF-01 Catalogue shows stable instrument ID, ticker, name, currency and available period; the ticker
+PF-02	docs/Quant/spec/06-portfolio-lab.md:36	PF-02 Weights are non-negative, instruments unique, capital positive, start before end. Weights not
+PF-03	docs/Quant/spec/06-portfolio-lab.md:37	PF-03 The common period and observation count are shown; shortening the requested period requires co
+PF-04	docs/Quant/spec/06-portfolio-lab.md:38	PF-04 The wealth curve starts at the entered capital; a control series matches a hand calculation wi
+PF-05	docs/Quant/spec/06-portfolio-lab.md:39	PF-05 Undefined metrics carry a reason; empty is never shown as zero.
+PF-06	docs/Quant/spec/06-portfolio-lab.md:40	PF-06 Every result records data source and version, actual dates, calculation version and configurat
+PF-07	docs/Quant/spec/06-portfolio-lab.md:41	PF-07 Gaussian Monte Carlo uses the joint covariance of log returns; bootstrap samples whole cross-s
+PF-08	docs/Quant/spec/06-portfolio-lab.md:42	PF-08 Simulation output: median, 5 % and 95 % quantiles of terminal wealth, share of paths ending be
+PF-09	docs/Quant/spec/06-portfolio-lab.md:43	PF-09 Comparisons use identical portfolio, capital, horizon, data and rebalancing; incompatible runs
+PF-10	docs/Quant/spec/06-portfolio-lab.md:44	PF-10 Same data, versions and seed reproduce results within tolerance; changing weights creates a ne
+PF-11	docs/Quant/spec/06-portfolio-lab.md:45	PF-11 Runs have statuses queued → running → succeeded / failed; one model's failure does not hide ot
+PF-12	docs/Quant/spec/06-portfolio-lab.md:46	PF-12 The optimiser minimises historically estimated variance with w ≥ 0 and Σw = 1; it reports the
+PF-13	docs/Quant/spec/06-portfolio-lab.md:47	PF-13 Market data keys stay on the server and never reach the browser, results or logs.
+PF-14	docs/Quant/spec/06-portfolio-lab.md:48	PF-14 Quantile bands are per step and never presented as one possible path.
+PRD-01	docs/Quant/spec/01-product-and-scope.md:44	PRD-01 **Live by default.** Every model parameter is a direct control. Changing it updates the visua
+PRD-02	docs/Quant/spec/01-product-and-scope.md:45	PRD-02 **Open part is public and free.** All Learning Lab pages, features and presets are available
+PRD-03	docs/Quant/spec/01-product-and-scope.md:46	PRD-03 **Honest numbers.** Empirical and theoretical values are always labelled and shown separately
+PRD-04	docs/Quant/spec/01-product-and-scope.md:47	PRD-04 **Reproducible.** Every visible state is reproducible from its link: parameters + seed + prog
+PRD-05	docs/Quant/spec/01-product-and-scope.md:48	PRD-05 **No market data in the Learning Lab.** It runs without quotes, market APIs or API keys. A fa
+PRD-06	docs/Quant/spec/01-product-and-scope.md:49	PRD-06 **Modern, slightly futuristic, two themes.** See [document 2](02-experience-and-design.md#24-
+PRD-07	docs/Quant/spec/01-product-and-scope.md:50	PRD-07 **Shareable.** Every lab state has a URL that reproduces it. Opening the URL on another devic
+PRD-08	docs/Quant/spec/01-product-and-scope.md:51	PRD-08 **Private.** The open part collects no personal data. Preferences (theme, reduced motion) are
+PRD-09	docs/Quant/spec/01-product-and-scope.md:52	PRD-09 **Open labs lead to the product.** Every open page carries a persistent "For organizations" l
+UX-10	docs/Quant/spec/02-experience-and-design.md:30	UX-10 Every model parameter is a direct control: a slider with an editable numeric field for continu
+UX-11	docs/Quant/spec/02-experience-and-design.md:31	UX-11 Dragging a slider updates the visualization continuously during the drag, not on release. The
+UX-12	docs/Quant/spec/02-experience-and-design.md:32	UX-12 Changes morph. Bars, curves, points and paths move from old to new positions; numeric readouts
+UX-13	docs/Quant/spec/02-experience-and-design.md:33	UX-13 The kind of transition depends on the parameter class (ENG-11): *model* parameters morph the e
+UX-14	docs/Quant/spec/02-experience-and-design.md:34	UX-14 Invalid input never reaches the model. A slider cannot leave its range. A typed value outside
+UX-15	docs/Quant/spec/02-experience-and-design.md:35	UX-15 Parameters with coupled constraints (for example `a < b`) enforce them while dragging: the dra
+UX-16	docs/Quant/spec/02-experience-and-design.md:36	UX-16 Every lab offers **presets**: 2–5 named parameter sets that demonstrate something specific (fo
+UX-20	docs/Quant/spec/02-experience-and-design.md:44	UX-20 Controls: Play/Pause, Step (advance one unit), Speed (nine steps: 0.25×, 0.5×, 1×, 2×, 4×, 8×,
+UX-20a	docs/Quant/spec/02-experience-and-design.md:45	UX-20a At 1× a run with default sizes takes about 20 s; each lab states its 1× rate. Speeds above th
+UX-21	docs/Quant/spec/02-experience-and-design.md:46	UX-21 The progress unit is lab-specific (observation, replicate, time step, point) and labelled, for
+UX-22	docs/Quant/spec/02-experience-and-design.md:47	UX-22 The scrubber can move progress backwards and forwards. Any position shows exactly the state th
+UX-23	docs/Quant/spec/02-experience-and-design.md:48	UX-23 Parameters stay live while playing, paused or completed. Changing a parameter during playback
+UX-24	docs/Quant/spec/02-experience-and-design.md:49	UX-24 Pause takes effect within 100 ms; while paused, nothing in the view changes unless the user ch
+UX-30	docs/Quant/spec/02-experience-and-design.md:55	UX-30 The seed is always visible near the playback bar as a short code (8 hex characters), with Copy
+UX-31	docs/Quant/spec/02-experience-and-design.md:56	UX-31 "New seed" cross-fades to a new realization at the same progress. Restart keeps the seed.
+UX-40	docs/Quant/spec/02-experience-and-design.md:62	UX-40 Readouts appear in pairs: **empirical** value next to **theoretical** value, plus their differ
+UX-41	docs/Quant/spec/02-experience-and-design.md:63	UX-41 Numbers use tabular figures and a fixed number of significant digits per readout so that they
+UX-42	docs/Quant/spec/02-experience-and-design.md:64	UX-42 An undefined value shows "—" with a hover/focus explanation (for example "needs at least 2 obs
+UX-43	docs/Quant/spec/02-experience-and-design.md:65	UX-43 A value computed from a preview (ENG-14) is marked as provisional (dimmed, "≈" prefix) until t

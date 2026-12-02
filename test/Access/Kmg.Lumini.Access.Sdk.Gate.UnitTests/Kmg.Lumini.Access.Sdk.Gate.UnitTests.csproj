@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Access\Kmg.Lumini.Access.Sdk.Gate\Kmg.Lumini.Access.Sdk.Gate.csproj" />
+  </ItemGroup>
+
+</Project>

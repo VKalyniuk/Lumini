@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    The Notifications service's composition root (spec 023). It consumes the bus and sends email,
+    and serves the email templates (spec 026) beside the default health endpoints.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.Notifications.Application\Kmg.Lumini.Notifications.Application.csproj" />
+    <ProjectReference Include="..\Kmg.Lumini.Notifications.Infrastructure\Kmg.Lumini.Notifications.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Api\Kmg.Lumini.BuildingBlocks.Api.csproj" />
+    <ProjectReference Include="..\..\Host\Kmg.Lumini.ServiceDefaults\Kmg.Lumini.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

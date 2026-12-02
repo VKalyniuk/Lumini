@@ -1,0 +1,78 @@
+@page "/"
+@using Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.Web.Text
+@attribute [PageText(typeof(SiteText), typeof(CatalogueText), typeof(HomeText), typeof(Lab01ChartText))]
+
+@* The home page (spec Q-007, Home; DEC-32). Static SSR around preview islands: the hero area -
+   headline, pitch and the two calls to action, with the live LAB01 hero beside them from
+   1024 px (about 55 % of the width) and under them below - then "Start here" with one card per
+   featured lab, then the roadmap line. In the request's language (spec Q-059, R12): every island
+   gets the page's language and the language its link's target is offered in (R13); the hero is
+   copy, its chart titles in the page's language (R16), and a link to a lab offered in English
+   only carries the English tag (R17). *@
+
+<PageTitle>@Text.Home.Title</PageTitle>
+<HeadContent>
+    <meta name="description" content="@Text.Home.Description" />
+</HeadContent>
+
+<div class="flex flex-col gap-16">
+    <section class="grid items-center gap-8 lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]">
+        <div>
+            <h1 class="text-title font-title tracking-title">@Text.Home.Headline</h1>
+            <p class="mt-4 max-w-prose text-lead text-text-muted">@Text.Home.Pitch</p>
+            <div class="mt-6 flex flex-wrap gap-3">
+                <SiteLink Path="@LabCatalogue.Hero.Path" Class="@PrimaryAction" TagClass="@PrimaryActionTag">@Text.Home.PrimaryAction</SiteLink>
+                <SiteLink Path="@SitePaths.LabsPath" Class="@SecondaryAction">@Text.Home.SecondaryAction</SiteLink>
+            </div>
+        </div>
+
+        <LabPreview LabId="@LabCatalogue.Hero.Id"
+                    Mode="PreviewMode.Hero"
+                    Language="@Page.Language.Code"
+                    LinkLanguage="@Page.LinkLanguage(LabCatalogue.Hero.Path).Code" />
+    </section>
+
+    <section aria-labelledby="home-start-here">
+        <h2 id="home-start-here" class="text-heading font-strong tracking-heading">@Text.Home.StartHereHeading</h2>
+        <ul class="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            @foreach (var entry in LabCatalogue.Featured)
+            {
+                <li @key="entry.Id">
+                    <LabPreview LabId="@entry.Id"
+                                Mode="PreviewMode.Card"
+                                Language="@Page.Language.Code"
+                                LinkLanguage="@Page.LinkLanguage(entry.Path).Code" />
+                </li>
+            }
+        </ul>
+        <p class="mt-6 text-body">
+            <SiteLink Path="@SitePaths.RoadmapPath" Class="@RoadmapLink">@Text.Site.RoadmapLine</SiteLink>
+        </p>
+    </section>
+</div>
+
+@code {
+    // The request's language, from App (spec Q-059, R12).
+    [CascadingParameter]
+    private PageLanguage Page { get; set; } = null!;
+
+    // The page's text, in the request's language.
+    private QuantText Text => Page.Text;
+
+    private const string Focus =
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory";
+
+    private const string PrimaryAction =
+        "inline-flex items-center rounded-control bg-text px-4 py-2 text-body font-strong text-bg hover:opacity-90 " + Focus;
+
+    // The primary action's English tag keeps the button's own colour: the muted caption colour
+    // fails 4.5:1 on the inverted button (review UI-3). The link is a flex box, which drops the
+    // tag's leading space, so a margin separates the words on screen.
+    private const string PrimaryActionTag = "ms-1 text-label font-regular text-current";
+
+    private const string SecondaryAction =
+        "inline-flex items-center rounded-control border border-border bg-surface px-4 py-2 text-body text-text hover:bg-bg " + Focus;
+
+    private const string RoadmapLink = "rounded-control text-text underline underline-offset-4 hover:text-text-muted " + Focus;
+}

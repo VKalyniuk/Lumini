@@ -1,0 +1,61 @@
+@page "/labs/central-limit-theorem"
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.Web.Text
+@attribute [PageText(typeof(SiteText), typeof(CatalogueText), typeof(LabText), typeof(Lab03Text), typeof(FormulaText))]
+
+@* LAB03, "Central limit theorem" (spec Q-014, Page and island), in LawOfLargeNumbers' shape:
+   static SSR with the title (DEC-35), the description, the static h1 - present without script,
+   and the node FocusOnNavigate finds, which the island never replaces - the no-script notice, the
+   lab island prerendered in the state the query string opens (DEC-09, DEC-15; above
+   Lab03.WorkWarningLevel with no replicate computed, DEC-54), whose second root is the paper section (LabPaper with de Moivre 1733, in Latin; DEC-420; the essay and the plain citation, spec Q-049), and Caveats after it. The page is
+   laid out by .quant-lab-grid in app.css, and the island's root elements are its items, in reading
+   order (What you see is in the island, before Theory). noindex (DEC-17) comes from the layout; no
+   cookie, no new CSP source. *@
+
+<PageTitle>@Text.Catalogue.Lab03Title - Quant</PageTitle>
+<HeadContent>
+    <meta name="description" content="@Text.Lab03.Description" />
+</HeadContent>
+
+<div class="quant-lab-grid">
+    <h1 class="quant-lab-title mt-0 text-title font-title tracking-title [grid-area:title]">@Text.Catalogue.Lab03Title</h1>
+
+    <noscript class="[grid-area:noscript]">
+        <p class="rounded-panel border border-warning/40 bg-surface px-panel py-3 text-label text-text">@Text.Lab.NoScriptNotice</p>
+    </noscript>
+
+    <Lab03Lab @key="Lab03.Slug" Query="@_query" Language="@Page.Language.Code" @rendermode="InteractiveWebAssembly" />
+
+    <section aria-labelledby="lab03-caveats-heading" class="quant-lab-prose [grid-area:caveats]">
+        <h2 id="lab03-caveats-heading" class="text-heading font-strong tracking-heading">@Text.Lab.CaveatsHeading</h2>
+        <ul class="mt-3 flex list-disc flex-col gap-3 pl-5 text-body">
+            @foreach (var caveat in Text.Lab03.Caveats)
+            {
+                <li>@caveat</li>
+            }
+        </ul>
+    </section>
+</div>
+
+@code {
+    private string? _query;
+
+    // The request's language, from App (spec Q-059, R12): English until the lab is translated.
+    [CascadingParameter]
+    private PageLanguage Page { get; set; } = null!;
+
+    // The request's text bundle (spec Q-060, R4).
+    private QuantText Text => Page.Text;
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    protected override void OnInitialized()
+    {
+        // The raw query string without its "?"; the island parses it with LabLink, on the server
+        // for the prerender and again in the browser.
+        var query = HttpContext?.Request.QueryString.Value;
+        _query = string.IsNullOrEmpty(query) ? null : query[0] == '?' ? query[1..] : query;
+    }
+}

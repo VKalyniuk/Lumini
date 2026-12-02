@@ -1,0 +1,167 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB08's parameter panel (spec Q-029, The panel; DEC-221, LAB08-3, FIN-02, DEC-49), composing the
+   lab-generic parts as LAB07's (Lab07Panel), each control the kind Lab08Controls names: in
+   definition order a slider and field (LabSlider) with its unit and static range for every
+   number - Initial price S₀, Volatility σ (price/√yr), Drift ν (price/yr), Horizon T (years),
+   Steps K on its ladder, Paths M on LAB06's ladder with, under it, muted and never blocking, the
+   work-warning line "K × M = <total> steps" while Session.ShowsWorkWarning (over the session's
+   level; DEC-49; not announced) -, then "GBM overlay" and "Show increments" as checkboxes, as
+   LAB02's band - "GBM overlay" with its reason under it, muted, while the overlay is on and
+   undefined (DEC-231), the checkbox still enabled and checked; the presets and "Reset to defaults". LAB08 has no constraint and no product limit,
+   so no slider stops short of its static range and none shows a cue message; a field takes any
+   value in range, out of range refused with the shared range or whole-number message.
+
+   A checkbox, a preset or Reset reaches the island through a plain delegate, so only this panel
+   renders (spec Q-009, rule 22). Its frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab08-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab08-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var parameter in Sliders)
+    {
+        var id = parameter.Id;
+        <LabSlider @key="id"
+                   @ref="_sliders[id]"
+                   IdPrefix="lab08"
+                   Values="_values"
+                   Definition="parameter"
+                   Spec="Lab08Controls.Spec(id)"
+                   Label="Text.Lab08.ParameterLabelParts(id)"
+                   Disabled="Disabled"
+                   OnDrag="OnDrag"
+                   OnDragEnd="OnDragEnd"
+                   OnTyped="OnTyped" />
+
+        @if (id == Lab08.PathsId)
+        {
+            <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+        }
+    }
+
+    <div class="flex flex-col gap-control">
+        @foreach (var parameter in Checkboxes)
+        {
+            var id = parameter.Id;
+            var reason = id == Lab08.GbmId ? Text.Lab08.GbmReason(Session.Parameters) : null;
+            <div class="flex flex-col gap-1">
+                <label class="inline-flex items-center gap-2 text-label tracking-label case-label text-text">
+                    <input type="checkbox"
+                           id="@($"lab08-{id}")"
+                           data-lab-view="@id"
+                           checked="@(Session.Values[id] == Lab08.On)"
+                           disabled="@Disabled"
+                           aria-describedby="@(reason is null ? null : GbmReasonId)"
+                           @onchange="args => Toggle(id, args)"
+                           class="size-4 accent-theory disabled:cursor-not-allowed disabled:opacity-60" />
+                    @Text.Lab08.ParameterLabel(id)
+                </label>
+                @if (reason is not null)
+                {
+                    <p id="@GbmReasonId" class="text-caption text-text-muted">@reason</p>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab08.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab08.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // The GBM checkbox's reason while the overlay is on and undefined (DEC-231), as LAB02's band.
+    private const string GbmReasonId = "lab08-gbm-reason";
+
+    // The numbers as sliders and the two views as checkboxes, each in definition order.
+    private static readonly IReadOnlyList<ParameterDefinition> Sliders =
+        Lab08.Definition.Parameters.Where(p => Lab08Controls.Kind(p.Id) == Lab08ControlKind.Slider).ToArray();
+
+    private static readonly IReadOnlyList<ParameterDefinition> Checkboxes =
+        Lab08.Definition.Parameters.Where(p => Lab08Controls.Kind(p.Id) == Lab08ControlKind.Checkbox).ToArray();
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private LabWorkWarning? _workWarningLine;
+
+    public Lab08Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab08Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// A checkbox toggled: the parameter id and the choice (<see cref="Lab08.On"/> checked,
+    /// <see cref="Lab08.Off"/> not). A plain delegate: only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>): never stopped short, so always false.</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    private void Toggle(string parameterId, ChangeEventArgs args) =>
+        OnChoice?.Invoke((parameterId, args.Value is true ? Lab08.On : Lab08.Off));
+}

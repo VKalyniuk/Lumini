@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.Access.Domain\Kmg.Lumini.Access.Domain.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Application\Kmg.Lumini.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="..\Kmg.Lumini.Access.Sdk\Kmg.Lumini.Access.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
+  </ItemGroup>
+
+  <!-- Exposes internal handlers (e.g. CQRS request handlers) to the unit tests. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.Access.Application.UnitTests" />
+    <!-- NSubstitute proxies internal interfaces (e.g. ICallerScope) through Castle DynamicProxy,
+         which needs its own generated assembly to see them. -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+  <!--
+    `ApplicationId` collides with the BCL's System.ApplicationId, so alias the domain id
+    project-wide. (The `Application` aggregate itself must be fully qualified where used as a
+    type, because the enclosing `Kmg.Lumini.Access.Application` namespace outranks any alias.)
+  -->
+  <ItemGroup>
+    <Using Include="Kmg.Lumini.Access.Domain.Applications.ApplicationId" Alias="ApplicationId" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

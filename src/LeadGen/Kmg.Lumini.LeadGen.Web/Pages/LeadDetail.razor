@@ -1,0 +1,658 @@
+@page "/leads/new"
+@page "/leads/{Id:guid}"
+@page "/leads/{Id:guid}/edit"
+@using Kmg.Lumini.LeadGenSearch.Sdk
+@using Kmg.Lumini.LeadGenSearch.Sdk.Leads
+@inject ILeadApi LeadApi
+@inject ISearchApi SearchApi
+@inject LeadState Leads
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    A lead's one entity page in three modes. New saves a stored search result the caller can read
+    as a lead where they stand; the detail is read-only, with Edit and a confirmed Delete; edit
+    changes only the status and the note. A lead is a reference, so no mode names the business
+    or shows anything of it. The decisions live in LeadSourcePicker, LeadDetailState and LeadForm;
+    this page draws them (CLAUDE.md, the detail page rule; spec LG-009, R4-R9, R13, R16). The delete
+    is LeadDeleteState's (spec LG-035).
+*@
+
+<PageTitle>@Heading</PageTitle>
+
+<div class="max-w-3xl space-y-6">
+    <div>
+        <h1 @ref="heading" class="text-3xl font-bold text-ink" tabindex="-1">@Heading</h1>
+        @if (Id is null)
+        {
+            <p class="mt-2 text-muted">@LeadMessages.SavesIn(Auth.ActiveOrganizationName)</p>
+        }
+    </div>
+
+    @if (announcement is not null)
+    {
+        <p class="text-sm text-ink" role="status" aria-live="polite">@announcement</p>
+    }
+
+    @if (Id is null && picker is not null)
+    {
+        @if (picker.State == LeadSourceState.NotPermitted)
+        {
+            <p class="text-sm text-ink" role="status">@LeadMessages.SourceNeedsSearchAccess</p>
+        }
+        else if (picker.State == LeadSourceState.Browsing && picker.History is { } history)
+        {
+            <section aria-labelledby="lead-choose-search" class="space-y-3">
+                <h2 id="lead-choose-search" class="text-xl font-semibold text-ink">@LeadMessages.ChooseSearchHeading</h2>
+
+                @if (history.State == SearchHistoryState.Loading)
+                {
+                    <p class="text-sm text-muted" role="status" aria-live="polite">@SearchMessages.HistoryLoading</p>
+                }
+                else if (history.State == SearchHistoryState.Error)
+                {
+                    <p class="text-sm text-ink" role="alert">@SearchMessages.HistoryLoadFailed</p>
+                    <button type="button" @onclick="() => RunAsync(history.RetryAsync)"
+                            class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+                }
+                else if (history.State == SearchHistoryState.Empty)
+                {
+                    <p class="text-sm text-muted" role="status">@LeadMessages.NoSearchesYet</p>
+                    @if (picker.OffersNewSearch)
+                    {
+                        <a href="@SearchNavigation.New" class="inline-block rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.NewSearchLabel</a>
+                    }
+                }
+                else
+                {
+                    <ul class="space-y-2 text-sm">
+                        @foreach (var row in history.Rows)
+                        {
+                            <li class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                                <span class="min-w-0 break-words text-ink">
+                                    @row.Query <span class="text-muted">@row.EnteredLocation, @row.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), @SearchMessages.ResultCount(row.ResultCount)</span>
+                                </span>
+                                <button type="button" @onclick="() => RunAsync(() => picker.ChooseSearchAsync(row.Id))"
+                                        aria-label="@($"{LeadMessages.ChooseSearchLabel}: {row.Query}, {row.EnteredLocation}")"
+                                        class="rounded border border-line px-3 py-1 text-ink">@LeadMessages.ChooseSearchLabel</button>
+                            </li>
+                        }
+                    </ul>
+                    <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+                        <span class="text-muted" role="status">@SearchMessages.HistoryRange(history.Skip, history.Rows.Count, history.TotalCount)</span>
+                        <div class="flex gap-2">
+                            <button type="button" disabled="@(!history.HasPrevious)" @onclick="() => RunAsync(history.PreviousAsync)"
+                                    class="rounded border border-line px-3 py-2 text-ink disabled:opacity-50">Previous</button>
+                            <button type="button" disabled="@(!history.HasNext)" @onclick="() => RunAsync(history.NextAsync)"
+                                    class="rounded border border-line px-3 py-2 text-ink disabled:opacity-50">Next</button>
+                        </div>
+                    </div>
+                }
+            </section>
+        }
+        else if (picker.State is LeadSourceState.Loading or LeadSourceState.None)
+        {
+            <p class="text-sm text-muted" role="status" aria-live="polite">@LeadMessages.SourceLoading</p>
+        }
+        else if (picker.State == LeadSourceState.Failed)
+        {
+            <div class="space-y-3">
+                <p class="text-sm text-ink" role="alert">@picker.SourceProblem?.Message</p>
+                <button type="button" @onclick="() => RunAsync(picker.BrowseAsync)"
+                        class="rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.ChooseAnotherSearchLabel</button>
+            </div>
+        }
+        else if (picker.Source is { } source)
+        {
+            <section aria-labelledby="lead-source" class="space-y-3">
+                <h2 id="lead-source" class="text-xl font-semibold text-ink">@LeadMessages.SourceHeading</h2>
+                <p class="break-words text-sm text-ink">
+                    @source.Query <span class="text-muted">@SearchMessages.EnteredLocation(source).Text</span>
+                </p>
+
+                @if (picker.ForeignOrganizationId is { } owner)
+                {
+                    <p class="text-sm text-ink" role="status">@LeadMessages.SourceElsewhere</p>
+                    <button type="button" @onclick="() => SwitchToAsync(owner)" disabled="@switching"
+                            class="rounded border border-line px-3 py-2 text-sm text-ink disabled:opacity-50">@LeadMessages.SwitchToSourceLabel</button>
+                    @if (switchMessage is not null)
+                    {
+                        <p class="text-sm text-ink" role="alert">@switchMessage</p>
+                    }
+                }
+                else if (picker.References.Count == 0)
+                {
+                    <p class="text-sm text-muted">@LeadMessages.SourceSearchHasNoResults</p>
+                }
+                else
+                {
+                    <fieldset class="space-y-1 text-sm" disabled="@picker.IsSaving">
+                        <legend class="mb-2 font-medium text-ink">@LeadMessages.ChooseResultHeading</legend>
+                        @foreach (var reference in picker.References)
+                        {
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input type="radio" id="@($"lead-rank-{reference.Rank}")" name="lead-rank"
+                                       checked="@(picker.SelectedRank == reference.Rank)"
+                                       @onchange="() => picker.ChooseRank(reference.Rank)" />
+                                <label for="@($"lead-rank-{reference.Rank}")" class="text-ink">@LeadMessages.ResultLabel(reference.Rank)</label>
+                                @if (reference.Maps.Href is { } href)
+                                {
+                                    <a href="@href" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                                       aria-label="@reference.Maps.AccessibleName" class="text-muted underline">@reference.Maps.Text</a>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                }
+
+                @if (picker.Notice is not null)
+                {
+                    <p class="text-sm text-ink" role="status">@picker.Notice</p>
+                }
+
+                @if (picker.ForeignOrganizationId is null && picker.References.Count > 0)
+                {
+                    <p class="text-sm text-ink" role="status" aria-live="polite">
+                        @(picker.Selected is { } selected ? LeadMessages.SelectedResult(selected.Rank, selected.SourcePlaceId) : LeadMessages.NoResultSelected)
+                    </p>
+                }
+
+                <button type="button" @onclick="() => RunAsync(picker.BrowseAsync)" disabled="@picker.IsSaving"
+                        class="rounded border border-line px-3 py-2 text-sm text-ink disabled:opacity-50">@LeadMessages.ChooseAnotherSearchLabel</button>
+            </section>
+        }
+
+        @if (picker.SaveProblem is { } saveProblem)
+        {
+            <p class="text-sm text-ink" role="alert">@saveProblem.Message</p>
+        }
+
+        <div class="flex flex-wrap gap-2">
+            @if (picker.State == LeadSourceState.Loaded && picker.ForeignOrganizationId is null)
+            {
+                <button type="button" @onclick="SaveAsync" disabled="@(!picker.CanSave)" aria-busy="@(picker.IsSaving ? "true" : null)"
+                        class="rounded bg-ink px-4 py-2 text-sm font-medium text-page disabled:opacity-50">
+                    @(picker.IsSaving ? LeadMessages.SavingLabel : LeadMessages.SaveLabel)
+                </button>
+            }
+            <a href="@LeadNavigation.List" class="rounded border border-line px-4 py-2 text-sm text-ink">@LeadMessages.CancelLabel</a>
+        </div>
+    }
+    else if (Id is null || detail is null || detail.Load is LeadDetailLoad.None or LeadDetailLoad.Loading)
+    {
+        <p class="text-muted" role="status" aria-live="polite">@(Id is null ? LeadMessages.SourceLoading : LeadMessages.LeadLoading)</p>
+    }
+    else if (detail.Load == LeadDetailLoad.Failed)
+    {
+        <div class="space-y-3">
+            <p class="text-sm text-ink" role="alert">@detail.Problem?.Message</p>
+            <div class="flex flex-wrap gap-2">
+                @if (detail.Problem?.Recovery == LeadRecovery.Retry)
+                {
+                    <button type="button" @onclick="LoadAsync"
+                            class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+                }
+                <a href="@LeadNavigation.List" class="rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.ListHeading</a>
+            </div>
+        </div>
+    }
+    else if (Editing && detail.Draft is { } draft)
+    {
+        <form class="space-y-4" @onsubmit="SaveEditAsync" @onsubmit:preventDefault="true" novalidate>
+            <p class="break-all text-sm text-muted">@LeadMessages.ReferenceLabel: @detail.Lead?.SourcePlaceId</p>
+
+            <div>
+                <label for="lead-status" class="block text-sm font-medium text-ink">@LeadMessages.StatusLabel</label>
+                <select id="lead-status" value="@draft.Status.ToString()" @onchange="change => ChooseStatus(draft, change)"
+                        disabled="@detail.IsBusy"
+                        aria-invalid="@(draft.StatusError is not null ? "true" : null)"
+                        aria-describedby="@(draft.StatusError is not null ? "lead-status-error" : null)"
+                        class="mt-1 rounded border border-line bg-page px-3 py-2 text-ink">
+                    @foreach (var status in LeadForm.Statuses)
+                    {
+                        <option value="@status">@LeadMessages.Status(status)</option>
+                    }
+                </select>
+                @if (draft.StatusError is not null)
+                {
+                    <p id="lead-status-error" class="mt-1 text-sm text-ink">@draft.StatusError</p>
+                }
+            </div>
+
+            <div>
+                <label for="lead-note" class="block text-sm font-medium text-ink">@LeadMessages.NoteLabel</label>
+                @* No maxlength and no truncation: the note stays as typed and only the save is blocked (spec LG-034, R2). *@
+                <textarea id="lead-note" rows="6" @ref="noteField" @bind="draft.Note" @bind:event="oninput" disabled="@detail.IsBusy"
+                          aria-invalid="@(draft.NoteError is not null ? "true" : null)"
+                          aria-describedby="@(draft.NoteError is not null ? "lead-note-error lead-note-count lead-note-guidance" : "lead-note-count lead-note-guidance")"
+                          class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-ink"></textarea>
+                <p id="lead-note-count" class="mt-1 text-sm text-muted">@LeadNoteFeedback.CountText(draft.Note)</p>
+                <p id="lead-note-guidance" class="mt-1 text-sm text-muted">@LeadMessages.NoteGuidance(LeadForm.NoteMaxLength)</p>
+                @if (draft.NoteError is not null)
+                {
+                    <p id="lead-note-error" class="mt-1 text-sm text-ink">@draft.NoteError</p>
+                }
+                <p role="status" aria-live="polite" class="sr-only">@draft.NoteFeedback.Announcement</p>
+            </div>
+
+            @if (detail.EditProblem is { } editProblem)
+            {
+                <p class="text-sm text-ink" role="alert">@editProblem.Message</p>
+            }
+
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" disabled="@detail.IsBusy" aria-busy="@(detail.IsBusy ? "true" : null)"
+                        class="rounded bg-ink px-4 py-2 text-sm font-medium text-page disabled:opacity-50">
+                    @(detail.IsBusy ? LeadMessages.SavingLabel : LeadMessages.SaveChangesLabel)
+                </button>
+                <button type="button" @onclick="CancelEdit" disabled="@detail.IsBusy"
+                        class="rounded border border-line px-4 py-2 text-sm text-ink disabled:opacity-50">@LeadMessages.CancelLabel</button>
+            </div>
+        </form>
+    }
+    else if (detail.View(Controls) is { } view)
+    {
+        <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+            @foreach (var field in view.Fields)
+            {
+                <dt class="font-medium text-muted">@field.Label</dt>
+                <dd class="whitespace-pre-wrap break-words text-ink">@field.Text</dd>
+            }
+            <dt class="font-medium text-muted">@LeadMessages.MapsLabel</dt>
+            <dd class="break-all text-ink">
+                @if (view.Maps.Href is { } href)
+                {
+                    <a href="@href" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                       aria-label="@view.Maps.AccessibleName" class="underline">@view.Maps.Text</a>
+                }
+                else
+                {
+                    @view.Maps.Text
+                }
+            </dd>
+        </dl>
+        <p class="text-xs text-muted">@LeadMessages.ReferenceOnlyNote</p>
+
+        @if (deletion?.Notice is { } deletionNotice)
+        {
+            <p class="text-sm text-ink" role="status" aria-live="polite">@deletionNotice</p>
+        }
+
+        @if (deletion?.Problem is { } deleteProblem)
+        {
+            <p class="text-sm text-ink" role="alert">@deleteProblem.Message</p>
+        }
+
+        <div class="flex flex-wrap gap-2">
+            @if (deletion?.RequiresReload == true)
+            {
+                @* An explicit read, never a repeated delete (spec LG-035, R5). *@
+                <button type="button" @onclick="LoadAsync"
+                        class="rounded border border-line px-4 py-2 text-sm text-ink">@LeadMessages.ReloadLabel</button>
+            }
+            @if (view.ShowsEdit)
+            {
+                <a href="@LeadNavigation.Edit(view.Id)"
+                   class="rounded bg-ink px-4 py-2 text-sm font-medium text-page">@LeadMessages.EditLabel</a>
+            }
+            @if (view.ShowsDelete)
+            {
+                <button type="button" @onclick="OpenDelete" disabled="@(deletion?.CanOpen != true)"
+                        class="rounded border border-line px-4 py-2 text-sm text-ink disabled:opacity-50">@LeadMessages.DeleteLabel</button>
+            }
+            @if (view.SourceSearchPath is { } sourcePath)
+            {
+                <a href="@sourcePath" class="rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.SourceSearchLabel</a>
+            }
+            <a href="@LeadNavigation.List" class="rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.ListHeading</a>
+        </div>
+
+        @* The confirmation names the lead it was opened for and deletes only that one (spec LG-035, R1). *@
+        <Dialog IsOpen="deletion?.IsOpen == true" Title="@LeadMessages.DeleteTitle" OnClose="CloseDelete">
+            @if (deletion?.Target is { } target)
+            {
+                <p class="break-all text-sm">@LeadMessages.ReferenceLabel: @target.Reference</p>
+            }
+            <p class="mt-2 text-sm">@LeadMessages.DeleteExplanation</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button type="button" @onclick="DeleteAsync" disabled="@Deleting" aria-busy="@(Deleting ? "true" : null)"
+                        class="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+                    @(Deleting ? LeadMessages.DeletingLabel : LeadMessages.ConfirmDeleteLabel)
+                </button>
+                @* Closing a sent delete only hides it, so it is not offered as "Cancel" (spec LG-035, R3). *@
+                <button type="button" @onclick="CloseDelete"
+                        class="rounded border border-slate-300 px-4 py-2 text-sm">@(Deleting ? LeadMessages.CloseLabel : LeadMessages.CancelLabel)</button>
+            </div>
+        </Dialog>
+    }
+</div>
+
+@code {
+    /// <summary>The lead shown; <c>null</c> on the New page.</summary>
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    /// <summary>The preselected source search, from Search detail's single save; only a hint.</summary>
+    [SupplyParameterFromQuery(Name = "searchId")]
+    public Guid? SearchId { get; set; }
+
+    /// <summary>The preselected result's rank in that search; only a hint.</summary>
+    [SupplyParameterFromQuery(Name = "rank")]
+    public int? Rank { get; set; }
+
+    private LeadSourcePicker? picker;
+    private LeadDetailState? detail;
+    private LeadDeleteState? deletion;
+    private ElementReference heading;
+    private ElementReference noteField;
+    private bool focusNote;
+    private string? announcement;
+    private string? switchMessage;
+    private bool switching;
+    private (Guid?, bool, Guid?, int?)? shown;
+    private (Guid?, bool)? focused;
+
+    private LeadControls Controls => LeadNavigation.ControlsFor(Auth.Grants);
+
+    // Delete needs Lead Read and Lead Write; the server still decides.
+    private bool MayDelete => Controls.ShowsLeads && Controls.ShowsDelete;
+
+    private bool Deleting => deletion?.IsPending == true;
+
+    // The edit mode is the detail page at its /edit address.
+    private bool Editing => Id is not null
+        && SearchNavigation.PathOf(Navigation.ToBaseRelativePath(Navigation.Uri)).EndsWith("/edit", StringComparison.OrdinalIgnoreCase);
+
+    private string Heading => Id is null ? LeadMessages.NewHeading : Editing ? LeadMessages.EditHeading : LeadMessages.SavedBusiness;
+
+    protected override void OnInitialized()
+    {
+        deletion = new LeadDeleteState(LeadApi, Leads);
+        Auth.Changed += OnAuthChanged;
+    }
+
+    // New, detail and edit are one page, so moving between them sets new parameters rather than
+    // making a new page: each move starts its mode afresh from the service.
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (Id, Editing, SearchId, Rank);
+        if (shown == key)
+        {
+            return;
+        }
+
+        shown = key;
+        announcement = null;
+        switchMessage = null;
+
+        // Another lead, mode or address ends the view a confirmation was opened from (spec LG-035, R1).
+        deletion?.Invalidate();
+
+        if (Redirect())
+        {
+            return;
+        }
+
+        await StartAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var key = (Id, Editing);
+        if (focused != key)
+        {
+            focused = key;
+            await heading.FocusAsync();
+        }
+
+        // A save refused for its note puts the caller back on the note, text kept (spec LG-034, R3).
+        if (focusNote)
+        {
+            focusNote = false;
+            if (Editing && detail?.Draft is { NoteError: not null })
+            {
+                await noteField.FocusAsync();
+            }
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        if (Id is null)
+        {
+            detail?.Dispose();
+            detail = null;
+            picker ??= new LeadSourcePicker(SearchApi, LeadApi, Leads);
+
+            var source = picker;
+            await RunAsync(() => source.StartAsync(Auth.Grants, SearchId, Rank));
+            return;
+        }
+
+        picker?.Dispose();
+        picker = null;
+        detail ??= new LeadDetailState(LeadApi, Leads);
+        await LoadAsync();
+    }
+
+    // Reads the lead only - never its source search or the provider (spec LG-009, R7).
+    private async Task LoadAsync()
+    {
+        if (Id is not { } id || detail is null)
+        {
+            return;
+        }
+
+        var load = detail.LoadAsync(id);
+        StateHasChanged();
+        await load;
+
+        if (Id != id)
+        {
+            return;
+        }
+
+        if (detail.Load == LeadDetailLoad.Loaded)
+        {
+            announcement = Leads.TakeAnnouncement(id) ?? announcement;
+
+            if (Editing)
+            {
+                detail.BeginEdit();
+            }
+            else if (detail.Lead is { } lead)
+            {
+                // A freshly read lead is a new view: only it can be confirmed for deletion (spec LG-035, R1, R5).
+                deletion?.Bind(lead.Id, lead.SourcePlaceId);
+            }
+
+            return;
+        }
+
+        await RefreshAuthFor(detail.Problem);
+    }
+
+    // LG-006's token policy: a 401 asks for the session again, a 403 for the grants; the gate or
+    // the guard then takes the caller where they now belong. Neither replays a request.
+    private async Task RefreshAuthFor(LeadProblem? problem)
+    {
+        if (problem?.Recovery is LeadRecovery.RefreshSession or LeadRecovery.RefreshPermissions)
+        {
+            await Auth.RefreshAsync();
+        }
+    }
+
+    private async Task RefreshAuthFor(SearchProblem? problem)
+    {
+        if (problem?.Recovery is SearchRecovery.RefreshSession or SearchRecovery.RefreshPermissions)
+        {
+            await Auth.RefreshAsync();
+        }
+    }
+
+    // Runs a picker step, then answers a refusal by LG-006's token policy.
+    private async Task RunAsync(Func<Task> step)
+    {
+        await step();
+
+        if (picker?.History?.FailureStatus is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            await Auth.RefreshAsync();
+            return;
+        }
+
+        await RefreshAuthFor(picker?.SourceProblem);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (picker is null)
+        {
+            return;
+        }
+
+        var created = await picker.SaveAsync();
+        if (created is not null)
+        {
+            Navigation.NavigateTo(created.Destination);
+            return;
+        }
+
+        await RefreshAuthFor(picker.SaveProblem);
+    }
+
+    // A switch to the source's organization saves nothing: the page reloads there and proves its
+    // source again, and the caller then chooses to save (spec LG-009, R6).
+    private async Task SwitchToAsync(Guid organizationId)
+    {
+        if (switching)
+        {
+            return;
+        }
+
+        switching = true;
+        switchMessage = null;
+        SwitchResult result;
+        try
+        {
+            result = await Auth.SwitchOrganizationAsync(organizationId);
+        }
+        finally
+        {
+            switching = false;
+        }
+
+        switch (OrganizationNavigation.AfterSwitch(result))
+        {
+            case SwitchFollowUp.Reload:
+                Navigation.Refresh(forceReload: true);
+                break;
+
+            case SwitchFollowUp.ShowMessage:
+                switchMessage = result.Message;
+                break;
+        }
+    }
+
+    private static void ChooseStatus(LeadForm draft, ChangeEventArgs change)
+    {
+        if (Enum.TryParse<LeadStatus>(change.Value as string, out var status))
+        {
+            draft.Status = status;
+        }
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (detail is null)
+        {
+            return;
+        }
+
+        var destination = await detail.SaveEditAsync();
+        if (destination is not null)
+        {
+            Navigation.NavigateTo(destination);
+            return;
+        }
+
+        focusNote = detail.Draft is { NoteError: not null };
+        await RefreshAuthFor(detail.EditProblem);
+    }
+
+    // Discards the draft without asking and returns to the detail (CLAUDE.md, the detail page rule).
+    private void CancelEdit()
+    {
+        if (detail is not null && Id is { } id)
+        {
+            Navigation.NavigateTo(detail.CancelEdit(id));
+        }
+    }
+
+    private void OpenDelete() => deletion?.Open(Id, MayDelete);
+
+    private void CloseDelete() => deletion?.Close();
+
+    // The confirmation deletes the lead it captured, never the route's current one; only an answer
+    // for this view navigates (spec LG-035, R2, R4).
+    private async Task DeleteAsync()
+    {
+        if (deletion is null)
+        {
+            return;
+        }
+
+        var destination = await deletion.ConfirmAsync(Id, MayDelete);
+        if (destination is not null)
+        {
+            Navigation.NavigateTo(destination);
+            return;
+        }
+
+        await RefreshAuthFor(deletion.Problem);
+    }
+
+    // A sign-out or a switch already dropped what the page held (LeadState.Released); the guard
+    // sends the caller away if the page is no longer theirs, and otherwise the mode starts again
+    // for the new context - a create proves its source afresh and never replays a save.
+    private void OnAuthChanged() => InvokeAsync(async () =>
+    {
+        // A grant lost meanwhile closes the confirmation; a switch or sign-out already did (spec LG-035, R1).
+        deletion?.Revalidate(MayDelete);
+
+        if (Auth.Status != AuthStatus.Ready || Redirect())
+        {
+            StateHasChanged();
+            return;
+        }
+
+        if ((Id is null && picker?.State == LeadSourceState.None) || (Id is not null && detail?.Load == LeadDetailLoad.None))
+        {
+            await StartAsync();
+        }
+
+        StateHasChanged();
+    });
+
+    private bool Redirect()
+    {
+        var destination = LeadNavigation.RedirectFor(Navigation.ToBaseRelativePath(Navigation.Uri), Auth.Grants);
+
+        if (destination is null)
+        {
+            return false;
+        }
+
+        Navigation.NavigateTo(destination, replace: true);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        Auth.Changed -= OnAuthChanged;
+        picker?.Dispose();
+        detail?.Dispose();
+        deletion?.Dispose();
+    }
+}

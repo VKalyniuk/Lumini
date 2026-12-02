@@ -1,0 +1,15 @@
+{
+  "name": "leadgen-ui-check",
+  "private": true,
+  "type": "module",
+  "description": "Keyboard, focus and layout regression checks of the LeadGen Web client (spec LG-019). Playwright drives the system Chrome from outside the page against a running loopback BFF; every /auth and /api call is answered by a synthetic fixture. Nothing here is served to a browser and nothing runs in CI.",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

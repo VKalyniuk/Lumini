@@ -1,0 +1,52 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB15's shared-model line (spec Q-069, Page and island; FIN-05, FIN-03), as LAB12's: the stage's
+   heading, directly above the smile chart - the Q badge (rule 4), then "European call prices ·
+   Heston model under Q, no dividends · S₀ = … · r = … % · v₀ = … · θ = … · κ = … · ξ = … · ρ = … ·
+   T = … years" (Text.Lab15.SharedModelLine), the rate in percent, the variances as stored. No chart
+   repeats the parameters. The island hands each new state over with Show, which renders this line
+   alone, so it follows a drag without rendering the island or the stage (spec Q-009, rule 22). *@
+
+<p data-shared-model class="mb-3 flex flex-wrap items-center gap-2 text-label text-text">
+    <LabMeasureBadge Measure="LabMeasure.Q" />
+    <span>@_text</span>
+</p>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private string _text = string.Empty;
+    private Lab15Parameters? _shown;
+
+    /// <summary>The parameters shown first, and after the island re-opens from a new query.</summary>
+    [Parameter, EditorRequired]
+    public Lab15Parameters Parameters { get; set; } = null!;
+
+    protected override void OnParametersSet() => Set(Parameters);
+
+    /// <summary>Shows the line of <paramref name="parameters"/>, rendering this line alone when it changed.</summary>
+    public void Show(Lab15Parameters parameters)
+    {
+        if (Set(parameters))
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private bool Set(Lab15Parameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (Equals(parameters, _shown))
+        {
+            return false;
+        }
+
+        _shown = parameters;
+        var text = Text.Lab15.SharedModelLine(parameters);
+        var changed = !string.Equals(text, _text, StringComparison.Ordinal);
+        _text = text;
+        return changed;
+    }
+}

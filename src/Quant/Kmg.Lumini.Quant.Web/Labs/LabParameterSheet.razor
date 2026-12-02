@@ -1,0 +1,149 @@
+@implements IHandleEvent
+@implements IDisposable
+
+@* A lab's parameter panel's frame (spec Q-006, Layout; 2.3, DEC-27; lab-generic since spec
+   Q-011, its ids from IdPrefix): one element that app.css lays
+   out per width - from 1200 px a 320-360 px column beside the stage that scrolls on its own;
+   from 768 px a right-side drawer; below 768 px a bottom sheet above the pinned playback bar.
+   The drawer and the sheet apply only once the boot script ran (data-motion on <html>); without
+   script the panel stays in the page's flow. They are floating panels, the only place for glass.
+
+   The island owns the state (ParameterSheet) and hands it in as the dock's data-sheet attribute.
+   The sheet's handle - a button, phones only - cycles closed, half, full; the drawer's Close
+   button - tablets only - closes it, and the drawer opens from the toggle in the title row
+   (LabHeader). Escape anywhere inside closes it. The stage module closes an open drawer when
+   keyboard focus leaves it or on Escape outside it, through ParameterDrawerRegistry, which calls
+   OnDismiss (spec Q-055). This component never renders on its own:
+   every key typed in the panel passes through its keydown handler, and only the island's
+   render, after a state change, renders it again (IHandleEvent). *@
+
+<div id="@($"{IdPrefix}-params")" class="quant-lab-params [grid-area:panel]" @onkeydown="OnKeyDown">
+    <button @ref="_handle"
+            type="button"
+            class="quant-lab-sheet-handle"
+            aria-label="@HandleName"
+            aria-expanded="@(Position == SheetPosition.Closed ? "false" : "true")"
+            aria-controls="@($"{IdPrefix}-params-body")"
+            disabled="@Disabled"
+            @onclick="OnCycle">
+        <span aria-hidden="true" class="quant-lab-sheet-grip"></span>
+        <span class="flex items-center gap-2 text-label font-strong tracking-label case-label text-text">
+            @Text.Lab.ParametersHeading
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"
+                 class="text-text-muted @(Position == SheetPosition.Full ? "rotate-180" : null)"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 15l6-6 6 6" />
+            </svg>
+        </span>
+    </button>
+
+    <button @ref="_close"
+            type="button"
+            class="quant-lab-drawer-close rounded-control p-1.5 text-text-muted hover:text-text
+                   focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory"
+            aria-label="@Text.Lab.CloseParameters"
+            disabled="@Disabled"
+            @onclick="OnClose">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
+             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6 6l12 12" />
+            <path d="M18 6L6 18" />
+        </svg>
+    </button>
+
+    <div id="@($"{IdPrefix}-params-body")" class="quant-lab-params-body">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private ElementReference _handle;
+    private ElementReference _close;
+    private Func<bool>? _dismiss;
+
+    /// <summary>The lab's id prefix (<c>lab01</c>): the frame is <c>{prefix}-params</c>, its body <c>{prefix}-params-body</c>.</summary>
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = string.Empty;
+
+    /// <summary>The panel itself.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = null!;
+
+    /// <summary>Where the drawer or sheet stands.</summary>
+    [Parameter]
+    public SheetPosition Position { get; set; }
+
+    /// <summary>True until the island is interactive: the handle and Close render disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>The handle was pressed: move to the next position.</summary>
+    [Parameter]
+    public EventCallback OnCycle { get; set; }
+
+    /// <summary>Close, or Escape inside the panel while it is open.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>The stage module closed the open drawer (spec Q-055): close it and leave focus where it is.</summary>
+    [Parameter]
+    public EventCallback OnDismiss { get; set; }
+
+    private string HandleName => Position switch
+    {
+        SheetPosition.Closed => Text.Lab.ShowParameters,
+        SheetPosition.Half => Text.Lab.ExpandParameters,
+        _ => Text.Lab.HideParameters,
+    };
+
+    /// <summary>Focuses the drawer's Close button: the drawer was opened from its toggle.</summary>
+    public ValueTask FocusCloseAsync() => _close.FocusAsync();
+
+    /// <summary>
+    /// Focuses the sheet's handle. Hidden on a tablet or a desktop, where focusing it does
+    /// nothing.
+    /// </summary>
+    public ValueTask FocusHandleAsync() => _handle.FocusAsync();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && RendererInfo.IsInteractive && OperatingSystem.IsBrowser())
+        {
+            _dismiss = TryDismiss;
+            ParameterDrawerRegistry.Shared.Register($"{IdPrefix}-params", _dismiss);
+        }
+    }
+
+    /// <summary>Unregisters the delegate this sheet registered; a newer one under the same id stays.</summary>
+    public void Dispose()
+    {
+        if (_dismiss is not null)
+        {
+            ParameterDrawerRegistry.Shared.Unregister($"{IdPrefix}-params", _dismiss);
+        }
+    }
+
+    // The registry's dismiss (spec Q-055, rule 1): false while closed, otherwise OnDismiss runs on
+    // the renderer's dispatcher and the call reports it handled.
+    private bool TryDismiss()
+    {
+        if (Position == SheetPosition.Closed)
+        {
+            return false;
+        }
+
+        _ = InvokeAsync(OnDismiss.InvokeAsync);
+        return true;
+    }
+
+    // Every event of this component goes to the island's callbacks, which render the island;
+    // this component never renders by itself (a key typed in a field renders nothing).
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem item, object? arg) => item.InvokeAsync(arg);
+
+    private Task OnKeyDown(KeyboardEventArgs args) =>
+        args.Key == "Escape" && Position != SheetPosition.Closed ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

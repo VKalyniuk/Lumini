@@ -1,0 +1,45 @@
+@* The P or Q pill inside a stage's SVG stand-in, for the prerender and the no-script view (FIN-03,
+   spec Q-042, rule 7): the shape of LabMeasureBadge and of the stage's drawMeasurePill
+   (lab-stage/core.js) - the letter at the chart caption size in the measure colour, centred on a
+   surface pill as tall as one caption line and at least as wide, with a 1px outline in the same
+   colour. X and Y are the pill's top-left corner in the SVG's user units; the sizes are the
+   canvas's at a 16px root. The kind that draws it decides where (Q-035). The pill is
+   aria-hidden: the chart's accessible name carries the measure (rule 8). *@
+
+<g data-measure-pill="@LabMeasureBadge.Letter(Measure)" aria-hidden="true">
+    <rect x="@F(X)" y="@F(Y)" width="@F(SizePx)" height="@F(SizePx)" rx="@F(SizePx / 2)" ry="@F(SizePx / 2)"
+          stroke-width="1" vector-effect="non-scaling-stroke" class="fill-surface @Stroke(Measure)" />
+    <text x="@F(X + (SizePx / 2))" y="@F(Y + (SizePx / 2))" text-anchor="middle" dominant-baseline="central"
+          font-size="@F(FontPx)" class="font-strong @Fill(Measure)">@LabMeasureBadge.Letter(Measure)</text>
+</g>
+
+@code {
+    /// <summary>The measure the pill stands for.</summary>
+    [Parameter, EditorRequired]
+    public LabMeasure Measure { get; set; }
+
+    /// <summary>The pill's left edge, in the SVG's user units.</summary>
+    [Parameter, EditorRequired]
+    public double X { get; set; }
+
+    /// <summary>The pill's top edge, in the SVG's user units.</summary>
+    [Parameter, EditorRequired]
+    public double Y { get; set; }
+
+    /// <summary>The letter's size: the chart caption size (0.8rem) at a 16px root.</summary>
+    public const double FontPx = 12.8;
+
+    /// <summary>
+    /// The pill's height and width: one caption line (TitleLeading 1.4), which a single letter and
+    /// its padding fit, as the canvas's pill.
+    /// </summary>
+    public const double SizePx = FontPx * 1.4;
+
+    // The outline and letter colours, as literal class strings so Tailwind's scanner sees them.
+    private static string Stroke(LabMeasure measure) => measure == LabMeasure.P ? "stroke-measure-p" : "stroke-measure-q";
+
+    private static string Fill(LabMeasure measure) => measure == LabMeasure.P ? "fill-measure-p" : "fill-measure-q";
+
+    // An SVG number: invariant, at most two decimals.
+    private static string F(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+}

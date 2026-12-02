@@ -1,0 +1,71 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB13's stage (spec Q-064, Page and island, Stage module): the joint scatter with its marginal
+   strips, then the slice histogram under it at full width. Until the stage module draws, they are
+   the inline SVG of Lab13StageSvg; once the module is loaded the island also renders the canvas in
+   the same box, hidden, and the module's first draw sets data-stage-live on the box
+   (data-lab-stage), which hides the SVG and shows the canvas, which draws them both (layout v15,
+   kind 15). Either is described by the readouts' summary (A11Y-05); one legend (Lab13StageLegend)
+   after both charts names every mark in groups, never by colour alone; its ellipses' and theory's
+   entries follow the drawn model's ellipses and slice theory flags (ShowLegend), refreshed alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab13Text, so the
+   module holds no copy of its own - exactly the list in the header of lab-stage/kinds/joint.js: the
+   scatter's axis titles, "{c} of {P} points beyond the chart's edges", the independent pair's
+   caption, the DEC-54 caption, the slice's heading "Y for X near {xc}", its axis titles, the theory
+   note outside the normal family and the empty slice's message. The legend starts under the
+   scatter's left edge: its y title's line, its y labels' column and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab13StageSvg Model="Model" DescribedBy="lab13-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab13.CanvasLabel"
+                aria-describedby="lab13-summary"
+                data-axis-x="@Text.Lab13.ScatterAxisX"
+                data-axis-y="@Text.Lab13.ScatterAxisY"
+                data-outside="@Text.Lab13.ScatterOutsideTemplate"
+                data-independent="@Text.Lab13.IndependentCaption"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-slice-heading="@Text.Lab13.SliceHeadingTemplate"
+                data-slice-axis-x="@Text.Lab13.SliceAxisX"
+                data-slice-axis-y="@Text.Lab13.SliceAxisY"
+                data-slice-note="@Text.Lab13.SliceTheoryUnavailable"
+                data-slice-empty="@Text.Lab13.SliceEmpty"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab13StageLegend @ref="_legend" Inset="@LegendInset" Ellipses="Model.HasEllipses" SliceTheory="Model.HasSliceTheory" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab13StageLegend? _legend;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab13ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The legend's left padding in rem, invariant: the scatter's inset - its y title's line, the y
+    // labels' column (the prerendered model's widest label) and two gaps (DS-20).
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab13StageSvg.YLabelChars(Model)).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Shows the legend's ellipses and theory entries as the drawn model's ellipses and slice theory
+    /// flags have them, by rendering the legend alone, without the island or this stage (spec Q-009,
+    /// rule 22).
+    /// </summary>
+    public void ShowLegend(bool ellipses, bool sliceTheory) => _legend?.Show(ellipses, sliceTheory);
+}

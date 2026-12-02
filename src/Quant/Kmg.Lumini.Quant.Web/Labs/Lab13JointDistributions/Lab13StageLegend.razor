@@ -1,0 +1,100 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB13's stage legend (spec Q-064, The joint chart, The slice chart): one, after both charts, in
+   labelled groups in chart order: "Scatter" (the dots, the dots in the slice in the highlight role,
+   the shaded slice band, the marginal histograms, and the dashed covariance ellipses only while
+   they are drawn), "Slice" (the sample bars in the highlight role, and the dashed theory density
+   only while it is drawn: the normal family). Meaning never by colour alone: each swatch draws its
+   real dot, stroke, fill or tint and is named. No newest-point entry. Only the ellipses' entry
+   (flag bit 2) and the theory's entry (flag bit 3) depend on the state; the island hands a change
+   of either over with Show, which renders this legend alone (as LAB09's). *@
+
+<figcaption class="mt-3 flex flex-col gap-2 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    <div data-legend-group="scatter" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab13.LegendScatterGroup</span>
+        <span data-legend="points" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-1 rounded-full bg-empirical/50"></span>
+            <span class="normal-case">@Text.Lab13.LegendPoints</span>
+        </span>
+        <span data-legend="slice-points" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-1 rounded-full bg-highlight"></span>
+            <span class="normal-case">@Text.Lab13.LegendSlicePoints</span>
+        </span>
+        <span data-legend="band" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 bg-highlight/15"></span>
+            <span class="normal-case">@Text.Lab13.LegendBand</span>
+        </span>
+        <span data-legend="marginals" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+            <span class="normal-case">@Text.Lab13.LegendMarginals</span>
+        </span>
+        @if (_ellipses)
+        {
+            <span data-legend="ellipses" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                <span class="normal-case">@Text.Lab13.LegendEllipses</span>
+            </span>
+        }
+    </div>
+    <div data-legend-group="slice" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab13.LegendSliceGroup</span>
+        <span data-legend="sample" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-highlight bg-highlight/55"></span>
+            <span class="normal-case">@Text.Lab13.LegendSample</span>
+        </span>
+        @if (_sliceTheory)
+        {
+            <span data-legend="theory" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                <span class="normal-case">@Text.Lab13.LegendTheory</span>
+            </span>
+        }
+    </div>
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private bool _ellipses;
+    private bool _sliceTheory;
+    private (bool Ellipses, bool SliceTheory)? _last;
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+
+    /// <summary>Whether the ellipses are drawn (flag bit 2), as of the stage's render: the ellipses' entry.</summary>
+    [Parameter]
+    public bool Ellipses { get; set; }
+
+    /// <summary>Whether the slice's theory density is drawn (flag bit 3), as of the stage's render: the theory's entry.</summary>
+    [Parameter]
+    public bool SliceTheory { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The parameters from a render of the stage are the ones Show already showed, unless the
+        // island re-opened from a new query.
+        if (_last != (Ellipses, SliceTheory))
+        {
+            _last = (Ellipses, SliceTheory);
+            _ellipses = Ellipses;
+            _sliceTheory = SliceTheory;
+        }
+    }
+
+    /// <summary>
+    /// Shows the ellipses' entry when <paramref name="ellipses"/> and the theory's entry when
+    /// <paramref name="sliceTheory"/>, and renders this legend alone when either changed.
+    /// </summary>
+    public void Show(bool ellipses, bool sliceTheory)
+    {
+        if (ellipses != _ellipses || sliceTheory != _sliceTheory)
+        {
+            _ellipses = ellipses;
+            _sliceTheory = sliceTheory;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+}

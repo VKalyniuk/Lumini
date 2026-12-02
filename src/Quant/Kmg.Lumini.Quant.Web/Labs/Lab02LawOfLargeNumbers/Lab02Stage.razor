@@ -1,0 +1,79 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB02's stage (spec Q-011, Page and island; DEC-50): both charts. Until the stage module draws,
+   they are the inline SVG of Lab02StageSvg - Running means over the smaller Error chart; once the
+   module is loaded the island also renders the canvas in the same box, hidden, and the module's
+   first draw sets data-stage-live on the box (data-lab-stage), which hides the SVG and shows the
+   canvas, which draws both charts and is named for both (Text.Lab02.StageChartsLabel, spec Q-025
+   F15). Either is described by the readouts' summary (A11Y-05); the
+   legend (Lab02StageLegend) names what each line and the band is, never by colour alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab02Text, so the
+   module holds no copy of its own (as LAB01's): the axis titles of both charts, the Error chart's
+   three messages (the n = 1 one, spec Q-027 DEC-203), the DEC-54 caption and the stage tag's templates (preview wide and narrow,
+   updating). The live stage draws the DEC-54 model without the caption (DEC-54; spec Q-011, open
+   questions), so data-caption is there for the module's caption flag only. The legend starts
+   under the plots' left edge: the y title's line, the shared y labels' column and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab02StageSvg Model="Model" DescribedBy="lab02-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab02.StageChartsLabel"
+                aria-describedby="lab02-summary"
+                data-axis-x="@Text.Lab02.RunningMeansAxisX"
+                data-axis-y="@Text.Lab02.RunningMeansAxisY"
+                data-error-axis-x="@Text.Lab02.ErrorAxisX"
+                data-error-axis-y="@Text.Lab02.ErrorAxisY"
+                data-error-all-zero="@Text.Lab02.ErrorAllZero"
+                data-error-undefined="@Text.Lab.ForUndefined(new NoFiniteMean())"
+                data-error-too-few="@Text.Lab02.TooFewObservations"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-tag-preview-wide="@Text.Lab02.PreviewTagWide"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab02StageLegend @ref="_legend" Model="Model" Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab02StageLegend? _legend;
+
+    /// <summary>The charts the SVG draws until the canvas takes over; the legend follows them.</summary>
+    [Parameter, EditorRequired]
+    public Lab02ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The legend's left padding in rem, invariant: the plots' inset with the shared y label column.
+    private string LegendInset
+    {
+        get
+        {
+            var chars = Model.YTicks().Concat(Model.ErrorYTicks())
+                .Select(tick => NumberFormat.Plain(tick).Length)
+                .DefaultIfEmpty(0)
+                .Max();
+            return Lab01ChartModel.PlotInsetRem(chars).ToString("0.###", CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>
+    /// Points the legend at the shown result's charts (<paramref name="model"/>), rendering the
+    /// legend alone when its entries changed - not the stage, whose SVG stays the one drawn before
+    /// the canvas (spec Q-009, rule 22).
+    /// </summary>
+    public void ShowLegend(Lab02ChartModel model) => _legend?.Show(model);
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <ItemGroup>
+    <!-- The code under test builds on ASP.NET Core routing/http abstractions. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+
+    <ProjectReference Include="..\..\..\src\Host\Kmg.Lumini.ServiceDefaults\Kmg.Lumini.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

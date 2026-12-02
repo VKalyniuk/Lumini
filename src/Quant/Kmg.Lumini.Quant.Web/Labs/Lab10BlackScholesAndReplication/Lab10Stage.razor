@@ -1,0 +1,169 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB10's stage (spec Q-035, Page and island, Stage module): the active tab's charts - on Price
+   the option value chart, on Monte Carlo the convergence chart over the distribution of S_T at full
+   width. Until the stage module draws, they are the inline SVG of Lab10StageSvg; once the module is
+   loaded the island also renders the canvas in the same box, hidden, and the module's first draw
+   sets data-stage-live on the box (data-lab-stage), which hides the SVG and shows the canvas,
+   which draws them (layout v11, kinds 10 and 11). Either is described by the readouts' summary
+   (A11Y-05); one legend (Lab10StageLegend) after the charts names every mark in groups, never by
+   colour alone.
+
+   The root figure is the tab strip's tabpanel (spec Q-042, rule 2): it takes the panel id,
+   role="tabpanel" and aria-labelledby the active tab, which the island hands over. The charts'
+   and the canvas's names begin with the measure's lead (rule 9, DEC-315): under Q on Price, the
+   measure's on Monte Carlo. They and the legend follow the drawn model; the island reports a
+   change of what is drawn with Show, which renders this stage alone (spec Q-009, rule 22).
+
+   The canvas carries every word the modules draw as a data attribute, from Text/Lab10Text, so
+   the modules hold no copy of their own - exactly the lists in the headers of
+   lab-stage/kinds/option-value.js and monte-carlo-pricing.js: the Price chart's heading, axis
+   titles, the "K" and "Ke⁻ʳᵀ" labels and its two captions; the convergence chart's heading, axis
+   titles, the price and Expected line labels, the P caption and the DEC-54 caption; the
+   distribution's heading, axis titles and no-diffusion caption, and the two counters (templates
+   whose {0} the module fills); on Hedging (spec Q-036) exactly the list in the header of
+   lab-stage/kinds/hedge.js: the five charts' headings, axis titles and captions by state (the
+   two "At t = {0} years" templates), the value row's line labels (the legend's names), "e", the
+   reference label and the disabled text. The legend starts under the main chart's left edge: its y title's
+   line, the y labels' column and two gaps. *@
+
+<figure id="@PanelId"
+        role="tabpanel"
+        aria-labelledby="@LabelledBy"
+        data-lab-stage
+        class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab10StageSvg Model="Model"
+                       IdPrefix="lab10"
+                       DescribedBy="lab10-summary"
+                       PriceChartLabel="@Text.Lab10.PriceChartLabel"
+                       ConvergenceChartLabel="@Text.Lab10.ConvergenceChartLabel(SvgMeasure)"
+                       DistributionChartLabel="@Text.Lab10.DistributionChartLabel(SvgMeasure)"
+                       HedgePriceChartLabel="@Text.Lab10.HedgePriceChartLabel"
+                       HedgeValueChartLabel="@Text.Lab10.HedgeValueChartLabel"
+                       HedgeDeltaChartLabel="@Text.Lab10.HedgeDeltaChartLabel"
+                       HedgeErrorChartLabel="@Text.Lab10.HedgeErrorChartLabel"
+                       SpreadChartLabel="@Text.Lab10.SpreadChartLabel" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@CanvasLabel"
+                aria-describedby="lab10-summary"
+                data-price-heading="@Text.Lab10.PriceHeading"
+                data-price-axis-x="@Text.Lab10.PriceAxisX"
+                data-price-axis-y="@Text.Lab10.PriceAxisY"
+                data-label-strike="@Lab10Text.StrikeLabel"
+                data-label-discounted-strike="@Lab10Text.DiscountedStrikeLabel"
+                data-price-caption-expired="@Text.Lab10.ExpiredCaption"
+                data-price-caption-no-diffusion="@Text.Lab10.NoDiffusionCaption"
+                data-convergence-heading="@Text.Lab10.ConvergenceHeading"
+                data-convergence-axis-x="@Text.Lab10.ConvergenceAxisX"
+                data-convergence-axis-y="@Text.Lab10.ConvergenceAxisY"
+                data-label-price="@Text.Lab10.PriceLineLabel"
+                data-label-expected="@Text.Lab10.ExpectedUnderP"
+                data-caption-measure-p="@Text.Lab10.UnderPCaption"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-distribution-heading="@Text.Lab10.DistributionHeading"
+                data-distribution-axis-x="@Text.Lab10.DistributionAxisX"
+                data-distribution-axis-y="@Text.Lab10.DistributionAxisY"
+                data-distribution-caption-no-diffusion="@Text.Lab10.TerminalNoDiffusionCaption"
+                data-counter-below="@Text.Lab10.BelowTemplate"
+                data-counter-above="@Text.Lab10.AboveTemplate"
+                data-hedge-price-heading="@Text.Lab10.HedgePriceHeading"
+                data-hedge-time-axis-x="@Text.Lab10.HedgeTimeAxisX"
+                data-hedge-price-axis-y="@Text.Lab10.HedgePriceAxisY"
+                data-hedge-value-heading="@Text.Lab10.HedgeValueHeading"
+                data-hedge-value-axis-y="@Text.Lab10.HedgeValueAxisY"
+                data-hedge-label-portfolio="@Text.Lab10.LegendHedgeValue"
+                data-hedge-label-model-value="@Text.Lab10.LegendModelValue"
+                data-hedge-label-error="@Lab10Text.HedgeErrorGapLabel"
+                data-hedge-delta-heading="@Text.Lab10.HedgeDeltaHeading"
+                data-hedge-delta-axis-y="@Text.Lab10.HedgeDeltaAxisY"
+                data-hedge-error-heading="@Text.Lab10.HedgeErrorHeading"
+                data-hedge-error-axis-x="@Text.Lab10.HedgeErrorAxisX"
+                data-hedge-error-axis-y="@Text.Lab10.HedgeErrorAxisY"
+                data-hedge-error-caption-before="@Text.Lab10.HedgeErrorCaptionBeforeTemplate"
+                data-hedge-error-caption-at="@Text.Lab10.HedgeErrorCaptionAtMaturity"
+                data-hedge-spread-heading="@Text.Lab10.SpreadHeading"
+                data-hedge-spread-axis-x="@Text.Lab10.SpreadAxisX"
+                data-hedge-spread-axis-y="@Text.Lab10.SpreadAxisY"
+                data-hedge-spread-caption-step-zero="@Text.Lab10.SpreadCaptionStart"
+                data-hedge-spread-caption-so-far="@Text.Lab10.SpreadCaptionSoFarTemplate"
+                data-hedge-spread-caption-at-maturity="@Text.Lab10.SpreadCaptionAtMaturity"
+                data-hedge-spread-caption-one-path="@Text.Lab10.NeedsTwoPaths"
+                data-hedge-spread-caption-reference="@Text.Lab10.SpreadCaptionReference"
+                data-hedge-label-reference="@Text.Lab10.SpreadReferenceLabel"
+                data-hedge-disabled="@Text.Lab10.HedgingDisabled"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab10StageLegend Inset="@LegendInset" Shows="_drawn" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab10ChartModel? _builtFor;
+    private Lab10StageLegend.State _drawn;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab10ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    /// <summary>The tabpanel's id, every tab's <c>aria-controls</c>.</summary>
+    [Parameter, EditorRequired]
+    public string PanelId { get; set; } = string.Empty;
+
+    /// <summary>The active tab's id: the tabpanel's <c>aria-labelledby</c>.</summary>
+    [Parameter, EditorRequired]
+    public string LabelledBy { get; set; } = string.Empty;
+
+    // The SVG's measure: the model's on Monte Carlo (the Price chart is always under Q).
+    private Lab10Measure SvgMeasure => Model.MonteCarlo?.Measure == LabMeasure.P ? Lab10Measure.P : Lab10Measure.Q;
+
+    // The canvas's name follows what the module drew last.
+    private string CanvasLabel => _drawn.Tab switch
+    {
+        Lab10Tab.Price => Text.Lab10.PriceCanvasLabel,
+        Lab10Tab.Hedging => Text.Lab10.HedgingCanvasLabel,
+        _ => Text.Lab10.MonteCarloCanvasLabel(_drawn.Measure == LabMeasure.P ? Lab10Measure.P : Lab10Measure.Q),
+    };
+
+    // The legend's left padding in rem, invariant: the main chart's inset - its y title's line, the
+    // y labels' column (the prerendered model's widest label) and two gaps (DS-20).
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab10StageSvg.YLabelChars(Model)).ToString("0.###", CultureInfo.InvariantCulture);
+
+    protected override void OnParametersSet()
+    {
+        // A new model from the island (the prerender, a re-open while not live): the legend and the
+        // canvas's name follow it until the module draws.
+        if (!ReferenceEquals(Model, _builtFor))
+        {
+            _builtFor = Model;
+            _drawn = Lab10StageLegend.State.Of(Model);
+        }
+    }
+
+    /// <summary>
+    /// Shows the legend and the canvas's name of what the module drew, rendering this stage alone
+    /// when it changed (spec Q-009, rule 22).
+    /// </summary>
+    public void Show(Lab10StageLegend.State drawn)
+    {
+        if (drawn != _drawn)
+        {
+            _drawn = drawn;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+}

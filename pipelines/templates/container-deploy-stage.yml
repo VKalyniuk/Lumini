@@ -1,0 +1,188 @@
+# Reusable deploy stage: promotes the single image built in the Build stage to
+# one environment. Loads the image archive artifact, pushes it to that
+# environment's registry (credentials from its Key Vault-linked variable group),
+# then deploys it to the self-hosted k3s cluster via Helm, behind the
+# environment's approval gate.
+#
+# Per-env registry model: the image is compiled once (Build stage) and pushed
+# per environment here. The runtime deploy runs `helm upgrade --install` of the
+# generic deploy/charts/lumini-service chart against k3s; the agent runs on the
+# same VM as k3s, so KUBECONFIG is the node-local file. See
+# docs/Selfhosted/01-K3s-Deployment.md.
+
+parameters:
+  - name: stageName
+    type: string
+  - name: displayName
+    type: string
+  - name: environmentSlug
+    type: string
+  - name: variableGroup
+    type: string
+  - name: deployEnvironment
+    type: string
+  # Helm release name (= service name, e.g. "customer") and target k8s namespace.
+  - name: releaseName
+    type: string
+  - name: namespace
+    type: string
+  - name: dependsOn
+    type: object
+    default: []
+
+stages:
+  - stage: ${{ parameters.stageName }}
+    displayName: ${{ parameters.displayName }}
+    dependsOn: ${{ parameters.dependsOn }}
+    variables:
+      # Key Vault-linked variable group: docker-registry-server/username/password
+      # resolve from the environment's vault at queue time (always secret).
+      - group: ${{ parameters.variableGroup }}
+    jobs:
+      - deployment: deploy
+        displayName: Deploy to ${{ parameters.environmentSlug }}
+        # ADO environment = the tier (dev/stg/prod), shared across services.
+        # Attach an approval/check there (typically stg/prod) to gate this deploy.
+        environment: ${{ parameters.deployEnvironment }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: container-image
+                  displayName: Download image archive
+
+                - script: docker load -i "$(Pipeline.Workspace)/container-image/$(imageArchive)"
+                  displayName: Load image
+
+                - script: |
+                    set -euo pipefail
+                    echo "$DOCKER_PASSWORD" | docker login "$DOCKER_SERVER" -u "$DOCKER_USERNAME" --password-stdin
+                    docker tag "$LOCAL_IMAGE" "$DOCKER_SERVER/$CONTAINER_REPOSITORY:$IMAGE_TAG"
+                    docker push "$DOCKER_SERVER/$CONTAINER_REPOSITORY:$IMAGE_TAG"
+                  displayName: Push image to ${{ parameters.environmentSlug }} registry
+                  env:
+                    DOCKER_SERVER: $(docker-registry-server)
+                    DOCKER_USERNAME: $(docker-registry-username)
+                    DOCKER_PASSWORD: $(docker-registry-password)
+                    LOCAL_IMAGE: $(containerRepository):$(imageTag)
+                    CONTAINER_REPOSITORY: $(containerRepository)
+                    IMAGE_TAG: $(imageTag)
+
+                # Deploy to k3s via Helm. The image was just pushed to this
+                # environment's registry above, and the node's registries.yaml
+                # lets k3s pull it. --wait blocks until pods pass their readiness
+                # probe, so a broken image fails the stage instead of crash-looping
+                # silently. KUBECONFIG is the node-local k3s file (agent runs on
+                # the same VM). See docs/Selfhosted/01-K3s-Deployment.md.
+                #
+                # Deliberately NOT --atomic. A failed rollout is still rolled back,
+                # but two steps below, AFTER the diagnostics step has read the pod.
+                # --atomic rolls back inside this command, which deletes the very
+                # pod that failed - so the diagnostics step arrives to find the
+                # healthy pod that survived and reports on that instead. That is
+                # how a crash-looping rollout once went unexplained. Nothing is
+                # exposed in the meantime: a rollout that never became ready never
+                # took traffic, and the previous pods keep serving until the
+                # rollback below.
+                - script: |
+                    set -euo pipefail
+                    helm upgrade --install "$RELEASE" deploy/charts/lumini-service \
+                      --namespace "$NS" --create-namespace \
+                      -f "deploy/values/$RELEASE-${{ parameters.environmentSlug }}.yaml" \
+                      --set image.repository="$DOCKER_SERVER/$CONTAINER_REPOSITORY" \
+                      --set image.tag="$IMAGE_TAG" \
+                      --wait --timeout 10m --debug
+                  displayName: Deploy to k3s (Helm)
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    RELEASE: ${{ parameters.releaseName }}
+                    NS: ${{ parameters.namespace }}
+                    DOCKER_SERVER: $(docker-registry-server)
+                    CONTAINER_REPOSITORY: $(containerRepository)
+                    IMAGE_TAG: $(imageTag)
+
+                # Runs BEFORE the rollback below, which is the whole point: the pod
+                # that failed is still there to be read. Everything is `|| true` so a
+                # missing object never hides the rest.
+                - script: |
+                    set -euo pipefail
+
+                    echo "##[group]Helm release"
+                    helm -n "$NS" status "$RELEASE" || true
+                    helm -n "$NS" history "$RELEASE" || true
+                    echo "##[endgroup]"
+
+                    echo "##[group]Kubernetes objects"
+                    kubectl -n "$NS" get deploy,rs,pods,svc -l app.kubernetes.io/name="$RELEASE" -o wide || true
+                    echo "##[endgroup]"
+
+                    echo "##[group]Recent namespace events"
+                    kubectl -n "$NS" get events --sort-by=.lastTimestamp | tail -n 80 || true
+                    echo "##[endgroup]"
+
+                    # The single most useful line when a container will not stay up:
+                    # `Error` with an exit code is the app throwing, `OOMKilled` is the
+                    # memory limit. Both are otherwise buried in `describe` output.
+                    echo "##[group]Why each container last stopped"
+                    cols=POD:.metadata.name
+                    cols=$cols,READY:.status.containerStatuses[*].ready
+                    cols=$cols,RESTARTS:.status.containerStatuses[*].restartCount
+                    cols=$cols,LAST:.status.containerStatuses[*].lastState.terminated.reason
+                    cols=$cols,EXIT:.status.containerStatuses[*].lastState.terminated.exitCode
+                    cols=$cols,WAITING:.status.containerStatuses[*].state.waiting.reason
+                    kubectl -n "$NS" get pods -l app.kubernetes.io/name="$RELEASE" -o custom-columns="$cols" || true
+                    echo "##[endgroup]"
+
+                    echo "##[group]Ingress"
+                    kubectl -n "$NS" get ingress -o wide || true
+                    echo "##[endgroup]"
+
+                    echo "##[group]Pod descriptions"
+                    kubectl -n "$NS" describe pods -l app.kubernetes.io/name="$RELEASE" || true
+                    echo "##[endgroup]"
+
+                    echo "##[group]Pod logs"
+                    for pod in $(kubectl -n "$NS" get pods -l app.kubernetes.io/name="$RELEASE" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
+                      echo "### $pod"
+                      kubectl -n "$NS" logs "$pod" --all-containers --tail=200 || true
+                      kubectl -n "$NS" logs "$pod" --all-containers --previous --tail=200 || true
+                    done
+                    echo "##[endgroup]"
+                  displayName: Collect k3s diagnostics on deploy failure
+                  condition: failed()
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    RELEASE: ${{ parameters.releaseName }}
+                    NS: ${{ parameters.namespace }}
+
+                # What --atomic used to do, moved after the diagnostics above so the
+                # evidence outlives the pod. Only reached when the deploy failed.
+                #
+                # A first install that never became ready has no earlier revision to
+                # return to; there is nothing to roll back to and nothing serving, so
+                # the failed release is left standing for somebody to look at rather
+                # than uninstalled behind their back.
+                #
+                # This step does not decide the stage: the deploy step already failed
+                # it. A rollback that itself fails is reported here and left red.
+                - script: |
+                    set -uo pipefail
+
+                    # Rows of the table output: a header plus one per revision. `-o json`
+                    # prints a single line, so grepping that would always count one.
+                    revisions=$(helm -n "$NS" history "$RELEASE" --max 20 2>/dev/null | tail -n +2 | wc -l)
+
+                    if [ "$revisions" -lt 2 ]; then
+                      echo "##[warning]No previous revision of '$RELEASE' to roll back to (first install). Leaving the failed release in place."
+                      exit 0
+                    fi
+
+                    echo "Rolling '$RELEASE' back to the previous revision."
+                    helm -n "$NS" rollback "$RELEASE" --wait --timeout 5m
+                  displayName: Roll back the failed release
+                  condition: failed()
+                  env:
+                    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+                    RELEASE: ${{ parameters.releaseName }}
+                    NS: ${{ parameters.namespace }}

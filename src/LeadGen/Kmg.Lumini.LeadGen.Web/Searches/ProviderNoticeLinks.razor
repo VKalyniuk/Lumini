@@ -1,0 +1,26 @@
+@inject ProviderNotices Notices
+
+@*
+    The public Terms of Use and Privacy Policy, linked from the shell on the sign-in and the
+    authenticated pages alike (spec LG-011, R7). Ordinary external links to the configured
+    addresses: nothing is embedded or loaded from them. A notice that is not validly configured
+    is not linked, and provider presentation is then unavailable (ProviderNotices).
+*@
+
+@if (Notices.TermsOfUseUrl is not null || Notices.PrivacyPolicyUrl is not null)
+{
+    <nav aria-label="@SearchMessages.NoticesLabel" class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+        @if (Notices.TermsOfUseUrl is { } terms)
+        {
+            <a href="@terms" target="@SearchLink.Target" rel="@SearchLink.Rel"
+               aria-label="@(SearchMessages.TermsOfUseLabel + SearchMessages.OpensInNewTab)"
+               class="underline hover:text-ink">@SearchMessages.TermsOfUseLabel</a>
+        }
+        @if (Notices.PrivacyPolicyUrl is { } privacy)
+        {
+            <a href="@privacy" target="@SearchLink.Target" rel="@SearchLink.Rel"
+               aria-label="@(SearchMessages.PrivacyPolicyLabel + SearchMessages.OpensInNewTab)"
+               class="underline hover:text-ink">@SearchMessages.PrivacyPolicyLabel</a>
+        }
+    </nav>
+}

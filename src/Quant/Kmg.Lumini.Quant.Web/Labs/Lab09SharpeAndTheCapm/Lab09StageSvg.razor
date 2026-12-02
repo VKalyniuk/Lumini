@@ -1,0 +1,719 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* LAB09's charts as inline SVG (spec Q-031, Stage module, The scatter, The risk decomposition, The
+   Security Market Line; question 15), drawn from a Lab09ChartModel built once per model (Q-012):
+   the scatter, the stage, then - side by side at a viewport of 768 px and up through Tailwind md:,
+   stacked at full width below (flex flex-col gap-6 md:grid md:grid-cols-2) - the risk
+   decomposition left and the Security Market Line right. It matches the stage module's CAPM kind
+   (lab-stage/kinds/capm.js, layout v10 kind 9), which takes over on the canvas, and mirrors its
+   drawing constants: the scatter's dots in the empirical role at 0.5, the newest in the highlight
+   role and larger, the SML's dots larger still, its theory ticks faint, the bars' systematic part
+   at 0.55 and the idiosyncratic part at 0.2.
+
+   Each full-form plot sits on the dot grid (ChartDotGrid, spec Q-056), none when compact.
+   The scatter (800 x 400, ticks in percent): the true line alpha + beta x
+   dashed theory and the OLS line solid empirical 2px - only when defined (flag bit 2) - each over
+   its own state's market range [XMin + SmlShift, XMax - RiskFree + SmlShift]; the first P points
+   as dots, a point beyond the axes not drawn, the newest (period P - 1) on top in the highlight
+   role. The points and lines are already shifted by R_f when raw returns are shown. The data are
+   clipped to the plot inflated by 3 units (the module's PlotClipPx). The caption row above the
+   plot, its height always reserved: Lab09ChartModel.ScatterCaption.
+
+   The risk decomposition (800 x 400, x [0, 2], y [0, DecompositionYMax] in (% per month)^2): its
+   heading and caption row (the sample bar's reason when it is undefined); the theory bar at 0.5
+   and the sample bar at 1.5, each 0.6 wide, the systematic part at the bottom and the
+   idiosyncratic part above it, outlined; "R² = {0}" (two decimals) above each bar; the bars' names
+   as the x labels. The Security Market Line (800 x 400): its heading and caption row; the line
+   SmlShift + beta m_x dashed theory over the x range; a faint theory tick at each SML asset's true
+   point; the five assets' dots (flag bit 4) and the studied asset's highlight dot, a point beyond
+   the axes not drawn.
+
+   As LAB08's (Lab08StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback. Chart
+   text is never in a viewBox (DEC-40), each tick label placed by a percentage and thinned without
+   script by container queries (ChartTickBands). Each chart's wrapper is an image (role img)
+   described by the readouts' summary (DescribedBy).
+
+   Compact is a card preview's stage (DEC-147): the scatter's points and both lines only, with no
+   grid, axes, ticks, labels, caption, small plots or legend.
+
+   The SVG stand-in's size (question 15): the scatter's circles inside one <g> carrying the class
+   and opacity, each <circle> holding only cx, cy and r in whole viewBox units (Q-029's rounding
+   rule); the lines keep two decimals. The canvas draws every point the same way. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @HeightText"
+         role="img"
+         aria-label="@Text.Lab09.StageChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @ScatterPlot(ClipId("scatter"), compact: true)
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @ScatterChart()
+        <div class="flex flex-col gap-6 md:grid md:grid-cols-2">
+            @DecompositionChart()
+            @SmlChart()
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab09ChartModel.ViewBoxWidth;
+    private const double Height = Lab09ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab09ChartModel.SmallPlotViewBoxHeight;
+    private const double Percent = Lab09ChartModel.Percent;
+    private const double PercentSquared = Lab09ChartModel.PercentSquared;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The dots' radii in whole viewBox units: the scatter's (lab-stage/kinds/capm.js CapmDotPx 3),
+    // the newest's (CapmNewestDotPx 5) on the 800-unit scatter, and the SML's (CapmSmlDotPx 5) on a
+    // small plot drawn at about half the width; the scatter dots' alpha (CapmDotAlpha).
+    private const string DotRadius = "2";
+    private const string NewestDotRadius = "3";
+    private const string SmlDotRadius = "5";
+    private const string DotAlpha = "0.5";
+
+    // The SML theory ticks' half width in viewBox units and alpha (CapmSmlTickHalfPx, CapmSmlTickAlpha).
+    private const double SmlTickHalf = 12;
+    private const string SmlTickAlpha = "0.5";
+
+    // The bars' fills (CapmSystematicAlpha, CapmIdiosyncraticAlpha) and the share's decimals (CapmShareDecimals).
+    private const string SystematicAlpha = "0.55";
+    private const string IdiosyncraticAlpha = "0.2";
+    private const int ShareDecimals = 2;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SmallHeightText = F(SmallHeight);
+
+    // The invariant texts of the whole numbers 0..800: every drawn dot's coordinate.
+    private static readonly string[] Units = Enumerable.Range(0, (int)Width + 1)
+        .Select(unit => unit.ToString(CultureInfo.InvariantCulture))
+        .ToArray();
+
+    private Lab09ChartModel? _builtFor;
+    private int _yChars;
+    private int _decompositionChars;
+    private int _smlChars;
+    private int _smallChars;
+    private string _yTitleLines = string.Empty;
+    private string _decompositionTitleLines = string.Empty;
+    private string _smlTitleLines = string.Empty;
+    private AxisText _scatterX = AxisText.Empty;
+    private AxisText _scatterY = AxisText.Empty;
+    private AxisText _decompositionX = AxisText.Empty;
+    private AxisText _decompositionY = AxisText.Empty;
+    private AxisText _smlX = AxisText.Empty;
+    private AxisText _smlY = AxisText.Empty;
+    private IReadOnlyList<double> _scatterXGrid = [];
+    private IReadOnlyList<double> _scatterYGrid = [];
+    private IReadOnlyList<double> _decompositionYGrid = [];
+    private IReadOnlyList<double> _smlXGrid = [];
+    private IReadOnlyList<double> _smlYGrid = [];
+    private SvgDot[] _dots = [];
+    private SvgDot? _newest;
+    private SvgLine? _trueLine;
+    private SvgLine? _olsLine;
+    private BarRect[] _systematicBars = [];
+    private BarRect[] _idiosyncraticBars = [];
+    private BarRect[] _barOutlines = [];
+    private ShareLabel[] _shares = [];
+    private SvgLine? _smlLine;
+    private SvgLine[] _smlTicks = [];
+    private SvgDot[] _smlDots = [];
+    private SvgDot? _studied;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab09ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the scatter's points and lines alone, with no text and no other chart.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab09</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab09";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        (_dots, _newest) = Dots(Model);
+        (_trueLine, _olsLine) = Lines(Model);
+        if (Compact)
+        {
+            return;
+        }
+
+        BuildScatterAxes(Model);
+        BuildDecomposition(Model);
+        BuildSml(Model);
+        _smallChars = Math.Max(_decompositionChars, _smlChars);
+        var smallLabelRem = _smallChars * Lab01ChartModel.CharRem;
+        _decompositionTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab09.DecompositionAxisY), smallLabelRem, SmallHeight / Width);
+        _smlTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab09.SmlAxisY(Model.ShowRaw)), smallLabelRem, SmallHeight / Width);
+    }
+
+    /// <summary>
+    /// The scatter's drawn dots of a model in whole viewBox units (question 15): every point within
+    /// the held axes but the newest, in period order, and the newest (period P - 1) when it is
+    /// within them; none under NoData.
+    /// </summary>
+    public static (SvgDot[] Dots, SvgDot? Newest) Dots(Lab09ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var count = model.NoData ? 0 : model.PointCount;
+        var dots = new List<SvgDot>(Math.Max(0, count - 1));
+        for (var t = 0; t < count - 1; t++)
+        {
+            if (model.IsPointInside(t))
+            {
+                dots.Add(DotAt(model.ViewX(model.PointX(t)), model.ViewY(model.PointY(t))));
+            }
+        }
+
+        SvgDot? newest = count > 0 && model.IsPointInside(count - 1)
+            ? DotAt(model.ViewX(model.PointX(count - 1)), model.ViewY(model.PointY(count - 1)))
+            : null;
+        return (dots.ToArray(), newest);
+    }
+
+    /// <summary>
+    /// The scatter's true line and - when defined (flag bit 2) - OLS line in viewBox units with two
+    /// decimals, each over its own state's market range [<see cref="Lab09ChartModel.LineFrom"/>,
+    /// <see cref="Lab09ChartModel.LineTo"/>]; null for a line that is not drawn.
+    /// </summary>
+    public static (SvgLine? True, SvgLine? Ols) Lines(Lab09ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return (
+            LineOf(model, model.TrueIntercept, model.TrueSlope),
+            model.HasOlsLine ? LineOf(model, model.OlsIntercept, model.OlsSlope) : null);
+    }
+
+    private static SvgLine? LineOf(Lab09ChartModel model, double intercept, double slope)
+    {
+        if (!double.IsFinite(intercept) || !double.IsFinite(slope))
+        {
+            return null;
+        }
+
+        var from = model.LineFrom;
+        var to = model.LineTo;
+        return new SvgLine(
+            F(Clamp(model.ViewX(from))), F(Clamp(model.ViewY(intercept + (slope * from)))),
+            F(Clamp(model.ViewX(to))), F(Clamp(model.ViewY(intercept + (slope * to)))));
+    }
+
+    /// <summary>
+    /// The width in characters of the scatter's y label column: the longest of its y labels, added
+    /// end labels included (DS-20, DEC-202).
+    /// </summary>
+    public static int YLabelChars(Lab09ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return YLabelChars(Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.YLabelTicks(), count: false));
+    }
+
+    private static int YLabelChars(params Lab02StageSvg.AxisLabels[] axes) =>
+        axes.SelectMany(axis => axis.Texts).Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    private void BuildScatterAxes(Lab09ChartModel model)
+    {
+        // Grid lines at the grid ticks, labels at the label ticks (DS-20); ticks are in percent.
+        _scatterXGrid = model.XTicks();
+        _scatterYGrid = model.YTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_scatterYGrid, model.YLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(_scatterXGrid, model.XLabelTicks(), count: false);
+        _yChars = YLabelChars(y);
+        var chars = _yChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _scatterY = AxisText.ForY(y, tick => model.ViewY(tick / Percent), Height, plotWidth);
+        _scatterX = AxisText.ForX(x, tick => model.ViewX(tick / Percent), plotWidth);
+        _yTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab09.ScatterAxisY(model.ShowRaw)), chars * Lab01ChartModel.CharRem, Height / Width);
+    }
+
+    private void BuildDecomposition(Lab09ChartModel model)
+    {
+        _decompositionYGrid = model.DecompositionYTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_decompositionYGrid, model.DecompositionYLabelTicks(), count: false);
+        _decompositionChars = YLabelChars(y);
+        var chars = _decompositionChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _decompositionY = AxisText.ForY(y, tick => model.DecompositionViewY(tick / PercentSquared), SmallHeight, plotWidth);
+        _decompositionX = new AxisText(
+            [Lab09ChartModel.TheoryBarCentre, Lab09ChartModel.SampleBarCentre],
+            [Text.Lab09.TheoryBar, Text.Lab09.SampleBar],
+            [Lab09ChartModel.TheoryBarCentre / Lab09ChartModel.DecompositionXMax * 100, Lab09ChartModel.SampleBarCentre / Lab09ChartModel.DecompositionXMax * 100],
+            [string.Empty, string.Empty]);
+
+        var systematic = new List<BarRect>(2);
+        var idiosyncratic = new List<BarRect>(2);
+        var outlines = new List<BarRect>(2);
+        var shares = new List<ShareLabel>(2);
+        var bars = new[]
+        {
+            (Centre: Lab09ChartModel.TheoryBarCentre, Systematic: model.TheorySystematic, Idiosyncratic: model.TheoryIdiosyncratic, Name: "theory"),
+            (Centre: Lab09ChartModel.SampleBarCentre, Systematic: model.HasSampleBar ? model.SampleSystematic : double.NaN,
+                Idiosyncratic: model.HasSampleBar ? model.SampleIdiosyncratic : double.NaN, Name: "sample"),
+        };
+        foreach (var bar in bars)
+        {
+            if (!double.IsFinite(bar.Systematic) || !double.IsFinite(bar.Idiosyncratic))
+            {
+                continue;
+            }
+
+            var x0 = Clamp(model.DecompositionViewX(bar.Centre - (Lab09ChartModel.BarWidth / 2)));
+            var x1 = Clamp(model.DecompositionViewX(bar.Centre + (Lab09ChartModel.BarWidth / 2)));
+            var total = bar.Systematic + bar.Idiosyncratic;
+            var middle = Clamp(model.DecompositionViewY(bar.Systematic));
+            var top = Clamp(model.DecompositionViewY(total));
+            var width = F(Math.Max(0, x1 - x0));
+            systematic.Add(new BarRect(F(x0), F(middle), width, F(Math.Max(0, SmallHeight - middle)), bar.Name));
+            idiosyncratic.Add(new BarRect(F(x0), F(top), width, F(Math.Max(0, middle - top)), bar.Name));
+            outlines.Add(new BarRect(F(x0), F(top), width, F(Math.Max(0, SmallHeight - top)), bar.Name));
+            if (total > 0)
+            {
+                var share = Math.Round(bar.Systematic / total, ShareDecimals, MidpointRounding.AwayFromZero);
+                shares.Add(new ShareLabel(
+                    Text.Lab09.BarRSquared(NumberFormat.Prose.Plain(share)),
+                    F(bar.Centre / Lab09ChartModel.DecompositionXMax * 100),
+                    F(Math.Clamp(top / SmallHeight, 0, 1) * 100),
+                    bar.Name));
+            }
+        }
+
+        _systematicBars = systematic.ToArray();
+        _idiosyncraticBars = idiosyncratic.ToArray();
+        _barOutlines = outlines.ToArray();
+        _shares = shares.ToArray();
+    }
+
+    private void BuildSml(Lab09ChartModel model)
+    {
+        _smlXGrid = model.SmlXTicks();
+        _smlYGrid = model.SmlYTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_smlYGrid, model.SmlYLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(_smlXGrid, model.SmlXLabelTicks(), count: false);
+        _smlChars = YLabelChars(y);
+        var chars = _smlChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _smlY = AxisText.ForY(y, tick => model.SmlViewY(tick / Percent), SmallHeight, plotWidth);
+        _smlX = AxisText.ForX(x, tick => model.SmlViewX(tick), plotWidth);
+
+        _smlLine = double.IsFinite(model.SmlSlope) && double.IsFinite(model.SmlShift)
+            ? new SvgLine(
+                F(Clamp(model.SmlViewX(model.SmlXMin))), F(Clamp(model.SmlViewY(model.SmlLineAt(model.SmlXMin)))),
+                F(Clamp(model.SmlViewX(model.SmlXMax))), F(Clamp(model.SmlViewY(model.SmlLineAt(model.SmlXMax)))))
+            : null;
+
+        var ticks = new List<SvgLine>(Lab09ChartModel.StudiedAssetIndex);
+        for (var i = 0; i < Lab09ChartModel.StudiedAssetIndex; i++)
+        {
+            var beta = model.SmlTrueBeta(i);
+            var mean = model.SmlLineAt(beta);
+            if (beta >= model.SmlXMin && beta <= model.SmlXMax && mean >= model.SmlYMin && mean <= model.SmlYMax)
+            {
+                var cx = model.SmlViewX(beta);
+                var cy = F(Clamp(model.SmlViewY(mean)));
+                ticks.Add(new SvgLine(F(Clamp(cx - SmlTickHalf)), cy, F(Clamp(cx + SmlTickHalf)), cy));
+            }
+        }
+
+        _smlTicks = ticks.ToArray();
+        var dots = new List<SvgDot>(Lab09ChartModel.StudiedAssetIndex);
+        for (var i = 0; i < Lab09ChartModel.StudiedAssetIndex; i++)
+        {
+            if (model.SmlPoint(i) is { } point)
+            {
+                dots.Add(SmlDotAt(model, point));
+            }
+        }
+
+        _smlDots = dots.ToArray();
+        _studied = model.SmlPoint(Lab09ChartModel.StudiedAssetIndex) is { } studied ? SmlDotAt(model, studied) : null;
+    }
+
+    private static SvgDot SmlDotAt(Lab09ChartModel model, (double Beta, double Mean) point) =>
+        new(W(model.SmlViewX(point.Beta)), W(model.SmlViewY(point.Mean)));
+
+    // A dot within the plot in whole viewBox units, from the cached invariant texts.
+    private static SvgDot DotAt(double x, double y) =>
+        new(Units[UnitIndex(x, Width)], Units[UnitIndex(y, Height)]);
+
+    private static int UnitIndex(double value, double max) =>
+        (int)Math.Clamp(Math.Round(double.IsFinite(value) ? value : 0, MidpointRounding.AwayFromZero), 0, max);
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // The scatter's full-form chart (DEC-40): the caption row, the y title, the y labels' column,
+    // the plot, the x labels and title.
+    private RenderFragment ScatterChart() => __builder =>
+    {
+        var yTitle = Text.Lab09.ScatterAxisY(Model.ShowRaw);
+        <div role="img"
+             aria-label="@Text.Lab09.StageChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="scatter"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <div data-scatter-captions class="relative col-start-3 row-start-1 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.ScatterCaption(Text.Lab, Text.Lab09) is { } caption)
+                    {
+                        <span data-scatter-caption data-caption="@(Model.HasCaption ? "above-level" : null)" class="absolute top-0 left-0 whitespace-nowrap">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-2 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                @YLabels(_scatterY, "col-start-2 row-start-2", $"width:{_yChars.ToString(CultureInfo.InvariantCulture)}ch")
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @ScatterPlot(ClipId("scatter"), compact: false)
+                    </svg>
+                </div>
+
+                @XLabels(_scatterX, "row-start-3")
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@Text.Lab09.ScatterAxisX(Model.ShowRaw)</span>
+            </div>
+        </div>
+    };
+
+    // The scatter's plot: the true line, the dots, the newest dot, the OLS line and the axes;
+    // compact without the axes.
+    private RenderFragment ScatterPlot(string clipId, bool compact) => @<text>
+        @Clip(clipId, Height)
+
+        <g clip-path="url(#@clipId)">
+            @if (_trueLine is { } trueLine)
+            {
+                <line data-true-line x1="@trueLine.X1" y1="@trueLine.Y1" x2="@trueLine.X2" y2="@trueLine.Y2" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                      class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+
+            @if (_dots.Length > 0)
+            {
+                <g data-dots fill-opacity="@DotAlpha" class="fill-empirical">
+                    @foreach (var dot in _dots)
+                    {
+                        <circle cx="@dot.Cx" cy="@dot.Cy" r="@DotRadius" />
+                    }
+                </g>
+            }
+
+            @if (_newest is { } newest)
+            {
+                <circle data-newest cx="@newest.Cx" cy="@newest.Cy" r="@NewestDotRadius" class="fill-highlight" />
+            }
+
+            @if (_olsLine is { } olsLine)
+            {
+                <line data-ols-line x1="@olsLine.X1" y1="@olsLine.Y1" x2="@olsLine.X2" y2="@olsLine.Y2" stroke-width="2" vector-effect="non-scaling-stroke"
+                      class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+            }
+        </g>
+
+        @if (!compact)
+        {
+            @Axes(Height, _scatterX.Ticks, _scatterY.Ticks, tick => Model.ViewX(tick / Percent), tick => Model.ViewY(tick / Percent))
+        }
+    </text>;
+
+    // The risk decomposition (question 5): the heading and caption rows, the y title, the y labels
+    // - narrow the pair's shared column, wide its own (md:) -, the plot with the shares over it,
+    // the bars' names as the x labels.
+    private RenderFragment DecompositionChart() => __builder =>
+    {
+        var clipId = ClipId("decomposition");
+        <div role="img"
+             aria-label="@Text.Lab09.DecompositionChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="decomposition"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab09.DecompositionHeading</span>
+                <div data-decomposition-captions class="relative col-start-3 row-start-2 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.DecompositionCaption(Text.Lab09) is { } note)
+                    {
+                        <span data-decomposition-caption class="absolute top-0 left-0 whitespace-nowrap">@note</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab09.DecompositionAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_decompositionTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab09.DecompositionAxisY))" />
+
+                @SmallYLabels(_decompositionY, _decompositionChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @foreach (var bar in _systematicBars)
+                            {
+                                <rect data-bar-part="systematic" data-bar="@bar.Name" x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" stroke="none" fill-opacity="@SystematicAlpha" class="fill-empirical" />
+                            }
+
+                            @foreach (var bar in _idiosyncraticBars)
+                            {
+                                <rect data-bar-part="idiosyncratic" data-bar="@bar.Name" x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" stroke="none" fill-opacity="@IdiosyncraticAlpha" class="fill-empirical" />
+                            }
+
+                            @foreach (var bar in _barOutlines)
+                            {
+                                <rect data-bar-outline="@bar.Name" x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" fill="none" stroke-width="1" vector-effect="non-scaling-stroke"
+                                      class="stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, [], _decompositionY.Ticks, tick => Model.DecompositionViewX(tick), tick => Model.DecompositionViewY(tick / PercentSquared))
+                    </svg>
+
+                    @foreach (var share in _shares)
+                    {
+                        <span data-share="@share.Name" class="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap text-caption text-text-muted" style="left:@(share.Left)%;top:@(share.Top)%">@share.Text</span>
+                    }
+                </div>
+
+                @XLabels(_decompositionX, "row-start-4")
+            </div>
+        </div>
+    };
+
+    // The Security Market Line (question 5): the heading and caption rows, the y title, the y
+    // labels, the plot, the x labels and title.
+    private RenderFragment SmlChart() => __builder =>
+    {
+        var clipId = ClipId("sml");
+        var yTitle = Text.Lab09.SmlAxisY(Model.ShowRaw);
+        <div role="img"
+             aria-label="@Text.Lab09.SmlChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="sml"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab09.SmlHeading</span>
+                <div data-sml-captions class="relative col-start-3 row-start-2 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.SmlCaption(Text.Lab09) is { } note)
+                    {
+                        <span data-sml-caption class="absolute top-0 left-0 whitespace-nowrap">@note</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-3 row-span-2" Lines="@_smlTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                @SmallYLabels(_smlY, _smlChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_smlLine is { } line)
+                            {
+                                <line data-sml-line x1="@line.X1" y1="@line.Y1" x2="@line.X2" y2="@line.Y2" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                                      class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+
+                            @if (_smlTicks.Length > 0)
+                            {
+                                <g data-sml-ticks stroke-width="1" stroke-opacity="@SmlTickAlpha" class="stroke-theory">
+                                    @foreach (var tick in _smlTicks)
+                                    {
+                                        <line x1="@tick.X1" y1="@tick.Y1" x2="@tick.X2" y2="@tick.Y2" vector-effect="non-scaling-stroke" />
+                                    }
+                                </g>
+                            }
+
+                            @if (_smlDots.Length > 0)
+                            {
+                                <g data-sml-dots class="fill-empirical">
+                                    @foreach (var dot in _smlDots)
+                                    {
+                                        <circle cx="@dot.Cx" cy="@dot.Cy" r="@SmlDotRadius" />
+                                    }
+                                </g>
+                            }
+
+                            @if (_studied is { } studied)
+                            {
+                                <circle data-studied cx="@studied.Cx" cy="@studied.Cy" r="@SmlDotRadius" class="fill-highlight" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _smlX.Ticks, _smlY.Ticks, tick => Model.SmlViewX(tick), tick => Model.SmlViewY(tick / Percent))
+                    </svg>
+                </div>
+
+                @XLabels(_smlX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab09.SmlAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A y labels' column at placement, sized by style.
+    private static RenderFragment YLabels(AxisText axis, string placement, string style) => __builder =>
+    {
+        <div class="relative @placement font-mono text-xs text-text-muted" style="@style">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A small plot's y labels' column: narrow the pair's shared width (the wider of both label
+    // sets), so the two plots' x axes line up; wide (md:) its own.
+    private RenderFragment SmallYLabels(AxisText axis, int ownChars) => __builder =>
+    {
+        <div class="relative col-start-2 row-start-3 w-(--quant-ylabels) font-mono text-xs text-text-muted md:w-(--quant-ylabels-wide)"
+             style="--quant-ylabels:@(_smallChars.ToString(CultureInfo.InvariantCulture))ch;--quant-ylabels-wide:@(ownChars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A plot's x labels' row at row.
+    private static RenderFragment XLabels(AxisText axis, string row) => __builder =>
+    {
+        <div class="relative col-start-3 @row mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    // A coordinate in whole viewBox units: clamped, rounded, invariant, never "-0" and never the
+    // current culture's minus sign.
+    private static string W(double value) =>
+        ((long)Math.Round(Clamp(value))).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>One dot's centre in whole viewBox units, formatted invariant.</summary>
+    public readonly record struct SvgDot(string Cx, string Cy);
+
+    /// <summary>One line's ends in viewBox units with two decimals, formatted invariant.</summary>
+    public readonly record struct SvgLine(string X1, string Y1, string X2, string Y2);
+
+    // One bar part's rect attributes, formatted, and its bar's name.
+    private readonly record struct BarRect(string X, string Y, string Width, string Height, string Name);
+
+    // One share label: its text, its left and top in percent of the plot, its bar's name.
+    private readonly record struct ShareLabel(string Text, string Left, string Top, string Name);
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the plot and their visibility classes, thinned at ChartTickBands'
+    // floors with the plot's width in rem for a container width (Lab08StageSvg's).
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

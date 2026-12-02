@@ -1,0 +1,72 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB03's stage (spec Q-014, Page and island, Stage module; DEC-70): both charts. Until the stage
+   module draws, they are the inline SVG of Lab03StageSvg - the histogram of means over the smaller
+   Source chart; once the module is loaded the island also renders the canvas in the same box,
+   hidden, and the module's first draw sets data-stage-live on the box (data-lab-stage), which
+   hides the SVG and shows the canvas, which draws both charts (layout v4, kind 3). Either is
+   described by the readouts' summary (A11Y-05); the legend (Lab03StageLegend) names what the bars,
+   the curve and the Source chart are, never by colour alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab03Text, so the
+   module holds no copy of its own (spec Q-014, open question 14): the histogram's x titles under Z
+   and under raw means, the y titles (density; probability mass for a discrete source's chart), the
+   Source chart's x title, the DEC-54 caption (the main histogram only) and the stage tag's
+   templates (preview wide and narrow, updating). The legend starts under the plots' left edge: the
+   y title's line, the shared y labels' column and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab03StageSvg Model="Model" DescribedBy="lab03-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@CanvasLabel"
+                aria-describedby="lab03-summary"
+                data-axis-x="@Text.Lab03.ZAxisX"
+                data-axis-x-raw="@Text.Lab03.RawAxisX"
+                data-axis-density="@Text.Lab03.HistogramAxisY"
+                data-axis-mass="@Text.Lab03.SourceAxisYProbabilityMass"
+                data-source-axis-x="@Text.Lab03.SourceAxisX"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-tag-preview-wide="@Text.Lab03.PreviewTagWide"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab03StageLegend @ref="_legend" Model="Model" Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab03StageLegend? _legend;
+
+    /// <summary>The charts the SVG draws until the canvas takes over; the legend follows them.</summary>
+    [Parameter, EditorRequired]
+    public Lab03ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The canvas draws both charts in either view: its name is true in every state; the
+    // readouts' summary describes what it shows (A11Y-05; spec Q-014, Accessible names).
+    private string CanvasLabel => Text.Lab03.CanvasLabel;
+
+    // The legend's left padding in rem, invariant: the plots' inset with the shared y label column.
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Model.YLabelChars()).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Points the legend at the shown result's charts (<paramref name="model"/>), rendering the
+    /// legend alone when its entries changed - not the stage, whose SVG stays the one drawn before
+    /// the canvas (spec Q-009, rule 22).
+    /// </summary>
+    public void ShowLegend(Lab03ChartModel model) => _legend?.Show(model);
+}

@@ -1,0 +1,82 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB04's stage (spec Q-017, Page and island, Stage module; DEC-86, DEC-92): all three charts -
+   the interval stack, then Running coverage and Estimator bias under it, side by side from a
+   768 px viewport and stacked below. Until the stage module draws, they are the inline SVG of
+   Lab04StageSvg; once the module is loaded the island also renders the canvas in the same box,
+   hidden, and the module's first draw sets data-stage-live on the box (data-lab-stage), which
+   hides the SVG and shows the canvas, which draws all three (layout v5, kind 4). Either is
+   described by the readouts' summary (A11Y-05); one legend (Lab04StageLegend) after all three
+   charts names every mark in three groups, never by colour alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab04Text, so the
+   module holds no copy of its own (spec Q-017, Canvas words; names settled in task 4): the stack's
+   x and y titles, the coverage and bias plots' x and y titles and their headings, "miss", "μ",
+   "1 − α", the four bias end labels, the subset note's template "Last 100 of {0} intervals" (the
+   module fills {0}), the DEC-54 caption (the stack only) and the stage tag's templates (preview
+   wide and narrow, updating). The legend starts under the stack plot's left edge: the y title's
+   line and two gaps (the stack has no y labels). *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab04StageSvg Model="Model" DescribedBy="lab04-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab04.CanvasLabel"
+                aria-describedby="lab04-summary"
+                data-axis-x="@Text.Lab04.StackAxisX"
+                data-axis-y="@Text.Lab04.StackAxisY"
+                data-coverage-axis-x="@Text.Lab04.CoverageAxisX"
+                data-coverage-axis-y="@Text.Lab04.CoverageAxisY"
+                data-bias-axis-x="@Text.Lab04.BiasAxisX"
+                data-bias-axis-y="@Text.Lab04.BiasAxisY"
+                data-coverage-heading="@Text.Lab04.CoverageHeading"
+                data-bias-heading="@Text.Lab04.BiasHeading"
+                data-label-miss="@Text.Lab04.MissLabel"
+                data-label-mu="@Lab04Text.MuLabel"
+                data-label-nominal="@Lab04Text.NominalLabel"
+                data-label-unbiased="@Lab04Text.UnbiasedEndLabel"
+                data-label-biased="@Lab04Text.BiasedEndLabel"
+                data-label-sigma-squared="@Lab04Text.VarianceEndLabel"
+                data-label-biased-target="@Lab04Text.BiasedExpectationEndLabel"
+                data-subset-note="@Text.Lab04.SubsetNoteTemplate"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-tag-preview-wide="@Text.Lab04.PreviewTagWide"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab04StageLegend @ref="_legend" Model="Model" Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab04StageLegend? _legend;
+
+    // The legend's left padding in rem, invariant: the stack plot's inset - its y title's line and
+    // two gaps, no y label column.
+    private static readonly string LegendInset =
+        Lab01ChartModel.PlotInsetRem(0).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>The charts the SVG draws until the canvas takes over; the legend follows them.</summary>
+    [Parameter, EditorRequired]
+    public Lab04ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    /// <summary>
+    /// Points the legend at the shown result's charts (<paramref name="model"/>), rendering the
+    /// legend alone when its entries changed - not the stage, whose SVG stays the one drawn before
+    /// the canvas (spec Q-009, rule 22).
+    /// </summary>
+    public void ShowLegend(Lab04ChartModel model) => _legend?.Show(model);
+}

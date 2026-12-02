@@ -1,0 +1,31 @@
+# PR build validation for the Notifications service (email, spec 023); its CD is
+# pipelines/notifications.yml. Build + test only (no image, no deploy). Attached to main as a branch-policy build validation (Terraform:
+# terraform/azure-devops/project), so a PR touching Notifications' code — or the
+# shared code it compiles against — can only merge once this is green.
+#
+# Both triggers are off: the build-validation policy queues this pipeline, not
+# the YAML triggers. Leaving `pr` enabled would double-run it on every PR.
+
+trigger: none
+pr: none
+
+# Selfhosted agent on Sharpminds VM. Scale the pool (parallel jobs / scale-set
+# agents) as more services add their own CI — PRs serialize on a single agent.
+pool:
+  name: SH-Ubuntu
+
+variables:
+  # The Api is the composition root; building it pulls in the Application/Domain
+  # layers and the referenced SDKs/BuildingBlocks.
+  - name: apiProject
+    value: src/Notifications/Kmg.Lumini.Notifications.Api/Kmg.Lumini.Notifications.Api.csproj
+
+steps:
+  - template: steps/dotnet-ci.yml
+    parameters:
+      project: $(apiProject)
+      # The zone in pipelines/test-zones.json, which maps it to its own tests and the
+      # shared groups it compiles against (BuildingBlocks, ServiceDefaults, ...). On a
+      # PR its own tests always run and a shared group's only when the PR changes that
+      # group; see steps/dotnet-test.yml.
+      zone: Notifications

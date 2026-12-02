@@ -1,0 +1,923 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using System.Security.Cryptography
+@implements ILabStage
+@implements IAsyncDisposable
+@inject NavigationManager Navigation
+
+@* LAB01's island (spec Q-006, Page and island): rendered by the Distributions page with
+   InteractiveWebAssembly and prerender. Its root elements are siblings inside the page's grid,
+   each taking a named grid area, so the Share button sits in the title row beside the page's
+   static h1. The DOM order is the reading order (WCAG 1.3.2): Share (with the tablet's
+   "Parameters" toggle), the paper section
+   (LabPaper, spec Q-049, DEC-420: the year, the essay and Pearson's 1895 memoir cited as plain text, static, the
+   island's second root so it is prerendered and shown without script), notices, stage, the parameter panel, the playback bar (the dock), readouts, What you see, Theory, Try this; the page's static Caveats follow.
+
+   Layout (spec Q-006, Layout; app.css): the panel and the playback bar share one wrapper, the
+   dock. From 768 px it is display: contents and its children take their own places - from
+   1200 px the panel in a column right of the stage with the readouts under it, from 768 px the
+   panel in a right-side drawer and the readouts under the stage. Below 768 px the dock is pinned
+   to the bottom: the parameter sheet over the playback bar. Its data-sheet attribute carries
+   the drawer's or sheet's position (ParameterSheet); focus moves into the drawer when its toggle
+   opens it and back to the toggle - or the sheet's handle - when Escape or Close closes it.
+
+   Prerender (!RendererInfo.IsInteractive): the query opens a session, its snapshot is drawn as
+   inline SVG, the readouts as text, the link's notices as banners, and every control is disabled.
+
+   Interactive: the first render shows the same SVG; after it the stage module is imported
+   (JSHost.ImportAsync), which renders the canvas in the stage box, and the next render starts
+   the module's stage on it with Keyboard routing. The island is the stage (ILabStage): the
+   module calls Frame every animation frame while it asks for more, and Frame advances
+   playback, fills the run a slice at a time and draws through Lab01StageFrame (spec Q-009): a
+   provisional view during a continuous move, otherwise the last complete view until the new one
+   is ready. The readouts, the Theory block, the stage legend and the playback bar text follow
+   the session's shown result with its own parameters (Lab01Session.Shown, rule 16), each
+   refreshed alone, when ReadoutCadence says: at most 10 times a second during playback and
+   during a continuous move, and at once on the first complete frame after a change or a release
+   (rule 15). The address bar follows UrlSyncPolicy. If the module cannot load or start, the SVG
+   stays and the start failure notice shows, and every control stays disabled.
+
+   Every control acts once the stage is live, and no control renders the island (spec Q-009,
+   rule 22): each reaches it through a plain delegate (not an EventCallback), so only the child
+   that shows the input renders - a slider drag or a held slider key (Repeat+, rule 23) that
+   slider, a click on a segmented option, a preset or Reset the panel, the playback buttons, New
+   seed, the typed seed and the scrubber the playback bar; Try this renders nothing itself and
+   the island refreshes the panel and the bar; a keyboard shortcut refreshes the bar. A pointer
+   drag or a held key of a Model parameter or bins is a continuous move, until its release
+   (DragEnd, SliderKeyEnd); an n drag holds. Share, Copy, Dismiss, the sheet toggle and the
+   speed still render the island. On each readouts update the readouts roll as the change allows
+   (Lab01ReadoutRoll) and their final values go to ReadoutAnnouncer, whose text the readouts'
+   live region shows at most once a second; nothing is announced during a drag of any kind, and
+   a provisional result never is. *@
+
+@* The island's text in the page's language (spec Q-059, R13): children take it as a cascading
+   parameter. The markup inside keeps its indentation. *@
+<CascadingValue Value="Text" IsFixed="true">
+<LabHeader @ref="_header"
+           IdPrefix="lab01"
+           Disabled="!_stageLive"
+           OnShare="ShareAsync"
+           Feedback="@_shareFeedback"
+           FallbackUrl="@_shareFallback"
+           OnFallbackClosed="() => _shareFallback = null"
+           ParametersOpen="_sheet.IsOpen"
+           ToggleDisabled="!RendererInfo.IsInteractive"
+           OnToggleParameters="ToggleParameters" />
+<LabPaper Entry="Text.Lab01.Paper" />
+@{ _noticesPartial = _session.IsPartial; }
+<LabNotices @ref="_noticesRow" Notices="Notices" Disabled="Disabled" OnDismiss="Dismiss" />
+<Lab01Stage @ref="_stage" Model="_model" Discrete="_shown.Snapshot.IsDiscrete" CanvasId="@(_moduleLoaded ? CanvasId : null)" />
+<div class="quant-lab-dock" data-sheet="@SheetName">
+    <LabParameterSheet @ref="_sheetFrame"
+                       IdPrefix="lab01"
+                       Position="_sheet.Position"
+                       Disabled="!RendererInfo.IsInteractive"
+                       OnCycle="CycleSheet"
+                       OnClose="CloseSheet"
+                       OnDismiss="() => _sheet.Close()">
+        <Lab01Panel @ref="_panel"
+                    Session="_session"
+                    Disabled="Disabled"
+                    OnChoice="Choose"
+                    OnPreset="ApplyPreset"
+                    OnReset="Reset"
+                    OnDrag="Drag"
+                    OnDragEnd="DragEnd"
+                    OnTyped="ApplyTyped" />
+    </LabParameterSheet>
+    <LabPlaybackBar @ref="_playbackBar"
+                    IdPrefix="lab01"
+                    Playback="_session.Playback"
+                    CurrentSeed="_currentSeed"
+                    ProgressText="ProgressText"
+                    Loading="!RendererInfo.IsInteractive"
+                    Live="_stageLive"
+                    OnSpeed="SetSpeed"
+                    OnScrub="Scrub"
+                    OnScrubEnd="ScrubEnd"
+                    OnTypedSeed="ApplyTypedSeed"
+                    OnPlayPause="PlayPause"
+                    OnStep="Step"
+                    OnRestart="Restart"
+                    OnRunToEnd="RunToEnd"
+                    OnCopySeed="CopySeedAsync"
+                    OnNewSeed="NewSeed"
+                    SeedFeedback="@_seedFeedback"
+                    SeedFallback="@_seedFallback"
+                    OnSeedFallbackClosed="() => _seedFallback = null" />
+</div>
+<Lab01Readouts @ref="_readouts" Snapshot="_shown.Snapshot" Parameters="_shown.Parameters" />
+<div class="quant-lab-explain [grid-area:explain]">
+    <Lab01WhatYouSee />
+    <Lab01Theory @ref="_theory" Distribution="_shown.Parameters.Distribution" />
+</div>
+<LabTryThis IdPrefix="lab01" Items="TryThisItems" Disabled="Disabled" OnTryThis="ApplyTryThis" />
+</CascadingValue>
+
+@code {
+    // The island's text in its page's language, cascaded to every component inside it (spec Q-060, R4).
+    private QuantText Text => QuantText.For(QuantLanguage.FromCode(Language));
+
+
+    /// <summary>The code of the page's language, whose text the island cascades (spec Q-059, R13).</summary>
+    [Parameter]
+    public string Language { get; set; } = "en";
+
+    // The canvas the stage module draws on.
+    private const string CanvasId = "lab01-stage-canvas";
+
+    // How long "Link copied" and "Seed copied" show.
+    private const int FeedbackMs = 2000;
+
+    // The playback failure reason when a frame threw: the module stops the stage.
+    private const string StageErrorReason = "stage-error";
+
+    // LAB01's experiments for Try this, in definition order.
+    private IReadOnlyList<(string Id, string Title, string Text)> TryThisItems =>
+        [.. Lab01.Definition.TryThis.Select(tryThis => (tryThis.Id, Text.Lab01.TryThisTitle(tryThis.Id), Text.Lab01.TryThisText(tryThis.Id)))];
+
+    // The playback bar's progress text: "k of n observations".
+    private Func<int, int, string> ProgressText => (progress, max) => Text.Lab01.ObservationsProgress(progress, max);
+
+    // The playback bar reads the seed at each of its own renders (New seed, a typed seed).
+    private readonly Func<Seed> _currentSeed;
+
+    private readonly List<UrlChange> _urlChanges = [];
+    private readonly UrlSyncPolicy _urlSync = new();
+    private readonly ReadoutAnnouncer _announcer = new();
+    private readonly ReadoutCadence _cadence = new();
+
+    // How the readouts move to the next state (Lab01ReadoutRoll): set by the newest change.
+    private ReadoutChange _readoutChange = ReadoutChange.Discrete;
+    private bool _readoutsRolling;
+
+    // A drag of any kind is under way - a slider, the scrubber, a held slider key: nothing is
+    // announced until it ends (spec Q-006; Q-009 rule 20).
+    private bool _dragging;
+
+    // The range slider whose held key (Repeat+) is moving it, until SliderKeyEnd (rule 23).
+    private string? _keyMoveId;
+    private Lab01Panel? _panel;
+    private LabHeader? _header;
+    private LabParameterSheet? _sheetFrame;
+    private readonly ParameterSheet _sheet = new();
+    private SheetFocus _sheetFocus;
+
+    private Lab01Session _session = null!;
+
+    // The result the readouts, the text alternative and the Theory block show, with its own
+    // parameters (rule 16): the session's shown result as of the last readouts refresh.
+    private Lab01Result _shown = null!;
+    private Lab01ChartModel _model = null!;
+    private Lab01StageFrame _frame = null!;
+    private Lab01Readouts? _readouts;
+    private Lab01Theory? _theory;
+    private Lab01Stage? _stage;
+    private LabPlaybackBar? _playbackBar;
+
+    private bool _moduleLoaded;
+    private bool _parametersSeen;
+    private bool _focusHeadingAfterRender;
+    private bool _stageLive;
+    private bool _startFailed;
+
+    // The notices row and what its last render showed, so a frame renders the row alone when a
+    // failure changes it, never the island (spec Q-054, rules 10 and 11).
+    private LabNotices? _noticesRow;
+    private bool _noticesPartial;
+    private bool _stageStopped;
+    private int _stageId;
+
+    private string? _shareFeedback;
+    private string? _shareFallback;
+    private int _shareFeedbackVersion;
+    private string? _seedFeedback;
+    private string? _seedFallback;
+    private int _seedFeedbackVersion;
+
+    /// <summary>The request's raw query string, without the leading <c>?</c>; null or empty for the defaults.</summary>
+    [Parameter]
+    public string? Query { get; set; }
+
+    public Lab01Lab()
+    {
+        _currentSeed = () => _session.Seed;
+    }
+
+    private Lab01Parameters Parameters => _session.Parameters;
+
+    // Every control is disabled until the stage is live: in the prerender, while the module
+    // loads, and for good when it could not start.
+    private bool Disabled => !_stageLive;
+
+    // Where focus goes after the next render, once the drawer or sheet opened or closed.
+    private enum SheetFocus
+    {
+        None,
+        Into,
+        Back,
+    }
+
+    private string SheetName => _sheet.Position switch
+    {
+        SheetPosition.Half => "half",
+        SheetPosition.Full => "full",
+        _ => "closed",
+    };
+
+    private IReadOnlyList<LabNotice> Notices =>
+        LabNotice.Shown(_session.Notices, _startFailed, _stageStopped, _session.IsPartial, noResult: false, Text.Lab);
+
+    protected override void OnInitialized()
+    {
+        _session = Lab01Session.Open(Text, Query);
+        _shown = _session.Shown;
+        _model = Lab01ChartModel.From(_shown.Snapshot, _shown.Parameters.YAxis);
+        _frame = new Lab01StageFrame(_session);
+    }
+
+    protected override void OnParametersSet()
+    {
+        // A navigation after the first parameter set moves focus to the h1 once this render is
+        // done (spec Q-053, F8); the first set follows OnInitialized and is no navigation.
+        _focusHeadingAfterRender = _focusHeadingAfterRender || _parametersSeen;
+        _parametersSeen = true;
+
+        // Every parameter set, a same-page navigation included: the session re-opens unless the
+        // query, opened, would format to its current canonical query (Lab01Session.Reopen, B2a);
+        // the h1 takes focus after the render either way (spec Q-053, F8).
+        if (!_session.Reopen(Query))
+        {
+            return;
+        }
+
+        // Not live: the session fills at once and the SVG, the readouts and the Theory block show
+        // the new result with this render. Live: they follow when its first complete frame draws.
+        if (!_stageLive)
+        {
+            _shown = _session.Shown;
+            _model = Lab01ChartModel.From(_shown.Snapshot, _shown.Parameters.YAxis);
+        }
+
+        // A URL write still pending from before the re-open would describe the old state (spec
+        // Q-012): drop it. Only a live stage's frame ever schedules one, so the module is loaded.
+        if (_stageLive && OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.CancelUrl();
+        }
+
+        _urlChanges.Clear();
+        _dragging = false;
+        _keyMoveId = null;
+        _readoutChange = ReadoutChange.Discrete;
+        _frame.RequestDraw();
+        Invalidate();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusHeadingAfterRender && _moduleLoaded && OperatingSystem.IsBrowser())
+        {
+            _focusHeadingAfterRender = false;
+            try
+            {
+                LabStageInterop.FocusHeading();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // The stage module did not load: focus stays where the browser leaves it.
+            }
+        }
+
+        if (_sheetFocus != SheetFocus.None)
+        {
+            var focus = _sheetFocus;
+            _sheetFocus = SheetFocus.None;
+            await MoveSheetFocusAsync(focus);
+        }
+
+        if (!RendererInfo.IsInteractive || !OperatingSystem.IsBrowser() || _startFailed)
+        {
+            return;
+        }
+
+        if (!_moduleLoaded)
+        {
+            if (!firstRender)
+            {
+                return;
+            }
+
+            try
+            {
+                await LabStageInterop.ImportAsync();
+                _moduleLoaded = true;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _startFailed = true;
+            }
+
+            StateHasChanged();
+            return;
+        }
+
+        if (_stageId != 0)
+        {
+            return;
+        }
+
+        // The canvas is rendered: start the stage on it.
+        _stageId = LabStageRegistry.Shared.Register(this);
+        try
+        {
+            LabStageInterop.Start(_stageId, CanvasId, (int)StageStartFlags.Keyboard);
+            _stageLive = true;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LabStageRegistry.Shared.Unregister(_stageId);
+            _stageId = 0;
+            _startFailed = true;
+        }
+
+        StateHasChanged();
+    }
+
+    /// <inheritdoc />
+    public bool Frame(double timestampMs, StageEnvironment environment)
+    {
+        try
+        {
+            var reducedMotion = environment.HasFlag(StageEnvironment.ReducedMotion);
+            foreach (var change in _urlChanges)
+            {
+                _urlSync.Report(change, timestampMs);
+            }
+
+            _urlChanges.Clear();
+
+            var wasPlaying = _session.Playback.State == PlaybackState.Playing;
+            var step = _frame.Step(timestampMs, environment, Draw);
+            var playing = _session.Playback.State == PlaybackState.Playing;
+            if (wasPlaying && _session.Playback.State == PlaybackState.Completed)
+            {
+                _urlSync.Report(UrlChange.Completed, timestampMs);
+            }
+
+            // The readouts follow a drawn result (spec Q-009, rule 15): a frame that drew the
+            // shown result, final or provisional - not a hold's Updating re-pack, which draws the
+            // held view again with nothing new to read.
+            var drewResult = step.Drew && step.View is FillView.Final or FillView.Provisional;
+            var decision = _cadence.Decide(new ReadoutFrame(
+                timestampMs,
+                drewResult,
+                _session.IsProvisional,
+                _session.IsContinuousMove,
+                playing,
+                reducedMotion));
+            if (decision.Refresh)
+            {
+                // The shown result with its own parameters (rule 16): during a hold the held one.
+                _shown = _session.Shown;
+                var snapshot = _shown.Snapshot;
+
+                // No roll during playback (a frame that completed it included) or a drag.
+                var change = playing || wasPlaying ? ReadoutChange.Playback : _readoutChange;
+                _readoutsRolling = _readouts?.Update(snapshot, _shown.Parameters, timestampMs, change, reducedMotion) ?? false;
+                _theory?.Show(_shown.Parameters.Distribution);
+                _stage?.ShowDistribution(snapshot.IsDiscrete);
+
+                // The live region gets final values only (rule 20): never a provisional result,
+                // and nothing during a drag of any kind, but at its end.
+                if (decision.Announce && !_dragging)
+                {
+                    _announcer.Report(
+                        Text.Lab01.ReadoutAnnouncement(snapshot, _shown.Parameters.SampleSize),
+                        snapshot.IsProvisional);
+                    if (_readoutChange == ReadoutChange.Drag)
+                    {
+                        _readoutChange = ReadoutChange.Discrete;
+                    }
+                }
+
+                _playbackBar?.Refresh();
+            }
+            else if (_readoutsRolling)
+            {
+                _readoutsRolling = _readouts?.Tick(timestampMs) ?? false;
+            }
+
+            if (_announcer.Poll(timestampMs) is { } announcement)
+            {
+                _readouts?.Announce(announcement);
+            }
+
+            if (_urlSync.ShouldWrite(timestampMs) && OperatingSystem.IsBrowser())
+            {
+                LabStageInterop.ReplaceUrl(_session.CanonicalQuery);
+            }
+
+            // A refresh still owed keeps the frames coming, except after a failed step: its
+            // provisional result never completes, and a failure keeps no idle loop (rule 14).
+            var keepRunning = step.KeepRunning || playing || (_cadence.IsPending && !_session.IsPartial) || _readoutsRolling
+                || _announcer.IsPending || _urlSync.IsPending;
+
+            // A failure that began or ended in this frame changes the notices row alone (spec Q-054, rule 10).
+            if (_noticesPartial != _session.IsPartial)
+            {
+                _noticesPartial = _session.IsPartial;
+                _noticesRow?.Show(Notices);
+            }
+
+            // One render of the readouts for the frame's update, roll tick or both (spec Q-012, rule 2).
+            _readouts?.Flush();
+            return keepRunning;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The module stops this stage on the rethrown error; the session shows Failed.
+            _session.Playback.Fail(StageErrorReason);
+            _playbackBar?.Refresh();
+            _stageStopped = true;
+            _noticesRow?.Show(Notices);
+            _readouts?.Flush();
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool Shortcut(string key, string focusKind)
+    {
+        if (!_stageLive || !ShortcutPolicy.Applies(key, focusKind))
+        {
+            return false;
+        }
+
+        switch (key[(key.LastIndexOf('+') + 1)..])
+        {
+            case ShortcutPolicy.Space:
+                PlayPause();
+                break;
+            case ShortcutPolicy.ArrowRight:
+                Step();
+                break;
+            case ShortcutPolicy.Home:
+                Restart();
+                break;
+            case ShortcutPolicy.End:
+                RunToEnd();
+                break;
+            default:
+                return false;
+        }
+
+        // A key from the module, not a Blazor event: render the playback bar alone by hand
+        // (spec Q-009, rule 22); the rest follows from the frames.
+        _playbackBar?.Refresh();
+        return true;
+    }
+
+    /// <inheritdoc />
+    public bool SliderKey(string parameterId, string key)
+    {
+        // A held key arrives as "Repeat+<key>" (spec Q-009, rule 23). A segmented control ignores
+        // the flag - every press is discrete; on a range slider a repeat takes the drag path.
+        (key, var repeat) = Lab01Controls.SplitRepeat(key);
+        var parameter = Lab01.Definition.Parameters.FirstOrDefault(p => p.Id == parameterId);
+        if (!_stageLive || parameter is null || !Lab01.Definition.Applies(parameterId, _session.Values))
+        {
+            return false;
+        }
+
+        var current = _session.Values[parameterId];
+
+        // A segmented control's radio: an arrow checks the next or previous option and focus
+        // follows it; Home and End are left to the shortcuts.
+        if (parameter.Kind == Kmg.Lumini.Quant.LabEngine.Parameters.ParameterKind.Choice)
+        {
+            if (Lab01Controls.NextChoice((int)current, parameter.Choices.Count, key) is not { } choice)
+            {
+                return false;
+            }
+
+            if (choice != (int)current && _session.ApplyParameter(parameterId, choice).Applied)
+            {
+                Changed(UrlChange.Settled);
+            }
+
+            // Only the panel renders (rule 22); its render moves focus to the checked option.
+            _panel?.FocusChoice(parameterId);
+            _panel?.Refresh();
+            return true;
+        }
+
+        if (Lab01Controls.NextValue(parameterId, current, key) is not { } next)
+        {
+            return false;
+        }
+
+        // The Uniform stop: a key at the limit stops at the closest grid value keeping the gap.
+        var stop = StopAt(parameterId, current, next);
+
+        // A held key (a repeat) moves the slider as a drag does: a continuous move for a Model
+        // parameter or bins, a hold for n, until SliderKeyEnd. A single press is a discrete
+        // change. Either way only that slider renders (rules 22, 23).
+        if (Lab01Controls.KeyTakesDragPath(parameter.Kind, repeat))
+        {
+            _keyMoveId = parameterId;
+            if (stop.Value != current && _session.ApplyParameter(parameterId, stop.Value, drag: true).Applied)
+            {
+                Changed(UrlChange.Dragging);
+                _panel?.RefreshSlider(parameterId);
+            }
+        }
+        else if (stop.Value != current && _session.ApplyParameter(parameterId, stop.Value).Applied)
+        {
+            Changed(UrlChange.Settled);
+            _panel?.RefreshSlider(parameterId);
+        }
+
+        // The cue after the move (spec Q-025, CR-1): it records the values at the stop, so the
+        // render that follows keeps it, as on the drag path.
+        if (stop.AtLimit)
+        {
+            _panel?.Cue(parameterId);
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Ends the move a held key started on <paramref name="parameterId"/>'s slider, as a pointer
+    /// release does (spec Q-009, rules 8 and 23); ignored after a single press, or on another slider.
+    /// </remarks>
+    public bool SliderKeyEnd(string parameterId)
+    {
+        if (!_stageLive || !string.Equals(_keyMoveId, parameterId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _keyMoveId = null;
+        _session.SliderKeyEnd();
+        Changed(UrlChange.DragEnded);
+        return true;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _shareFeedbackVersion++;
+        _seedFeedbackVersion++;
+        if (_stageId != 0)
+        {
+            var id = _stageId;
+            _stageId = 0;
+            _stageLive = false;
+            LabStageRegistry.Shared.Unregister(id);
+            if (OperatingSystem.IsBrowser())
+            {
+                try
+                {
+                    LabStageInterop.Stop(id);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // The page is going away; the module may be gone with it.
+                }
+            }
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    // The tablet's "Parameters" toggle: opening moves focus into the drawer, closing keeps it on
+    // the toggle.
+    private void ToggleParameters()
+    {
+        if (_sheet.Toggle())
+        {
+            _sheetFocus = SheetFocus.Into;
+        }
+    }
+
+    // The phone sheet's handle: focus stays on it in every position.
+    private void CycleSheet() => _sheet.Cycle();
+
+    // Escape or the drawer's Close: focus goes back to what opened it.
+    private void CloseSheet()
+    {
+        if (_sheet.Close())
+        {
+            _sheetFocus = SheetFocus.Back;
+        }
+    }
+
+    // Each width shows one of the toggles; focusing a hidden one does nothing, so Back tries the
+    // tablet toggle and then the phone handle, and the visible one keeps focus.
+    private async Task MoveSheetFocusAsync(SheetFocus focus)
+    {
+        try
+        {
+            if (focus == SheetFocus.Into && _sheetFrame is not null)
+            {
+                await _sheetFrame.FocusCloseAsync();
+            }
+            else if (focus == SheetFocus.Back)
+            {
+                if (_header is not null)
+                {
+                    await _header.FocusToggleAsync();
+                }
+
+                if (_sheetFrame is not null)
+                {
+                    await _sheetFrame.FocusHandleAsync();
+                }
+            }
+        }
+        catch (JSException)
+        {
+            // The element went away before focus reached it: nothing to focus.
+        }
+    }
+
+    private void Draw(ReadOnlySpan<double> geometry, ReadOnlySpan<int> layout, Transition transition)
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.Draw(_stageId, geometry, layout, (int)transition);
+        }
+    }
+
+    // A change of the session: tell the address bar's policy at the next frame, note how the
+    // readouts move to it, and wake the stage. Every change but playback's own progress draws at
+    // once, also under reduced motion while playing (DEC-30).
+    private void Changed(UrlChange change)
+    {
+        _urlChanges.Add(change);
+        switch (change)
+        {
+            case UrlChange.Dragging:
+                _readoutChange = ReadoutChange.Drag;
+                _dragging = true;
+                break;
+            case UrlChange.DragEnded:
+                // The readouts show the drag's last values once more, without a roll, and
+                // announce them, on the first complete frame (the draw requested below; after a
+                // continuous move ReadoutCadence waits for it too).
+                _dragging = false;
+                break;
+            case UrlChange.PlaybackProgress:
+            case UrlChange.Paused:
+            case UrlChange.Completed:
+                _readoutChange = ReadoutChange.Playback;
+                break;
+            default:
+                _readoutChange = ReadoutChange.Discrete;
+                break;
+        }
+
+        if (change != UrlChange.PlaybackProgress)
+        {
+            _frame.RequestDraw();
+        }
+
+        Invalidate();
+    }
+
+    // The Uniform stop for a move of parameter id from current to proposed (UX-15).
+    private ControlStop StopAt(string id, double current, double proposed)
+    {
+        var constraint = Lab01.Definition.Constraints.FirstOrDefault(c => c.LowerId == id || c.UpperId == id);
+        if (constraint is null)
+        {
+            return new ControlStop(proposed, false);
+        }
+
+        var otherId = constraint.LowerId == id ? constraint.UpperId : constraint.LowerId;
+        return Lab01Controls.UniformStop(id, current, proposed, _session.Values[otherId]);
+    }
+
+    // A slider drag to a position (the rung index for n): snapped, stopped at the Uniform limit,
+    // applied without a transition. A plain delegate: the island does not render. True when the
+    // move was stopped at the limit (the slider's boundary cue).
+    private bool Drag(string id, double position)
+    {
+        if (!_stageLive)
+        {
+            return false;
+        }
+
+        var current = _session.Values[id];
+        var stop = StopAt(id, current, Lab01Controls.DragValue(id, position));
+        if (stop.Value != current && _session.ApplyParameter(id, stop.Value, drag: true).Applied)
+        {
+            Changed(UrlChange.Dragging);
+        }
+
+        return stop.AtLimit;
+    }
+
+    // The release of a slider drag: ends the continuous move or the n drag (rule 8).
+    private void DragEnd(string id)
+    {
+        if (_stageLive)
+        {
+            _session.DragEnd();
+            Changed(UrlChange.DragEnded);
+        }
+    }
+
+    private LabChange ApplyTyped(string id, string? text)
+    {
+        var change = _session.ApplyTypedValue(id, text);
+        if (change.Applied)
+        {
+            Changed(UrlChange.Settled);
+        }
+
+        return change;
+    }
+
+    private void Choose((string ParameterId, int Choice) option)
+    {
+        if (!_stageLive || (int)_session.Values[option.ParameterId] == option.Choice)
+        {
+            return;
+        }
+
+        if (_session.ApplyParameter(option.ParameterId, option.Choice).Applied)
+        {
+            Changed(UrlChange.Settled);
+        }
+    }
+
+    private void ApplyPreset(string id)
+    {
+        if (_session.ApplyPreset(id).Applied)
+        {
+            Changed(UrlChange.Settled);
+        }
+    }
+
+    private void Reset()
+    {
+        if (_session.Reset().Applied)
+        {
+            Changed(UrlChange.Settled);
+        }
+    }
+
+    // Try this changes inputs the panel and the playback bar show, from outside both: the island
+    // refreshes them, and renders nothing else (rule 22).
+    private void ApplyTryThis(string id)
+    {
+        if (_stageLive && _session.ApplyTryThis(id).Applied)
+        {
+            Changed(UrlChange.Settled);
+            _panel?.Refresh();
+            _playbackBar?.Refresh();
+            if (OperatingSystem.IsBrowser())
+            {
+                // The stage is often scrolled off; focus stays on the button (spec Q-025, F02).
+                LabStageInterop.RevealStage(_stageId);
+                _announcer.Note(Text.Lab.SetUp(Text.Lab01.TryThisTitle(id)));
+            }
+        }
+    }
+
+    private void Dismiss(LabNotice notice) => _session.DismissNotice(notice);
+
+    // A speed stop: the playback bar shows it, so the island refreshes the bar alone and renders
+    // nothing else (rule 22; spec Q-012).
+    private void SetSpeed(double speed)
+    {
+        _session.Playback.Speed = speed;
+        _playbackBar?.Refresh();
+    }
+
+    // The scrubber moves: seek at once, as a drag (no roll; the address bar debounced). A plain
+    // delegate: only the playback bar renders.
+    private void Scrub(int progress)
+    {
+        if (!_stageLive || progress == _session.Playback.Progress)
+        {
+            return;
+        }
+
+        _session.Playback.Seek(progress);
+        Changed(UrlChange.Dragging);
+    }
+
+    private void ScrubEnd()
+    {
+        if (_stageLive)
+        {
+            Changed(UrlChange.DragEnded);
+        }
+    }
+
+    private LabChange ApplyTypedSeed(string? text)
+    {
+        var change = _session.ApplyTypedSeed(text);
+        if (change.Applied && change.Transition != Transition.None)
+        {
+            Changed(UrlChange.Settled);
+        }
+
+        return change;
+    }
+
+    private void Invalidate()
+    {
+        if (_stageId != 0 && OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.Invalidate(_stageId);
+        }
+    }
+
+    private void PlayPause()
+    {
+        var playback = _session.Playback;
+        if (playback.State == PlaybackState.Playing)
+        {
+            playback.Pause();
+            Changed(UrlChange.Paused);
+        }
+        else if (playback.Play())
+        {
+            Changed(UrlChange.PlaybackProgress);
+        }
+    }
+
+    private void Step()
+    {
+        if (_session.Playback.Step())
+        {
+            Changed(UrlChange.Settled);
+        }
+    }
+
+    private void Restart()
+    {
+        _session.Playback.Restart();
+        Changed(UrlChange.Settled);
+    }
+
+    private void RunToEnd()
+    {
+        _session.Playback.RunToEnd();
+        Changed(UrlChange.Settled);
+    }
+
+    private void NewSeed()
+    {
+        // Never during prerender: the button is live only in the browser.
+        if (_session.ApplySeed(Seed.New(RandomNumberGenerator.Fill)).Applied)
+        {
+            Changed(UrlChange.Settled);
+        }
+    }
+
+    private async Task ShareAsync()
+    {
+        var url = _session.ShareUrl(Navigation.BaseUri);
+        _shareFallback = null;
+        if (!OperatingSystem.IsBrowser() || !await LabStageInterop.CopyText(url))
+        {
+            _shareFallback = url;
+            return;
+        }
+
+        var version = ++_shareFeedbackVersion;
+        _shareFeedback = Text.Lab.LinkCopied;
+        StateHasChanged();
+        await Task.Delay(FeedbackMs);
+        if (version == _shareFeedbackVersion)
+        {
+            _shareFeedback = null;
+        }
+    }
+
+    private async Task CopySeedAsync()
+    {
+        var seed = _session.Seed.ToString();
+        _seedFallback = null;
+        if (!OperatingSystem.IsBrowser() || !await LabStageInterop.CopyText(seed))
+        {
+            _seedFallback = seed;
+            return;
+        }
+
+        var version = ++_seedFeedbackVersion;
+        _seedFeedback = Text.Lab.SeedCopied;
+        StateHasChanged();
+        await Task.Delay(FeedbackMs);
+        if (version == _seedFeedbackVersion)
+        {
+            _seedFeedback = null;
+        }
+    }
+}

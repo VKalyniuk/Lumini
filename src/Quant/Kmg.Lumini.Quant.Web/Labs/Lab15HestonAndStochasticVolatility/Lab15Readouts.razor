@@ -1,0 +1,444 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB15's readouts on the Smile tab (spec Q-069 copy, Readouts; rules 4, 5 and 7; DEC-45) and the
+   stage's text alternative (A11Y-04, A11Y-05), in a block headed with the Q badge (FIN-03, rule 4):
+   a summary sentence the three charts are described by (Text.Lab15.Summary, settled values only),
+   then "At-the-money implied volatility (T)" in %, "Skew at T: IV(0.9 S₀) − IV(1.1 S₀)" in signed
+   pp, and last the Feller readout (Lab15Feller), which carries no badge of its own. Four
+   significant digits in tabular figures; an undefined value is "—" with "No implied volatility for
+   this price." on hover and focus.
+
+   As LAB12's (Lab12Readouts): the island hands each new state over with Update (never by
+   rendering), the numbers roll on a discrete change (Lab15ReadoutRoll) and the island ticks this
+   component alone while they do; Flush renders it once per frame only when owed (spec Q-012, rule
+   2). A rolling number is hidden from assistive technology and its final value read instead. While
+   the shown smile is held (rule 1) the skew and the at-the-money volatility (spec Q-071, rule 14;
+   UX-43) keep their last values, muted after "≈", which keeps its place in the card and in the
+   phone strip, hidden while final; the Feller readout stays live; the summary keeps its last settled sentence until the surface is
+   complete. The polite live region (LabLiveRegion) holds what ReadoutAnnouncer hands out.
+
+   On Paths (spec Q-070 copy, Paths readouts; FIN-05, DEC-588) the same block, under the same Q
+   badge, holds the check: "Monte Carlo price at K" with "± SE" under it and "Semi-closed-form
+   price at K" with no error bar in one group, the model's parameters shown once (in the
+   shared-model line), and under the price, only when its truncation bound shows at the price's
+   precision, the muted "Quadrature error at most {E}"; then "Error in standard errors", "Paths
+   whose variance reached 0" in %, and last the Feller readout, with no badge of its own (Q-069
+   P4). Each Paths name carries its tooltip; a draw-dependent value is provisional ("≈") while
+   taken at fewer paths than the progress. The summary is Text.Lab15.PathsSummary of settled
+   snapshots only. Above the work-warning level before anything is computed (DEC-54) the island
+   hands no snapshot: the Monte Carlo price, its standard error, the error in standard errors and
+   the zero share show "—" with "Too many draws to compute in advance." (the prerender) or
+   "Computing…" (live), the semi-closed form and the Feller readout are shown, and the summary is
+   Text.Lab15.PathsAboveLevelSummary (Lab15ReadoutRoll.AboveLevel, UpdatePending).
+
+   Below 768 px, with script, the phone strip (Lab15ReadoutRoll.PhoneStrip: on Smile ATM, skew, the
+   Feller line; on Paths Monte Carlo ± SE, semi-closed form, zero share) stands first and the
+   summary and the full card hide behind "All readouts", as LAB12's; the stage's aria-describedby
+   still names the summary while it is hidden. *@
+
+<section aria-labelledby="lab15-readouts-heading"
+         class="quant-readouts rounded-panel border border-border bg-panel p-panel [grid-area:readouts]">
+    <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+            <h2 id="lab15-readouts-heading" class="text-label font-strong tracking-label case-label text-text">@Text.Lab.ReadoutsHeading</h2>
+            <LabMeasureBadge Measure="Lab15ReadoutRoll.Badge" />
+        </div>
+        <button type="button"
+                aria-expanded="@(_allShown ? "true" : "false")"
+                aria-controls="lab15-readouts-all"
+                disabled="@(!RendererInfo.IsInteractive)"
+                @onclick="() => _allShown = !_allShown"
+                class="hidden items-center gap-1 rounded-control px-1.5 py-0.5 text-label text-text-muted hover:text-text
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                       disabled:cursor-not-allowed disabled:opacity-60 max-md:[[data-motion]_&]:inline-flex">
+            @Text.Lab.AllReadouts
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"
+                 class="@(_allShown ? "rotate-180" : null)"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6" />
+            </svg>
+        </button>
+    </div>
+
+    @* The phone strip, phones only (Smile, rule 7: ATM, skew, Feller; Paths: Monte Carlo ± SE,
+       semi-closed form, zero share): the labelled numbers in a list, on Smile the Feller line,
+       which names itself, after them. *@
+    <div class="relative mt-2 hidden flex-wrap gap-x-5 gap-y-1 max-md:[[data-motion]_&]:flex">
+        <dl class="contents">
+            @foreach (var entry in Lab15ReadoutRoll.PhoneStrip(_roll.Tab, Text.Lab15))
+            {
+                if (entry.Label is { } label)
+                {
+                    <div class="flex items-baseline gap-2">
+                        <dt class="text-caption tracking-label case-label text-text-muted">@label</dt>
+                        <dd class="font-mono text-label text-text">
+                            @Strip(entry.Readout)
+                            @if (entry.Readout == Lab15Readout.MonteCarloPrice)
+                            {
+                                <span class="whitespace-nowrap text-text-muted">@(" " + Text.Lab15.PlusMinusStandardError + " ")</span>@Strip(Lab15Readout.StandardError)
+                            }
+                        </dd>
+                    </div>
+                }
+            }
+        </dl>
+        @if (_roll.Tab == Lab15Tab.Smile)
+        {
+            <p data-readout-strip="feller" class="text-label text-text">@_roll.FellerLine</p>
+        }
+    </div>
+
+    @* The full readouts: on a phone, with script, behind "All readouts"; everywhere else shown. *@
+    <div id="lab15-readouts-all" class="@(_allShown ? null : "max-md:[[data-motion]_&]:hidden")">
+        <p id="lab15-summary" class="mt-1 text-caption text-text-muted">@_summary</p>
+
+        <div class="mt-3 flex flex-col gap-3">
+            @if (_roll.Tab == Lab15Tab.Paths)
+            {
+                @* The check (FIN-05): the Monte Carlo price ± SE beside the semi-closed form, which
+                   carries no error bar, in one group; the quadrature line under the price (DEC-588). *@
+                <div data-readout-group="check" class="flex flex-col gap-2 border-t border-border pt-2">
+                    <div>
+                        @Name(Lab15Readout.MonteCarloPrice)
+                        @Value(Lab15Readout.MonteCarloPrice)
+                        <span data-readout-line="plus-minus" class="relative block whitespace-nowrap font-mono text-caption text-text">
+                            @Text.Lab15.PlusMinusStandardError
+                            @Inline(Lab15Readout.StandardError)
+                        </span>
+                    </div>
+                    <div>
+                        @Name(Lab15Readout.SemiClosedPrice)
+                        @Value(Lab15Readout.SemiClosedPrice)
+                        @if (_roll.QuadratureLine is { } quadrature)
+                        {
+                            <span data-readout-line="quadrature" class="mt-1 block text-caption text-text-muted">@quadrature</span>
+                        }
+                    </div>
+                </div>
+                <div class="border-t border-border pt-2">
+                    @Name(Lab15Readout.ErrorInStandardErrors)
+                    @Value(Lab15Readout.ErrorInStandardErrors)
+                </div>
+                <div class="border-t border-border pt-2">
+                    @Name(Lab15Readout.ZeroShare)
+                    @Value(Lab15Readout.ZeroShare)
+                </div>
+            }
+            else
+            {
+                <div class="border-t border-border pt-2">
+                    @Name(Lab15Readout.AtmVolatility)
+                    @Value(Lab15Readout.AtmVolatility)
+                </div>
+                <div class="border-t border-border pt-2">
+                    @Name(Lab15Readout.Skew)
+                    @Value(Lab15Readout.Skew)
+                </div>
+            }
+            <Lab15Feller Comparison="@_roll.FellerComparison(_nowMs)"
+                         ComparisonSpoken="@_roll.FellerComparisonSpoken"
+                         Holds="_roll.FellerHolds"
+                         Line="@_roll.FellerLine" />
+        </div>
+    </div>
+
+    <LabLiveRegion @ref="_liveRegion" />
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab15Snapshot? _lastSnapshotParameter;
+    private Lab15Parameters? _lastParametersParameter;
+    private bool _lastComputingParameter;
+
+    // What Update or UpdatePending showed last: a render of the island that hands the same state
+    // over as parameters changes nothing (and cuts no roll short).
+    private Lab15Snapshot? _snapshot;
+    private Lab15Parameters _parameters = null!;
+    private bool? _pendingComputing;
+    private Lab15ReadoutRoll _roll = null!;
+    private string _summary = string.Empty;
+    private double _nowMs;
+    private bool _rolling;
+    private LabLiveRegion? _liveRegion;
+
+    // Set by Update, UpdatePending and Tick, cleared by any render of the readouts (OnAfterRender):
+    // Flush renders once per frame only what is owed (spec Q-012, rule 2).
+    private bool _dirty;
+    private bool _allShown;
+
+    /// <summary>
+    /// The snapshot shown first, and after the island re-opens from a new query; null in the DEC-54
+    /// state on Paths (above the work-warning level, nothing computed).
+    /// </summary>
+    [Parameter]
+    public Lab15Snapshot? Snapshot { get; set; }
+
+    /// <summary>The parameters the snapshot was computed for, or of the DEC-54 state.</summary>
+    [Parameter, EditorRequired]
+    public Lab15Parameters Parameters { get; set; } = null!;
+
+    /// <summary>True for the live DEC-54 state before the first complete frame ("Computing…").</summary>
+    [Parameter]
+    public bool Computing { get; set; }
+
+    /// <summary>
+    /// On Paths, the drawn paths whose variance reached 0 in a settled <see cref="Snapshot"/>, for
+    /// the summary (read from the run); null keeps the summary as it was.
+    /// </summary>
+    [Parameter]
+    public long? DrawnZeroCount { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        ArgumentNullException.ThrowIfNull(Parameters);
+
+        // The parameters from the island's render are the ones Update or UpdatePending already
+        // showed, unless the island re-opened from a new query: then show them at once.
+        if (ReferenceEquals(Snapshot, _lastSnapshotParameter) && Equals(Parameters, _lastParametersParameter)
+            && (Snapshot is not null || Computing == _lastComputingParameter))
+        {
+            return;
+        }
+
+        _lastSnapshotParameter = Snapshot;
+        _lastParametersParameter = Parameters;
+        _lastComputingParameter = Computing;
+        if (Snapshot is { } snapshot)
+        {
+            if (ReferenceEquals(snapshot, _snapshot) && Equals(Parameters, _parameters))
+            {
+                return;
+            }
+
+            ShowSnapshot(snapshot, Parameters, DrawnZeroCount);
+            _roll = new Lab15ReadoutRoll(snapshot, Text.Lab15);
+        }
+        else
+        {
+            if (_snapshot is null && _pendingComputing == Computing && Equals(Parameters, _parameters))
+            {
+                return;
+            }
+
+            ShowPending(Parameters, Computing);
+            _roll = Lab15ReadoutRoll.AboveLevel(Parameters, Text.Lab, Text.Lab15, Computing);
+        }
+
+        _rolling = false;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="snapshot"/> of <paramref name="parameters"/> from frame
+    /// <paramref name="timestampMs"/> on, rolling as <paramref name="change"/> and
+    /// <paramref name="reducedMotion"/> allow, without rendering the island again; the island's
+    /// <see cref="Flush"/> renders it. True while the numbers roll: the island then calls
+    /// <see cref="Tick"/> each frame. On Paths <paramref name="drawnZeroCount"/> is the drawn paths
+    /// whose variance reached 0 in a settled snapshot, for the summary; null keeps the summary.
+    /// </summary>
+    public bool Update(
+        Lab15Snapshot snapshot, Lab15Parameters parameters, double timestampMs, ReadoutChange change, bool reducedMotion,
+        long? drawnZeroCount = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowSnapshot(snapshot, parameters, drawnZeroCount);
+        _roll.Set(snapshot, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Shows the DEC-54 state of <paramref name="parameters"/> on Paths ("Computing…" when
+    /// <paramref name="computing"/>), as <see cref="Update"/>.
+    /// </summary>
+    public bool UpdatePending(Lab15Parameters parameters, bool computing, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowPending(parameters, computing);
+        _roll.SetAboveLevel(parameters, computing, Text.Lab, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// One frame of a roll: moves the numbers to <paramref name="timestampMs"/>, for the island's
+    /// <see cref="Flush"/> to render. True while it still rolls.
+    /// </summary>
+    public bool Tick(double timestampMs)
+    {
+        if (!_rolling || timestampMs <= _nowMs)
+        {
+            return _rolling;
+        }
+
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="text"/> into the polite live region (A11Y-06), rendering only the
+    /// region, never the readouts.
+    /// </summary>
+    public void Announce(string text) => _liveRegion?.Announce(text);
+
+    /// <summary>
+    /// Renders the readouts once if an <see cref="Update"/>, <see cref="UpdatePending"/> or
+    /// <see cref="Tick"/> since their last render is owed (spec Q-012, rule 2): the island calls it
+    /// once at the end of each frame.
+    /// </summary>
+    public void Flush()
+    {
+        if (_dirty)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender) => _dirty = false;
+
+    // The summary describes settled, complete values only (rule 1): on Smile it moves on once the
+    // surface of the shown state is complete; on Paths when the island hands the drawn zero count of
+    // a settled, final snapshot.
+    private void ShowSnapshot(Lab15Snapshot snapshot, Lab15Parameters parameters, long? drawnZeroCount)
+    {
+        _snapshot = snapshot;
+        _pendingComputing = null;
+        _parameters = parameters;
+        if (snapshot.Surface is { } surface)
+        {
+            _summary = Text.Lab15.Summary(parameters, surface.UndefinedCount);
+        }
+        else if (snapshot.Paths is not null && !snapshot.IsProvisional && drawnZeroCount is { } drawnZero)
+        {
+            _summary = Text.Lab15.PathsSummary(parameters, snapshot, drawnZero);
+        }
+    }
+
+    // The DEC-54 state's summary: what is computed in the browser and what is drawn meanwhile.
+    private void ShowPending(Lab15Parameters parameters, bool computing)
+    {
+        _snapshot = null;
+        _pendingComputing = computing;
+        _parameters = parameters;
+        _summary = Text.Lab15.PathsAboveLevelSummary(parameters, Lab15Theory.For(parameters));
+    }
+
+    private bool Moved(double timestampMs)
+    {
+        _nowMs = timestampMs;
+        _rolling = _roll.IsRolling(timestampMs);
+        _dirty = true;
+        return _rolling;
+    }
+
+    private static string Key(Lab15Readout readout) => readout.ToString().ToLowerInvariant();
+
+    // A readout's name: on Paths with its tooltip on hover and focus (the copy's Readout tooltips);
+    // the Smile names have none.
+    private RenderFragment Name(Lab15Readout readout) => __builder =>
+    {
+        var name = Lab15ReadoutRoll.Name(readout, Text.Lab15);
+        <span data-readout-name="@Key(readout)" class="flex items-center gap-1.5 text-caption text-text-muted">
+            @if (Lab15ReadoutRoll.Tooltip(readout, Text.Lab15) is { } tooltip)
+            {
+                <LabTip Id="@("lab15-readout-name-tip-" + Key(readout))" Text="@name" Tip="@tooltip"
+                        TriggerClass="relative block normal-case" TipClass="left-0 w-56" />
+            }
+            else
+            {
+                <span class="normal-case">@name</span>
+            }
+        </span>
+    };
+
+    // A small number inline (the standard error after "± SE"): its value with its "≈" hanging left
+    // where it can be provisional, or "—" with its reason.
+    private RenderFragment Inline(Lab15Readout readout) => __builder =>
+    {
+        <span data-readout="@Key(readout)" class="relative">
+            @if (_roll.Target(readout) is { } target)
+            {
+                var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+                @Marked(readout, Lab15ReadoutRoll.Format(readout, shown), Lab15ReadoutRoll.FormatSpoken(readout, target, Text.Lab15))
+            }
+            else
+            {
+                @Undefined(readout)
+            }
+        </span>
+    };
+
+    // A value given as its shown text and its final text, with its "≈" hanging left (DEC-45,
+    // UX-41) where it can be provisional, then its unit; while they differ (a roll) the shown text
+    // is hidden from assistive technology.
+    private RenderFragment Marked(Lab15Readout readout, string text, string read) => __builder =>
+    {
+        var provisional = _roll.IsProvisional(readout);
+        var unit = Lab15ReadoutRoll.Unit(readout, Text.Lab15);
+        <span class="relative whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">
+            @if (Lab15ReadoutRoll.CanBeProvisional(readout))
+            {
+                <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+            }
+            @if (text == read)
+            {
+                @text
+            }
+            else
+            {
+                <span aria-hidden="true">@text</span>
+                <span class="sr-only">@read</span>
+            }
+            @if (unit is not null)
+            {
+                @* The space is the expression's: Razor drops one that leads an element's content. *@
+                <span class="text-label text-text-muted">@(" " + unit)</span>
+            }
+        </span>
+    };
+
+    // "—" that shows the readout's reason on hover and focus.
+    private RenderFragment Undefined(Lab15Readout readout) => __builder =>
+    {
+        <LabTip Id="@("lab15-readout-tip-" + Key(readout))" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                TriggerClass="relative font-mono" TipClass="left-0 w-48" />
+    };
+
+    // A large readout: its number, or, while undefined, "—" with its reason.
+    private RenderFragment Value(Lab15Readout readout) => __builder =>
+    {
+        <span data-readout="@Key(readout)" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.Target(readout) is { } target)
+            {
+                var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+                @Marked(readout, Lab15ReadoutRoll.Format(readout, shown), Lab15ReadoutRoll.FormatSpoken(readout, target, Text.Lab15))
+            }
+            else
+            {
+                @Undefined(readout)
+            }
+        </span>
+    };
+
+    // A strip number with its unit: its value with an inline "≈" where it can be provisional (its
+    // width reserved, hidden while final), or "—" with its reason under an id of its own
+    // ("-strip"), its tooltip spanning the strip.
+    private RenderFragment Strip(Lab15Readout readout) => __builder =>
+    {
+        var provisional = _roll.IsProvisional(readout);
+        if (_roll.Target(readout) is { } target)
+        {
+            var text = Lab15ReadoutRoll.Format(readout, _roll.ValueAt(readout, _nowMs) ?? target)
+                + (Lab15ReadoutRoll.Unit(readout, Text.Lab15) is { } unit ? " " + unit : string.Empty);
+            <span data-readout-strip="@Key(readout)" class="whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">@if (Lab15ReadoutRoll.CanBeProvisional(readout))
+                {<span class="@(provisional ? null : "invisible")">≈</span>}@text</span>
+        }
+        else
+        {
+            <LabTip Id="@("lab15-readout-tip-" + Key(readout) + "-strip")" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                    TriggerClass="font-mono" TipClass="left-0 right-0" />
+        }
+    };
+}

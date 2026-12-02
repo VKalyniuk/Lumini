@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+
+    The exception 08-Testing-Strategy.md records: the Quant BFF is a host project, and what
+    is tested here is the part of it that is a decision rather than wiring - the per-request
+    nonce, the Content Security Policy that admits script by it, and the antiforgery state
+    that never yields a token - and the languages it offers from the settings (spec Q-058).
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Quant\Kmg.Lumini.Quant.Bff\Kmg.Lumini.Quant.Bff.csproj" />
+  </ItemGroup>
+
+</Project>

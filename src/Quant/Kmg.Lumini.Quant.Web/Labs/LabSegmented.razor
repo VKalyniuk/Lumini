@@ -1,0 +1,110 @@
+@implements IHandleEvent
+
+@* A segmented control of a lab (spec Q-006, Parameters and controls; lab-generic since spec
+   Q-011): a radio group of buttons with role radio, the checked one in the tab order (roving
+   tabindex), named by its visible label (LabelId).
+
+   Its radios carry data-lab-param, so the stage module routes their arrow keys through SliderKey
+   (Blazor cannot prevent a key's default per key): an arrow checks the next or previous option
+   and the island asks the panel to focus it (FocusChecked, after the panel's next render); Home
+   and End stay playback shortcuts, Space and Tab pass through. A click checks an option.
+
+   A click reaches the panel through a plain delegate and this control never renders by itself
+   (IHandleEvent): the panel renders after the change, and with it this control from its plain
+   values (spec Q-009, rule 22) - or, for a choice nothing else in the panel reads, the panel
+   renders this control alone with Check. *@
+
+<div role="radiogroup" aria-labelledby="@LabelId" aria-describedby="@DescribedById" data-lab-choice="@ParameterId"
+     class="inline-flex flex-wrap gap-1 rounded-control border border-border bg-bg p-1">
+    @for (var i = 0; i < Choices.Count; i++)
+    {
+        var index = i;
+        var isChecked = index == Selected;
+        <button type="button"
+                role="radio"
+                aria-checked="@(isChecked ? "true" : "false")"
+                tabindex="@(isChecked ? "0" : "-1")"
+                data-lab-param="@ParameterId"
+                data-choice="@index.ToString(CultureInfo.InvariantCulture)"
+                disabled="@Disabled"
+                @ref="_choices[index]"
+                @onclick="() => OnChoice?.Invoke(index)"
+                class="rounded-control border border-transparent px-2.5 py-1 text-label text-text-muted
+                       aria-checked:border-control-boundary aria-checked:bg-surface aria-checked:font-strong aria-checked:text-text
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                       disabled:cursor-not-allowed">
+            @Choices[index]
+        </button>
+    }
+</div>
+
+@code {
+    private readonly Dictionary<int, ElementReference> _choices = [];
+    private bool _focusChecked;
+
+    /// <summary>The id of the element whose text names the group.</summary>
+    [Parameter, EditorRequired]
+    public string LabelId { get; set; } = string.Empty;
+
+    /// <summary>The id of the element whose text describes the group, if any (spec Q-025, F18).</summary>
+    [Parameter]
+    public string? DescribedById { get; set; }
+
+    /// <summary>The Q-005 parameter id: the radios' <c>data-lab-param</c>.</summary>
+    [Parameter, EditorRequired]
+    public string ParameterId { get; set; } = string.Empty;
+
+    /// <summary>The options' names, in option order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Choices { get; set; } = [];
+
+    /// <summary>The checked option's index.</summary>
+    [Parameter]
+    public int Selected { get; set; }
+
+    /// <summary>True while the island cannot act yet: every option renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>An option was clicked, by index. A plain delegate: this control does not render.</summary>
+    [Parameter]
+    public Action<int>? OnChoice { get; set; }
+
+    /// <summary>Focuses the checked option after the next render.</summary>
+    public void FocusChecked() => _focusChecked = true;
+
+    /// <summary>
+    /// Checks option <paramref name="selected"/> and renders this control alone, without its
+    /// panel: for a choice nothing else in the panel reads (spec Q-009, rule 22). The panel's
+    /// next render hands the same value over.
+    /// </summary>
+    public void Check(int selected)
+    {
+        Selected = selected;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusChecked)
+        {
+            return;
+        }
+
+        _focusChecked = false;
+        if (_choices.TryGetValue(Selected, out var element))
+        {
+            try
+            {
+                await element.FocusAsync();
+            }
+            catch (JSException)
+            {
+                // The group went away before focus reached it: nothing to focus.
+            }
+        }
+    }
+
+    // A click only reports the option; the panel renders, and this control with it.
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg) => callback.InvokeAsync(arg);
+}

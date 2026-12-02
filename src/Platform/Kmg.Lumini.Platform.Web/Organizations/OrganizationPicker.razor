@@ -1,0 +1,63 @@
+@inject IUserApi Users
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Access.Sdk.Organizations
+
+@*
+    Picks an organization from the caller's reach, for a form field inside a dialog. It opens on
+    the pre-selected organization's path, the way the switcher opens on where the user stands,
+    and what is chosen stays shown as chosen. Render it only while the dialog is open: each
+    rendering starts a new tree.
+*@
+
+@if (tree is null || (tree.IsLoading && tree.Roots.Count == 0))
+{
+    <p class="text-sm text-slate-500">Loading...</p>
+}
+else if (tree.Error is not null)
+{
+    <p class="text-sm text-red-600">Could not load your organizations.</p>
+    <button type="button" class="mt-2 text-sm text-slate-700 underline hover:text-slate-900" @onclick="LoadAsync">Try again</button>
+}
+else
+{
+    <div class="max-h-64 overflow-y-auto rounded-md border border-slate-200 p-1">
+        <TreeView TItem="OrganizationNodeDto" Model="tree" Label="@Label" OnChoose="PickAsync">
+            <ItemTemplate Context="node">@node.Name</ItemTemplate>
+        </TreeView>
+    </div>
+}
+
+@code {
+    private TreeModel<OrganizationNodeDto>? tree;
+
+    /// <summary>The organization chosen when the picker opens, or <c>null</c> for none.</summary>
+    [Parameter]
+    public Guid? InitialId { get; set; }
+
+    /// <summary>Raised with the organization picked, by a click or with Enter.</summary>
+    [Parameter]
+    public EventCallback<OrganizationNodeDto> OnPick { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Organizations";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task LoadAsync()
+    {
+        tree = new TreeModel<OrganizationNodeDto>(new ReachableOrganizationTreeSource(Users));
+        tree.Changed += () => InvokeAsync(StateHasChanged);
+
+        return tree.OpenAsync(InitialId?.ToString("D"));
+    }
+
+    private Task PickAsync(OrganizationNodeDto organization)
+    {
+        if (tree?.Visible.FirstOrDefault(node => node.Item.Id == organization.Id) is { } node)
+        {
+            tree.Select(node);
+        }
+
+        return OnPick.InvokeAsync(organization);
+    }
+}

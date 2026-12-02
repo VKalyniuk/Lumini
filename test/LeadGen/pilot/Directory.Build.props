@@ -1,0 +1,19 @@
+<Project>
+
+  <!--
+    The pilot verification tools (spec LG-020): test-only executables, not test projects. This
+    file stops MSBuild's walk up to test/Directory.Build.props, so they inherit none of its xUnit,
+    NSubstitute, Shouldly or coverlet settings, and the defaults of every other test project stay
+    as they are. Nothing here is run by a test pipeline: the zone map selects only *.UnitTests and
+    *.IntegrationTests projects.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,136 @@
+# Trunk-based, multi-stage pipeline for the Notifications service
+# (Kmg.Lumini.Notifications.Api, the service composition root).
+#
+# Created by Terraform (terraform/azure-devops/project) as a single pipeline
+# named "Notifications" (spec 023). Its first run is queued by hand after the
+# Terraform apply and a "Bootstrap DEV" run, and waits for a "Permit" on dev.
+# Commits to the default branch build the image ONCE, then it is deployed to dev behind that ADO environment's approval gate. (Stg/prod
+# promotion stages are intentionally omitted for now.) Per-env registry model:
+# the compiled image is pushed to the environment's registry using credentials
+# from that environment's Key Vault-linked variable group (docker-registry-<env>).
+# Runtime deployment is a placeholder until the target infrastructure exists.
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    # Notifications' own code and the shared code it compiles against, including the
+    # Access SDK whose messages it consumes and the Access-backed gate sources it asks for
+    # facts on a cache miss.
+    #   Notifications.Api -> Notifications.Application + Notifications.Infrastructure + BuildingBlocks.Api + ServiceDefaults
+    #   Notifications.Application -> Access.Sdk
+    #   Notifications.Infrastructure -> Access.Sdk.Gate (-> Access.Sdk) + BuildingBlocks.Infrastructure
+    include:
+      - src/Notifications/**
+      - src/Access/Kmg.Lumini.Access.Sdk/**
+      - src/Access/Kmg.Lumini.Access.Sdk.Gate/**
+      - src/BuildingBlocks/**
+      - src/Host/Kmg.Lumini.ServiceDefaults/**
+      - pipelines/notifications.yml
+      - pipelines/steps/dotnet-test.yml
+      - pipelines/templates/container-deploy-stage.yml
+      # Deploy artifacts: the shared chart and this service's values overlay.
+      - deploy/charts/**
+      - deploy/values/notifications-dev.yaml
+
+pr: none
+
+# Selfhosted agent on Sharpminds VM
+pool:
+  name: SH-Ubuntu
+
+variables:
+  - name: buildConfiguration
+    value: Release
+  - name: dotnetVersion
+    value: 10.0.x
+  # The Api is the composition root; building it pulls in the Application/Domain
+  # layers and the referenced SDKs/BuildingBlocks.
+  - name: apiProject
+    value: src/Notifications/Kmg.Lumini.Notifications.Api/Kmg.Lumini.Notifications.Api.csproj
+  - name: containerRepository
+    value: lumini/notifications
+  - name: imageArchive
+    value: notifications.tar.gz
+  # One immutable tag for the build, reused across every environment so the exact
+  # same image is promoted.
+  - name: imageTag
+    value: $(Build.BuildId)
+
+stages:
+  - stage: Build
+    displayName: Build & package
+    jobs:
+      - job: build
+        displayName: Build, test, package image
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET SDK $(dotnetVersion)
+            inputs:
+              packageType: sdk
+              version: $(dotnetVersion)
+
+          # Point DOCKER_CONFIG at a fresh empty dir so the SDK's container
+          # tooling ignores the hosted agent's ~/.docker/config.json. That file
+          # declares a credential store with no entry for mcr.microsoft.com, so
+          # the creds provider hard-fails (CONTAINER1008) instead of pulling the
+          # public base image anonymously. With no config.json present, the SDK
+          # takes its graceful "missing config -> anonymous pull" path.
+          #
+          # This MUST be set before the first dotnet command: the CLI leaves
+          # persistent MSBuild worker nodes running (node reuse), and the
+          # CreateNewImage task runs inside one. A node spawned by `dotnet build`
+          # captures its environment at startup, so DOCKER_CONFIG has to be in
+          # the environment from `dotnet restore` onward. Setting it as a job
+          # variable here (task.setvariable) propagates it to every later step.
+          - script: |
+              set -euo pipefail
+              mkdir -p "$(Agent.TempDirectory)/empty-docker-config"
+              echo "##vso[task.setvariable variable=DOCKER_CONFIG]$(Agent.TempDirectory)/empty-docker-config"
+            displayName: Use empty Docker config (anonymous base-image pull)
+
+          - script: dotnet restore $(apiProject)
+            displayName: dotnet restore
+
+          - script: dotnet build $(apiProject) -c $(buildConfiguration) --no-restore
+            displayName: dotnet build
+
+          # Notifications's full test set - its own tests and every shared group's, as
+          # pipelines/test-zones.json maps the zone - on the commit that ships. The PR
+          # gate (pipelines/notifications-ci.yml) may have run a narrower selection, so this
+          # catches a break between two PRs that each passed theirs. A bare `dotnet test`
+          # would take the solution and build every other service too; see the template's header.
+          - template: steps/dotnet-test.yml
+            parameters:
+              buildConfiguration: $(buildConfiguration)
+              zone: Notifications
+
+          # Build the container image ONCE into a tarball (no registry, no
+          # credentials here). Each deploy stage loads this artifact and pushes
+          # it to its environment's registry. DOCKER_CONFIG (set above) keeps the
+          # base-image pull anonymous.
+          - script: |
+              set -euo pipefail
+              dotnet publish "$(apiProject)" \
+                -c "$(buildConfiguration)" \
+                /t:PublishContainer \
+                -p:ContainerRepository="$(containerRepository)" \
+                -p:ContainerImageTag="$(imageTag)" \
+                -p:ContainerArchiveOutputPath="$(Build.ArtifactStagingDirectory)/$(imageArchive)"
+            displayName: Package container image (archive)
+
+          - publish: $(Build.ArtifactStagingDirectory)/$(imageArchive)
+            artifact: container-image
+            displayName: Publish image archive
+
+  - template: templates/container-deploy-stage.yml
+    parameters:
+      stageName: DeployDev
+      displayName: Deploy to dev
+      environmentSlug: dev
+      variableGroup: docker-registry-dev
+      deployEnvironment: dev
+      releaseName: notifications
+      namespace: lumini-dev
+      dependsOn: [Build]

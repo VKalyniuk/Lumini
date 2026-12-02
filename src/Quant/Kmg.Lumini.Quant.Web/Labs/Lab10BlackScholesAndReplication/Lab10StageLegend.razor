@@ -1,0 +1,206 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB10's stage legend (spec Q-035, The Price chart, The Monte Carlo charts; the copy's post-wave-1
+   block): one, after every chart, in labelled groups in chart order, for the tab drawn. Price:
+   "Option value" (the value curve, the dashed payoff, the strike line, the marker at S₀, the Ke⁻ʳᵀ
+   tick). Monte Carlo: "Monte Carlo estimate" (the running estimate, the shaded band, the dashed
+   price line - under P "Black–Scholes price, under Q", and the dashed Expected under P line), then
+   "Distribution of S_T" (the filled bars, the dashed lognormal density - not at σ√T = 0 -, the
+   strike line and the in-the-money tint - only when K lies in the range). Hedging (spec Q-036
+   copy, legend): "Price S" (path 1, the strike line, the rebalancing dates), "Hedge and model
+   value" (the hedge value, the dashed model value, the labelled gap), "Delta Δ" (the shares held),
+   "Hedge error" (the bars, the zero line), "Spread against rebalances" (the selected and the other
+   frequencies, the dashed approximate rule); none while disabled. The legend has no
+   measure lead (DEC-315); a value of the other measure names it in its label. Meaning never by
+   colour alone: each swatch draws its real stroke, fill or tint and is named.
+
+   What it shows follows the drawn model (State.Of): the stage hands a change over when the island
+   reports one (Lab10Stage.Show), rendering the stage alone. *@
+
+<figcaption class="mt-3 flex flex-col gap-2 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    @if (_state.Tab == Lab10Tab.Price)
+    {
+        <div data-legend-group="price" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <span class="font-strong text-text">@Text.Lab10.LegendPriceGroup</span>
+            <span data-legend="value-curve" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-theory"></span>
+                <span class="normal-case">@Text.Lab10.LegendValueCurve</span>
+            </span>
+            <span data-legend="payoff" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-text-muted"></span>
+                <span class="normal-case">@Text.Lab10.LegendPayoff</span>
+            </span>
+            @StrikeEntry()
+            <span data-legend="price-marker" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block size-2 rounded-full bg-highlight"></span>
+                <span class="normal-case">@Text.Lab10.LegendPriceMarker</span>
+            </span>
+            <span data-legend="discounted-strike" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block h-2 border-l-2 border-theory"></span>
+                <span class="normal-case">@Text.Lab10.LegendDiscountedStrike</span>
+            </span>
+        </div>
+    }
+    else if (_state.Tab == Lab10Tab.Hedging)
+    {
+        @if (!_state.Disabled)
+        {
+            <div data-legend-group="hedge-price" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+                <span class="font-strong text-text">@Text.Lab10.LegendHedgePriceGroup</span>
+                <span data-legend="path-one" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-highlight"></span>
+                    <span class="normal-case">@Text.Lab10.LegendPathOne</span>
+                </span>
+                <span data-legend="strike" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block w-5 border-t border-text-muted"></span>
+                    <span class="normal-case">@Text.Lab10.LegendHedgeStrike</span>
+                </span>
+                <span data-legend="rebalancing-dates" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block h-2 border-l border-text-muted"></span>
+                    <span class="normal-case">@Text.Lab10.LegendRebalancingDates</span>
+                </span>
+            </div>
+            <div data-legend-group="hedge-value" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+                <span class="font-strong text-text">@Text.Lab10.LegendHedgeValueGroup</span>
+                <span data-legend="hedge-value" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-empirical"></span>
+                    <span class="normal-case">@Text.Lab10.LegendHedgeValue</span>
+                </span>
+                <span data-legend="model-value" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                    <span class="normal-case">@Text.Lab10.LegendModelValue</span>
+                </span>
+                <span data-legend="hedge-error-gap" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block h-3 border-l-2 border-text"></span>
+                    <span class="normal-case">@Text.Lab10.LegendHedgeErrorGap</span>
+                </span>
+            </div>
+            <div data-legend-group="hedge-delta" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+                <span class="font-strong text-text">@Text.Lab10.LegendHedgeDeltaGroup</span>
+                <span data-legend="shares-held" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block h-2 w-5 border-t-(length:--quant-stroke-line) border-r-(length:--quant-stroke-line) border-empirical"></span>
+                    <span class="normal-case">@Text.Lab10.LegendSharesHeld</span>
+                </span>
+            </div>
+            <div data-legend-group="hedge-error" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+                <span class="font-strong text-text">@Text.Lab10.LegendHedgeErrorGroup</span>
+                <span data-legend="hedge-error-bars" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+                    <span class="normal-case">@Text.Lab10.LegendHedgeErrorBars</span>
+                </span>
+                <span data-legend="zero-error" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block h-3 border-l border-text-muted"></span>
+                    <span class="normal-case">@Text.Lab10.LegendZeroError</span>
+                </span>
+            </div>
+            <div data-legend-group="hedge-spread" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+                <span class="font-strong text-text">@Text.Lab10.LegendSpreadGroup</span>
+                <span data-legend="selected-frequency" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block size-2.5 rounded-full bg-highlight"></span>
+                    <span class="normal-case">@Text.Lab10.LegendSelectedFrequency</span>
+                </span>
+                <span data-legend="other-frequencies" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block size-2 rounded-full bg-empirical"></span>
+                    <span class="normal-case">@Text.Lab10.LegendOtherFrequencies</span>
+                </span>
+                <span data-legend="kamal-derman" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                    <span class="normal-case">@Text.Lab10.LegendKamalDerman</span>
+                </span>
+            </div>
+        }
+    }
+    else
+    {
+        <div data-legend-group="convergence" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <span class="font-strong text-text">@Text.Lab10.LegendConvergenceGroup</span>
+            <span data-legend="running-estimate" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-highlight"></span>
+                <span class="normal-case">@Text.Lab10.LegendRunningEstimate</span>
+            </span>
+            <span data-legend="band" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="relative inline-block h-3 w-5 border-y border-theory"><span class="absolute inset-0 bg-theory opacity-(--quant-band-fill-alpha)"></span></span>
+                <span class="normal-case">@Text.Lab10.LegendBand</span>
+            </span>
+            <span data-legend="price-line" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                <span class="normal-case">@Text.Lab10.LegendPriceLineOf(_state.Measure == LabMeasure.P ? Lab10Measure.P : Lab10Measure.Q)</span>
+            </span>
+            @if (_state.Measure == LabMeasure.P)
+            {
+                <span data-legend="expected-line" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-measure-p"></span>
+                    <span class="normal-case">@Text.Lab10.LegendExpectedUnderP</span>
+                </span>
+            }
+        </div>
+        <div data-legend-group="distribution" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <span class="font-strong text-text">@Text.Lab10.LegendDistributionGroup</span>
+            <span data-legend="terminal-bars" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+                <span class="normal-case">@Text.Lab10.LegendTerminalBars</span>
+            </span>
+            @if (_state.Density)
+            {
+                <span data-legend="density" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+                    <span class="normal-case">@Text.Lab10.LegendDensity</span>
+                </span>
+            }
+            @if (_state.StrikeInRange)
+            {
+                @StrikeEntry()
+                <span data-legend="in-the-money" class="inline-flex items-center gap-2">
+                    <span aria-hidden="true" class="inline-block h-3 w-4 bg-positive/30"></span>
+                    <span class="normal-case">@Text.Lab10.LegendInTheMoney</span>
+                </span>
+            }
+        </div>
+    }
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private State _state;
+
+    /// <summary>
+    /// What the legend names: the tab drawn, its measure, on Monte Carlo whether the lognormal
+    /// density is drawn (σ√T &gt; 0) and whether K lies in the terminal range, and on Hedging whether
+    /// the tab is disabled (no chart, so no legend).
+    /// </summary>
+    public readonly record struct State(Lab10Tab Tab, LabMeasure Measure, bool Density, bool StrikeInRange, bool Disabled = false)
+    {
+        /// <summary>The legend of what <paramref name="model"/> draws.</summary>
+        public static State Of(Lab10ChartModel model)
+        {
+            ArgumentNullException.ThrowIfNull(model);
+            return model.MonteCarlo is { } monteCarlo
+                ? new State(Lab10Tab.MonteCarlo, monteCarlo.Measure, !monteCarlo.HasNoDiffusion, monteCarlo.HasStrikeLine)
+                : model.Hedge is { } hedge
+                    ? new State(Lab10Tab.Hedging, LabMeasure.P, false, false, hedge.IsDisabled)
+                    : new State(Lab10Tab.Price, LabMeasure.Q, false, false);
+        }
+    }
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+
+    /// <summary>What the legend names: the drawn model's, as of the stage's render.</summary>
+    [Parameter]
+    public State Shows { get; set; }
+
+    protected override void OnParametersSet() => _state = Shows;
+
+    // The strike line, on the Price chart and on the distribution of S_T.
+    private RenderFragment StrikeEntry() => __builder =>
+    {
+        <span data-legend="strike" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 border-l border-text-muted"></span>
+            <span class="normal-case">@Text.Lab10.LegendStrike</span>
+        </span>
+    };
+}

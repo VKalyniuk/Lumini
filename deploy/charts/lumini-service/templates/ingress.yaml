@@ -1,0 +1,36 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "lumini-service.name" . }}
+  labels:
+    {{- include "lumini-service.labels" . | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  # Terminating TLS here is not decoration: a browser that signs in sends its session
+  # token as a bearer on every request, and over plain HTTP that token - and the password
+  # before it - is readable by anybody on the path.
+  #
+  # With no secretName the ingress controller serves its own default certificate.
+  # Traefik's is self-signed, so a browser warns before it proceeds - enough to make
+  # the origin secure, not enough to publish.
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      {{- with .Values.ingress.tls.secretName }}
+      secretName: {{ . | quote }}
+      {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: {{ .Values.ingress.path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "lumini-service.name" . }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}

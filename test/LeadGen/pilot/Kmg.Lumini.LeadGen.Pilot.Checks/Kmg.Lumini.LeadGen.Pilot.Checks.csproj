@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The opt-in check suites of the LeadGen pilot fixture (spec LG-036, R4): a test-only executable,
+    not a test project. start.ps1 publishes it into the run when it is given -CheckSuite, and the
+    pilot AppHost launches it as an executable resource with the run's service URLs and private
+    connection settings in its process environment, never on its command line. Its checks do real
+    I/O against the run's disposable fixture, so no test pipeline discovers or runs it.
+
+    The suite selection, the report, the judgement of a BFF answer and the acceptance of the pilot
+    host's call observer summary (CheckSuites.cs, CheckReport.cs, BffAnswer.cs, ObserverSummary.cs)
+    are pure and unit tested in Kmg.Lumini.LeadGen.Pilot.Checks.UnitTests; Program.cs,
+    RetentionSuite.cs, AuthorizationChecks.cs (spec LG-037), AuthorizationFixture.cs,
+    QuotaChecks.cs (spec LG-038), OrganizationCleanupChecks.cs and PilotHostRestart.cs (spec LG-039)
+    and FixtureDatabase.cs do the process, file, network and database I/O.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.LeadGen.Pilot.Checks.UnitTests" />
+  </ItemGroup>
+
+  <!-- The retention suite reads the run's database read-only, with the Npgsql version LeadGenSearch's Infrastructure resolves. -->
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+  </ItemGroup>
+
+  <!-- The retention sentinels the pilot host scripts, derived here the same way from one source file. -->
+  <ItemGroup>
+    <Compile Include="..\Kmg.Lumini.LeadGenSearch.PilotHost\RetentionSentinels.cs" Link="RetentionSentinels.cs" />
+  </ItemGroup>
+
+</Project>

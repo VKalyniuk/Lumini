@@ -1,0 +1,80 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB05's stage (spec Q-020, Page and island, Stage module; DEC-115): all three charts - the
+   test-statistic histogram, then "Power curve" and "Families of tests" under it, side by side from
+   a 768 px viewport and stacked below. Until the stage module draws, they are the inline SVG of
+   Lab05StageSvg; once the module is loaded the island also renders the canvas in the same box,
+   hidden, and the module's first draw sets data-stage-live on the box (data-lab-stage), which
+   hides the SVG and shows the canvas, which draws all three (layout v9, kind 5). Either is
+   described by the readouts' summary (A11Y-05); one legend (Lab05StageLegend) after all three
+   charts names every mark in three groups, never by colour alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab05Text, so the
+   module holds no copy of its own (spec Q-020, Canvas words): the three charts' axis titles and the
+   two headings, the share bar's label, "H₀", "H₀ (true)", "true μ", "Reject H₀", "α", "power", the
+   beyond-axis caption's two forms, the two counters, the four families captions (templates whose
+   {0} and {1} the module fills with plain()), the DEC-54 caption (the histogram only) and the
+   stage tag's templates (preview wide and narrow, updating). The legend starts under the
+   histogram's left edge: its y title's line, its y labels' column and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab05StageSvg Model="Model" DescribedBy="lab05-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab05.CanvasLabel"
+                aria-describedby="lab05-summary"
+                data-axis-x="@Text.Lab05.StageAxisX"
+                data-axis-y="@Text.Lab05.StageAxisY"
+                data-power-axis-x="@Text.Lab05.PowerAxisX"
+                data-power-axis-y="@Text.Lab05.PowerAxisY"
+                data-share-label="@Text.Lab05.ShareBarLabel"
+                data-power-heading="@Text.Lab05.PowerHeading"
+                data-families-heading="@Text.Lab05.FamiliesHeading"
+                data-label-null="@Lab05Text.NullLabel"
+                data-label-null-true="@Text.Lab05.NullTrueLabel"
+                data-label-true="@Text.Lab05.TrueMuLabel"
+                data-label-true-beyond="@Text.Lab05.TrueBeyondTemplate"
+                data-label-reject="@Text.Lab05.RejectLabel"
+                data-label-alpha="@Lab05Text.AlphaLabel"
+                data-label-power="@Text.Lab05.PowerLabel"
+                data-beyond="@Text.Lab05.BeyondTemplate"
+                data-beyond-one="@Text.Lab05.BeyondOne"
+                data-counter-below="@Text.Lab05.BelowTemplate"
+                data-counter-above="@Text.Lab05.AboveTemplate"
+                data-families-last="@Text.Lab05.LastFamiliesTemplate"
+                data-families-all="@Text.Lab05.AllFamiliesTemplate"
+                data-families-none-possible="@Text.Lab05.NoFamilyPossibleTemplate"
+                data-families-none-yet="@Text.Lab05.NoFamilyYetTemplate"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-tag-preview-wide="@Text.Lab05.PreviewTagWide"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab05StageLegend Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab05ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The legend's left padding in rem, invariant: the histogram's inset - its y title's line, its
+    // y labels' column (the prerendered model's widest label) and two gaps.
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab05StageSvg.YLabelChars(Model))
+            .ToString("0.###", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,353 @@
+@* A lab's playback bar (spec Q-006, Playback, Seed, Shortcuts; UX-20..24, UX-30; lab-generic
+   since spec Q-011): Play, Step, Restart, Run to end, the speed as a native select, the scrubber as a native range, the progress
+   text, the seed chip with Copy and New seed, and the "Keyboard shortcuts" hint in a popover.
+   While the island is not interactive yet, a "Loading the lab..." status appears through a CSS
+   animation delayed 1 s - no script - and only where script runs (the data-motion attribute the
+   boot script sets), since without script the noscript notice explains the still picture.
+   Live enables every control. The island refreshes this component alone (Refresh) for the
+   throttled progress text during playback. Play/Pause, Step, Restart, Run to end, New seed, the
+   typed seed and the scrubber reach the island through plain delegates, so only this bar renders
+   on them (spec Q-009, rule 22); the scrubber seeks on every input, and its release settles the
+   change. The speed is a plain delegate too (spec Q-012), so a speed change renders this bar
+   and not the island; Copy keeps its EventCallback. Refresh renders only when the shown view
+   (PlaybackBarView: state, progress, max, speed, seed) differs from the last render's, which
+   every render records at the top of the markup (spec Q-012, rule 3). The seed is
+   an editable field: a typed seed is applied on change (Enter or leaving the field), and a
+   refused one keeps the typed text with its message while the last valid seed stays.
+
+   It takes plain values - the lab's Playback (mutated in place by the island; a new one comes
+   with the island's render), the current Seed through a getter (read at each render, so New seed
+   renders this bar alone with the new seed), the progress text, an id prefix - and plain
+   delegates (spec Q-009, rule 22).
+
+   Below 768 px (spec Q-006, Layout) the bar is pinned to the bottom under the parameter sheet:
+   the buttons show their icons only (their names stay for assistive technology), the scrubber
+   takes a row of its own with the progress text on the next (spec Q-025, F06), and the
+   "Keyboard shortcuts" hint is left out - the shortcuts still work with a keyboard. *@
+
+@{ _shownView = PlaybackBarView.Of(Playback, CurrentSeed()); }
+<section aria-label="@Text.Lab.Playback"
+         class="quant-lab-playback flex flex-wrap items-center gap-x-4 gap-y-3 rounded-panel border border-border bg-panel px-panel py-3 [grid-area:playback]">
+    <div class="flex flex-wrap items-center gap-control">
+        <button type="button" data-playback="play" disabled="@(!Live)" @onclick="() => OnPlayPause?.Invoke()" class="@ButtonClass">
+            @if (IsPlaying)
+            {
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="currentColor">
+                    <path d="M6 4.5h4v15H6z" />
+                    <path d="M14 4.5h4v15h-4z" />
+                </svg>
+                <span class="max-md:sr-only">@Text.Lab.Pause</span>
+            }
+            else
+            {
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="currentColor">
+                    <path d="M7 4.5v15l12-7.5z" />
+                </svg>
+                <span class="max-md:sr-only">@Text.Lab.Play</span>
+            }
+        </button>
+        <button type="button" data-playback="step" disabled="@(!Live)" @onclick="() => OnStep?.Invoke()" class="@ButtonClass">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="currentColor">
+                <path d="M5 5v14l9-7z" />
+                <path d="M16 5h3v14h-3z" />
+            </svg>
+            <span class="max-md:sr-only">@Text.Lab.Step</span>
+        </button>
+        <button type="button" data-playback="restart" disabled="@(!Live)" @onclick="() => OnRestart?.Invoke()" class="@ButtonClass">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 3-6.7" />
+                <path d="M3 4v5h5" />
+            </svg>
+            <span class="max-md:sr-only">@Text.Lab.Restart</span>
+        </button>
+        <button type="button" data-playback="end" disabled="@(!Live)" @onclick="() => OnRunToEnd?.Invoke()" class="@ButtonClass">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="currentColor">
+                <path d="M4 5v14l8-7z" />
+                <path d="M12 5v14l8-7z" />
+            </svg>
+            <span class="max-md:sr-only">@Text.Lab.RunToEnd</span>
+        </button>
+    </div>
+
+    <label class="flex items-center gap-2 text-label text-text-muted">
+        <span class="tracking-label case-label">@Text.Lab.Speed</span>
+        <select disabled="@(!Live)"
+                @onchange="OnSpeedChange"
+                class="rounded-control border border-control-boundary bg-surface px-2 py-1 font-mono text-label text-text
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                       disabled:cursor-not-allowed disabled:opacity-60">
+            @foreach (var speed in Playback.Speeds)
+            {
+                <option value="@Invariant(speed)" selected="@(speed == Playback.Speed)">@Text.Lab.SpeedLabel(speed)</option>
+            }
+        </select>
+    </label>
+
+    @* The scrubber and its progress text (spec Q-025, F06): the text keeps the width of its widest
+       label for this n, so the scrubber keeps its width while k grows; below 768 px the text takes
+       a row of its own under the scrubber, and wherever both do not fit the row wraps, so the
+       scrubber is never narrower than its minimum. *@
+    <div class="flex min-w-80 flex-1 flex-wrap items-center gap-x-3 gap-y-1 max-md:min-w-0 max-md:basis-full">
+        <input type="range"
+               id="@ScrubberId"
+               min="0"
+               max="@Invariant(Playback.Max)"
+               step="1"
+               value="@Invariant(Playback.Progress)"
+               aria-label="@Text.Lab.Progress"
+               aria-valuetext="@ProgressLabel"
+               disabled="@(!Live)"
+               @oninput="OnScrubInput"
+               @onchange="OnScrubChange"
+               style="@ScrubberFillStyle"
+               class="quant-range min-w-40 flex-1" />
+        <output for="@ScrubberId" style="@ProgressMinWidthStyle" class="font-mono text-label whitespace-nowrap text-text max-md:basis-full">@ProgressLabel</output>
+    </div>
+
+    <div class="flex flex-col gap-1">
+    <div class="relative flex items-center gap-1 rounded-chip border border-border px-3 py-1 text-label">
+        <label for="@SeedFieldId" class="tracking-label case-label text-text-muted">@Text.Lab.Seed</label>
+        <input type="text"
+               id="@SeedFieldId"
+               size="8"
+               autocomplete="off"
+               autocapitalize="off"
+               spellcheck="false"
+               value="@SeedText"
+               aria-describedby="@(_seedMessage is null ? null : SeedMessageId)"
+               aria-invalid="@(_seedMessage is null ? null : "true")"
+               disabled="@(!Live)"
+               @onchange="OnSeedChange"
+               class="w-[9ch] rounded-control border border-transparent bg-transparent px-1 font-mono text-text
+                      hover:border-control-boundary aria-[invalid=true]:border-negative
+                      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                      disabled:cursor-not-allowed" />
+        <button @ref="_copyButton" type="button" disabled="@(!Live)" @onclick="OnCopySeed" class="@ChipButtonClass">@Text.Lab.Copy</button>
+        <button type="button" disabled="@(!Live)" aria-label="@Text.Lab.NewSeed" @onclick="() => OnNewSeed?.Invoke()" class="@ChipButtonClass">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+                <circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none" />
+                <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+                <circle cx="16" cy="16" r="1.2" fill="currentColor" stroke="none" />
+            </svg>
+        </button>
+        <span role="status" class="text-text-muted">@SeedFeedback</span>
+
+        @if (SeedFallback is not null)
+        {
+            <LabCopyFallback IdPrefix="@($"{IdPrefix}-seed")" Label="@Text.Lab.CopyThisSeed" Value="@SeedFallback" OnClose="CloseSeedFallback" />
+        }
+    </div>
+    <p id="@SeedMessageId" aria-live="polite" class="px-3 text-caption text-negative empty:hidden">@_seedMessage</p>
+    </div>
+
+    <button type="button" popovertarget="@ShortcutsId" disabled="@(!Live)" class="@ChipButtonClass text-label max-md:hidden">
+        @Text.Lab.KeyboardShortcuts
+    </button>
+    <div id="@ShortcutsId" popover class="quant-popover right-4 max-w-sm text-label">
+        <p>@Text.Lab.ShortcutHint</p>
+    </div>
+
+    @if (Loading)
+    {
+        <p role="status" class="hidden animate-quant-appear text-label text-text-muted [[data-motion]_&]:block">
+            @Text.Lab.Loading
+        </p>
+    }
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "inline-flex items-center gap-1.5 rounded-control border border-control-boundary bg-surface px-3 py-1.5 text-label text-text "
+        + "hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    private const string ChipButtonClass =
+        "rounded-control px-1.5 py-0.5 text-text-muted hover:text-text "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    /// <summary>The lab's id prefix (<c>lab01</c>): the ids are <c>{prefix}-scrubber</c>, <c>{prefix}-seed-field</c> and so on.</summary>
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = string.Empty;
+
+    /// <summary>The playback shown: its state, progress, maximum and speed, read at each render.</summary>
+    [Parameter, EditorRequired]
+    public Playback Playback { get; set; } = null!;
+
+    /// <summary>The current seed; read at each render, so a seed change renders this bar alone.</summary>
+    [Parameter, EditorRequired]
+    public Func<Seed> CurrentSeed { get; set; } = null!;
+
+    /// <summary>The progress text from the progress and the maximum (LAB01: "k of n observations").</summary>
+    [Parameter, EditorRequired]
+    public Func<int, int, string> ProgressText { get; set; } = null!;
+
+    /// <summary>True until the island is interactive: the delayed loading status is rendered.</summary>
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>True once the stage is live: every control of the bar acts.</summary>
+    [Parameter]
+    public bool Live { get; set; }
+
+    /// <summary>A speed stop was chosen. A plain delegate: only this bar renders (spec Q-012).</summary>
+    [Parameter]
+    public Action<double>? OnSpeed { get; set; }
+
+    /// <summary>The scrubber moved to a progress. A plain delegate: only this bar renders.</summary>
+    [Parameter]
+    public Action<int>? OnScrub { get; set; }
+
+    /// <summary>The scrubber was released. A plain delegate: only this bar renders.</summary>
+    [Parameter]
+    public Action? OnScrubEnd { get; set; }
+
+    /// <summary>A typed seed; the change says whether it applied, or its message.</summary>
+    [Parameter]
+    public Func<string?, LabChange>? OnTypedSeed { get; set; }
+
+    /// <summary>Play, or Pause while playing. A plain delegate: only this bar renders (spec Q-009, rule 22).</summary>
+    [Parameter]
+    public Action? OnPlayPause { get; set; }
+
+    /// <summary>Step. A plain delegate: only this bar renders.</summary>
+    [Parameter]
+    public Action? OnStep { get; set; }
+
+    /// <summary>Restart. A plain delegate: only this bar renders.</summary>
+    [Parameter]
+    public Action? OnRestart { get; set; }
+
+    /// <summary>Run to end. A plain delegate: only this bar renders.</summary>
+    [Parameter]
+    public Action? OnRunToEnd { get; set; }
+
+    /// <summary>Copy the seed.</summary>
+    [Parameter]
+    public EventCallback OnCopySeed { get; set; }
+
+    /// <summary>New seed. A plain delegate: only this bar renders.</summary>
+    [Parameter]
+    public Action? OnNewSeed { get; set; }
+
+    /// <summary>The feedback after the seed was copied ("Seed copied"), or null.</summary>
+    [Parameter]
+    public string? SeedFeedback { get; set; }
+
+    /// <summary>The seed to offer by hand when the clipboard refused it, or null.</summary>
+    [Parameter]
+    public string? SeedFallback { get; set; }
+
+    /// <summary>Called when the seed fallback panel closes.</summary>
+    [Parameter]
+    public EventCallback OnSeedFallbackClosed { get; set; }
+
+    private ElementReference _copyButton;
+    private string? _seedDraft;
+    private Seed _seedDraftFor;
+    private string? _seedMessage;
+    private PlaybackBarView _shownView;
+
+    private bool IsPlaying => Playback.State == PlaybackState.Playing;
+
+    // A refused typed seed stays in the field until the seed changes; then the field follows it.
+    private string SeedText =>
+        _seedDraft is not null && _seedDraftFor == CurrentSeed() ? _seedDraft : CurrentSeed().ToString();
+
+    protected override void OnParametersSet()
+    {
+        if (_seedDraft is not null && _seedDraftFor != CurrentSeed())
+        {
+            _seedDraft = null;
+            _seedMessage = null;
+        }
+    }
+
+    private void OnSpeedChange(ChangeEventArgs args)
+    {
+        if (double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var speed)
+            && Playback.Speeds.Contains(speed))
+        {
+            OnSpeed?.Invoke(speed);
+        }
+    }
+
+    private void OnScrubInput(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var progress))
+        {
+            OnScrub?.Invoke(progress);
+        }
+    }
+
+    private void OnScrubChange(ChangeEventArgs args) => OnScrubEnd?.Invoke();
+
+    private void OnSeedChange(ChangeEventArgs args)
+    {
+        if (OnTypedSeed is null)
+        {
+            return;
+        }
+
+        var text = args.Value?.ToString();
+        var change = OnTypedSeed(text);
+        if (change.Applied)
+        {
+            _seedDraft = null;
+            _seedMessage = null;
+        }
+        else
+        {
+            _seedDraft = text ?? string.Empty;
+            _seedDraftFor = CurrentSeed();
+            _seedMessage = change.Message;
+        }
+    }
+
+    /// <summary>
+    /// Renders this bar again from its playback and seed (the throttled progress during playback),
+    /// only when what it shows changed since its last render (spec Q-012, rule 3).
+    /// </summary>
+    public void Refresh()
+    {
+        if (PlaybackBarView.Of(Playback, CurrentSeed()) != _shownView)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task CloseSeedFallback()
+    {
+        await OnSeedFallbackClosed.InvokeAsync();
+        await _copyButton.FocusAsync();
+    }
+
+    private string ProgressLabel => ProgressText(Playback.Progress, Playback.Max);
+
+    // The scrubber's filled part (spec Q-025, F05), rendered with each progress the bar shows.
+    private string ScrubberFillStyle =>
+        "--quant-range-fill: "
+        + (Playback.Max > 0 ? (double)Playback.Progress / Playback.Max * 100 : 0).ToString("0.###", CultureInfo.InvariantCulture)
+        + "%";
+
+    // The widest progress text for this n, in the monospace's character width (spec Q-025, F06).
+    private string ProgressMinWidthStyle =>
+        "min-inline-size: " + ProgressText(Playback.Max, Playback.Max).Length.ToString(CultureInfo.InvariantCulture) + "ch";
+
+    private string ScrubberId => $"{IdPrefix}-scrubber";
+
+    private string SeedFieldId => $"{IdPrefix}-seed-field";
+
+    private string SeedMessageId => $"{IdPrefix}-seed-message";
+
+    private string ShortcutsId => $"{IdPrefix}-shortcuts";
+
+    private static string Invariant(double value) => value.ToString(CultureInfo.InvariantCulture);
+}

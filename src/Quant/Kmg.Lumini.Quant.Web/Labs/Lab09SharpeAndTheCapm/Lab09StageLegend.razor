@@ -1,0 +1,99 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB09's stage legend (spec Q-031, The scatter, The risk decomposition, The Security Market Line):
+   one, after every chart, in labelled groups in chart order: "Scatter" (the dots, the newest month
+   in the highlight role, the dashed true line, the fitted line), "Risk split" (the market part
+   filled, the own part in a lighter fill), "SML" (the five assets' dots, the studied asset's
+   highlight dot, the faint true-position tick, the dashed line - "E[y] = β·mₓ", or with raw
+   returns shown "E[R] = R_f + β·mₓ"). Meaning never by colour alone: each swatch draws its real
+   dot, stroke, fill or tint and is named. Only the SML line's entry depends on the state, on raw;
+   the island hands a change of it over with Show, which renders this legend alone (as LAB08's). *@
+
+<figcaption class="mt-3 flex flex-col gap-2 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    <div data-legend-group="scatter" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab09.LegendScatterGroup</span>
+        <span data-legend="months" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-1 rounded-full bg-empirical/50"></span>
+            <span class="normal-case">@Text.Lab09.LegendMonths</span>
+        </span>
+        <span data-legend="newest" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-1.5 rounded-full bg-highlight"></span>
+            <span class="normal-case">@Text.Lab09.LegendNewestMonth</span>
+        </span>
+        <span data-legend="true-line" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab09.LegendTrueLine</span>
+        </span>
+        <span data-legend="fitted-line" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-empirical"></span>
+            <span class="normal-case">@Text.Lab09.LegendFittedLine</span>
+        </span>
+    </div>
+    <div data-legend-group="risk-split" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab09.LegendRiskSplitGroup</span>
+        <span data-legend="market-risk" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+            <span class="normal-case">@Text.Lab09.LegendMarketRisk</span>
+        </span>
+        <span data-legend="own-risk" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/20"></span>
+            <span class="normal-case">@Text.Lab09.LegendOwnRisk</span>
+        </span>
+    </div>
+    <div data-legend-group="sml" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab09.LegendSmlGroup</span>
+        <span data-legend="five-assets" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-1.5 rounded-full bg-empirical"></span>
+            <span class="normal-case">@Text.Lab09.LegendFiveAssets</span>
+        </span>
+        <span data-legend="studied-asset" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-1.5 rounded-full bg-highlight"></span>
+            <span class="normal-case">@Text.Lab09.LegendStudiedAsset</span>
+        </span>
+        <span data-legend="true-position" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-3 border-t border-theory/50"></span>
+            <span class="normal-case">@Text.Lab09.LegendTruePosition</span>
+        </span>
+        <span data-legend="sml-line" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab09.LegendSmlLine(_raw)</span>
+        </span>
+    </div>
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private bool _raw;
+    private bool? _last;
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+
+    /// <summary>Whether raw returns are shown (flag bit 1), as of the stage's render: the SML line's entry.</summary>
+    [Parameter]
+    public bool Raw { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The parameter from a render of the stage is the one Show already showed, unless the
+        // island re-opened from a new query.
+        if (_last != Raw)
+        {
+            _last = Raw;
+            _raw = Raw;
+        }
+    }
+
+    /// <summary>Shows the SML line's entry for <paramref name="raw"/>, and renders this legend alone when it changed.</summary>
+    public void Show(bool raw)
+    {
+        if (raw != _raw)
+        {
+            _raw = raw;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+}

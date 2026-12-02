@@ -1,0 +1,80 @@
+{
+  "alwaysFull": [
+    "pipelines/test-zones.json",
+    "pipelines/steps/dotnet-ci.yml",
+    "pipelines/steps/dotnet-test.yml",
+    "test/Directory.Build.props",
+    "tools/Kmg.Lumini.Tools.RepoLint/TestZones.cs",
+    "tools/Kmg.Lumini.Tools.RepoLint/TestZonesCommand.cs",
+    "tools/Kmg.Lumini.Tools.RepoLint/Kmg.Lumini.Tools.RepoLint.csproj"
+  ],
+  "shared": {
+    "BuildingBlocks": {
+      "sources": ["src/BuildingBlocks/"],
+      "tests": ["test/BuildingBlocks/"]
+    },
+    "ServiceDefaults": {
+      "sources": ["src/Host/Kmg.Lumini.ServiceDefaults/"],
+      "tests": ["test/Host/"]
+    },
+    "LeadGenSearchSdk": {
+      "sources": ["src/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Sdk/"],
+      "tests": ["test/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Sdk.UnitTests/"]
+    }
+  },
+  "zones": {
+    "Platform": {
+      "sources": [
+        "src/Platform/",
+        "src/Access/Kmg.Lumini.Access.Sdk/",
+        "src/Customer/Kmg.Lumini.Customer.Sdk/",
+        "src/Notifications/Kmg.Lumini.Notifications.Sdk/"
+      ],
+      "tests": ["test/Platform/"],
+      "shared": ["BuildingBlocks", "ServiceDefaults"]
+    },
+    "Access": {
+      "sources": ["src/Access/"],
+      "tests": ["test/Access/"],
+      "shared": ["BuildingBlocks", "ServiceDefaults"]
+    },
+    "Customer": {
+      "sources": [
+        "src/Customer/",
+        "src/Access/Kmg.Lumini.Access.Sdk/",
+        "src/Access/Kmg.Lumini.Access.Sdk.Gate/"
+      ],
+      "tests": ["test/Customer/"],
+      "shared": ["BuildingBlocks", "ServiceDefaults"]
+    },
+    "Notifications": {
+      "sources": [
+        "src/Notifications/",
+        "src/Access/Kmg.Lumini.Access.Sdk/",
+        "src/Access/Kmg.Lumini.Access.Sdk.Gate/"
+      ],
+      "tests": ["test/Notifications/"],
+      "shared": ["BuildingBlocks", "ServiceDefaults"]
+    },
+    "Quant": {
+      "sources": ["src/Quant/"],
+      "tests": ["test/Quant/"],
+      "shared": ["BuildingBlocks", "ServiceDefaults"]
+    },
+    "LeadGen": {
+      "sources": ["src/LeadGen/", "src/Access/Kmg.Lumini.Access.Sdk/"],
+      "tests": ["test/LeadGen/"],
+      "shared": ["BuildingBlocks", "ServiceDefaults", "LeadGenSearchSdk"]
+    },
+    "LeadGenSearch": {
+      "sources": ["src/LeadGenSearch/"],
+      "tests": ["test/LeadGenSearch/"],
+      "shared": ["BuildingBlocks", "ServiceDefaults"]
+    },
+    "Tools": {
+      "sources": ["tools/"],
+      "tests": ["test/Tools/"],
+      "shared": []
+    }
+  }
+}

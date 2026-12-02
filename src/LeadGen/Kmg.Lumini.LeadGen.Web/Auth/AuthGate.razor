@@ -1,0 +1,82 @@
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@if (Auth.Status == AuthStatus.Unknown)
+{
+    <p class="p-6 text-muted">Loading...</p>
+}
+else if (AuthGateRoutes.ShowsContextError(Auth.Status, CurrentPath))
+{
+    @* Signed in, but where the user stands could not be loaded: the token is kept and nothing
+       is offered but trying again, or leaving. *@
+    <div class="min-h-screen flex items-center justify-center p-6">
+        <div class="w-full max-w-md space-y-4 rounded-lg border border-line p-6">
+            <h1 class="text-xl font-semibold text-ink">Something went wrong</h1>
+            <p class="text-sm text-muted" role="alert">
+                Your sign-in worked, but what you can do here could not be loaded. Try again in a moment.
+            </p>
+            <div class="flex gap-3">
+                <button type="button" disabled="@retrying" @onclick="RetryAsync"
+                        class="rounded bg-ink px-3 py-2 text-sm text-page disabled:opacity-50">
+                    @(retrying ? "Trying again..." : "Try again")
+                </button>
+                <button type="button" @onclick="Auth.SignOutAsync"
+                        class="rounded border border-line px-3 py-2 text-sm text-ink">
+                    Sign out
+                </button>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool retrying;
+
+    private string CurrentPath => new Uri(Navigation.Uri).AbsolutePath;
+
+    // Where somebody is sent when their state does not match the page they asked for; the
+    // decision is AuthGateRoutes.RedirectFor.
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnChanged;
+        await Auth.RefreshAsync();
+        Redirect();
+    }
+
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        try
+        {
+            await Auth.RefreshAsync();
+        }
+        finally
+        {
+            retrying = false;
+        }
+    }
+
+    private void OnChanged()
+    {
+        Redirect();
+        StateHasChanged();
+    }
+
+    private void Redirect()
+    {
+        if (AuthGateRoutes.RedirectFor(Auth.Status, CurrentPath) is { } destination)
+        {
+            Navigation.NavigateTo(destination);
+        }
+    }
+
+    public void Dispose() => Auth.Changed -= OnChanged;
+}

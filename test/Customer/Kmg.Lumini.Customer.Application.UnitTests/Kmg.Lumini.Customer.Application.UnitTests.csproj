@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Customer\Kmg.Lumini.Customer.Application\Kmg.Lumini.Customer.Application.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+
+    The exception 08-Testing-Strategy.md records: the BFF is a host project, and what is
+    tested here is the part of it that is a decision rather than wiring - hashing the inline
+    scripts of index.html, refusing to start without it, the caching header of the SPA
+    entry point, the exact proxy route table and what it answers for anything else, the
+    caller token that replaces the browser's bearer, the startup check, the Access
+    clients that never replay a credential request, and the /auth routes the BFF handles
+    itself - which sessions they start, move and end, and what status they answer. The directive set itself is tested in
+    BuildingBlocks.Bff.UnitTests.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\LeadGen\Kmg.Lumini.LeadGen.Bff\Kmg.Lumini.LeadGen.Bff.csproj" />
+  </ItemGroup>
+
+  <!--
+    The hosting, deployment and build-gate cases (spec LG-006, rules 13-15) read the shipped
+    files themselves, embedded with a fixed logical name (08-Testing-Strategy.md, Conventions
+    for writing tests): assembly memory, no file system, and no hand-kept copy to drift. The
+    logical name is the file's path from the repository root.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\src\LeadGen\Kmg.Lumini.LeadGen.Bff\Program.cs" Link="Repository\LeadGen.Bff.Program.cs" LogicalName="src/LeadGen/Kmg.Lumini.LeadGen.Bff/Program.cs" />
+    <EmbeddedResource Include="..\..\..\src\LeadGen\Kmg.Lumini.LeadGen.Bff\appsettings.json" Link="Repository\LeadGen.Bff.appsettings.json" LogicalName="src/LeadGen/Kmg.Lumini.LeadGen.Bff/appsettings.json" />
+    <EmbeddedResource Include="..\..\..\src\LeadGen\Kmg.Lumini.LeadGen.Web\wwwroot\index.html" Link="Repository\LeadGen.Web.index.html" LogicalName="src/LeadGen/Kmg.Lumini.LeadGen.Web/wwwroot/index.html" />
+    <EmbeddedResource Include="..\..\..\src\Host\Kmg.Lumini.AppHost\AppHost.cs" Link="Repository\AppHost.cs" LogicalName="src/Host/Kmg.Lumini.AppHost/AppHost.cs" />
+    <EmbeddedResource Include="..\..\..\deploy\values\leadgen-dev.yaml" Link="Repository\leadgen-dev.yaml" LogicalName="deploy/values/leadgen-dev.yaml" />
+    <EmbeddedResource Include="..\..\..\deploy\values\access-dev.yaml" Link="Repository\access-dev.yaml" LogicalName="deploy/values/access-dev.yaml" />
+    <EmbeddedResource Include="..\..\..\deploy\charts\lumini-service\templates\ingress.yaml" Link="Repository\ingress.yaml" LogicalName="deploy/charts/lumini-service/templates/ingress.yaml" />
+    <EmbeddedResource Include="..\..\..\pipelines\leadgen-ci.yml" Link="Repository\leadgen-ci.yml" LogicalName="pipelines/leadgen-ci.yml" />
+    <EmbeddedResource Include="..\..\..\pipelines\leadgen.yml" Link="Repository\leadgen.yml" LogicalName="pipelines/leadgen.yml" />
+    <EmbeddedResource Include="..\..\..\pipelines\platform-ci.yml" Link="Repository\platform-ci.yml" LogicalName="pipelines/platform-ci.yml" />
+    <EmbeddedResource Include="..\..\..\pipelines\platform.yml" Link="Repository\platform.yml" LogicalName="pipelines/platform.yml" />
+    <EmbeddedResource Include="..\..\..\pipelines\test-zones.json" Link="Repository\test-zones.json" LogicalName="pipelines/test-zones.json" />
+    <EmbeddedResource Include="..\..\..\docs\Selfhosted\01-K3s-Deployment.md" Link="Repository\01-K3s-Deployment.md" LogicalName="docs/Selfhosted/01-K3s-Deployment.md" />
+  </ItemGroup>
+
+</Project>

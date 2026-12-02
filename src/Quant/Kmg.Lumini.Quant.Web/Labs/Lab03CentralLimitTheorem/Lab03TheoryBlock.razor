@@ -1,0 +1,76 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB03's Theory block (spec Q-014, LAB03 copy; named Lab03TheoryBlock so it does not hide the
+   engine's Lab03Theory record in this namespace): the lead; the formulas of Z - Z = √n·(x̄ − μ)/σ,
+   its skewness γ₁/√n and its excess kurtosis γ₂/n -; then the selected source's name and its μ, σ,
+   γ₁ and γ₂ only (Text.Formulas.Lab03Theory, whose first three entries are Z's); then the paragraphs on
+   how fast Z looks normal and on the limit being no exact promise. The formulas are MathML strings
+   from Text.Formulas, never Razor element markup (the .NET 10 interactive renderer would create
+   MathML elements in the HTML namespace).
+
+   It describes the source of the result the stage shows (DEC-46): during a hold it stays with the
+   held view, and the island moves it on (Show) in the frame that draws the new result, rendering
+   this block alone. *@
+
+<section aria-labelledby="lab03-theory-heading" class="quant-lab-prose">
+    <h2 id="lab03-theory-heading" class="text-heading font-strong tracking-heading text-text">@Text.Lab.TheoryHeading</h2>
+    <p class="mt-3 text-body text-text">@Text.Lab03.TheoryLead</p>
+    <div class="mt-3 flex flex-col gap-2 text-text">
+        @foreach (var formula in _zFormulas)
+        {
+            <div class="quant-formula">@formula</div>
+        }
+    </div>
+    <h3 class="mt-4 text-label font-strong text-text">@Text.Lab03.DistributionName(_distribution)</h3>
+    <div class="mt-2 flex flex-col gap-2 text-text">
+        @foreach (var formula in _sourceFormulas)
+        {
+            <div class="quant-formula">@formula</div>
+        }
+    </div>
+    @foreach (var paragraph in Text.Lab03.Theory)
+    {
+        <p class="mt-3 text-body text-text">@paragraph</p>
+    }
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    // Formulas.Lab03Theory lists Z's three formulas first, then the source's four.
+    private const int ZFormulaCount = 3;
+
+    private IReadOnlyList<MarkupString> _zFormulas = [];
+    private IReadOnlyList<MarkupString> _sourceFormulas = [];
+    private Lab03Distribution _distribution;
+
+    /// <summary>The source distribution of the result shown.</summary>
+    [Parameter]
+    public Lab03Distribution Distribution { get; set; }
+
+    protected override void OnParametersSet() => Set(Distribution);
+
+    /// <summary>
+    /// Describes <paramref name="distribution"/> from now on, rendering this block alone when it
+    /// changed (the shown result moved on, without the island rendering).
+    /// </summary>
+    public void Show(Lab03Distribution distribution)
+    {
+        if (distribution != _distribution)
+        {
+            Set(distribution);
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void Set(Lab03Distribution distribution)
+    {
+        _distribution = distribution;
+        var formulas = Text.Formulas.Lab03Theory(distribution);
+        _zFormulas = formulas.Take(ZFormulaCount).ToArray();
+        _sourceFormulas = formulas.Skip(ZFormulaCount).ToArray();
+    }
+}

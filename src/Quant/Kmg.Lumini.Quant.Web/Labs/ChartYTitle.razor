@@ -1,0 +1,123 @@
+@* A chart's y title in the SVG prerender and the no-script view (spec Q-025, DEC-190). P is the
+   plot's height, S is P plus the x-tick row (1.5rem in both views), L is the title's one-line
+   length at text-label. The box spans the plot row and the x-tick row (Placement) and is Lines
+   wide; the title and a 1.5rem spacer standing for the tick row centre together in S, so the
+   title's centre is the plot's centre. When L > P the group overflows and the safe alignment
+   falls back to the start: the title's top meets the plot's top and it runs down into the tick
+   row, never upward. When L > S the vertical text wraps by itself at word breaks, the box's
+   height being definite, and Lines has stepped to two lines, or to three when the best two-line
+   break does not fit either (LinesFor; DEC-190 as amended, at most three). The title's span is as
+   tall as its widest wrapped line B, not S (Extent: L, W2 or W3, the fewest-line break that fits
+   S), so the centring and the safe fallback place a wrapped title exactly (spec Q-025, open
+   question 23). Being absolute, the title never sizes a row (F08). The rotation puts the first
+   line leftmost, as the canvas's drawYTitle does. *@
+
+<div class="relative @Placement text-label" style="width:@Lines">
+    <div class="absolute inset-0 flex flex-col items-center justify-center-safe">
+        <span data-y-title style="max-height:@Extent" class="shrink-0 rotate-180 [writing-mode:vertical-rl] text-center text-text">@Text</span>
+        <span class="h-6 shrink-0" aria-hidden="true"></span>
+    </div>
+</div>
+
+@code {
+    /// <summary>The title.</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The grid placement spanning the plot row and the x-tick row, as a literal class string so
+    /// Tailwind's scanner sees it (for example <c>"col-start-1 row-start-1 row-span-2"</c>).
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Placement { get; set; } = string.Empty;
+
+    /// <summary>The column's width, a CSS length expression (<see cref="LinesFor"/>).</summary>
+    [Parameter, EditorRequired]
+    public string Lines { get; set; } = string.Empty;
+
+    /// <summary>The title span's max-height, a CSS length expression (<see cref="ExtentFor"/>).</summary>
+    [Parameter, EditorRequired]
+    public string Extent { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The title span's max-height B, the widest line of the fewest-line break that fits the box's
+    /// height S (100%):
+    /// <c>calc(L - clamp(0em, (L - 100%) * 1000, L - W2) - clamp(0em, (W2 - 100%) * 1000, W2 - W3))</c>,
+    /// that is L when L &lt;= S, else W2 when W2 &lt;= S, else W3 (DEC-190, at most three lines). L,
+    /// W2 and W3 are <paramref name="width"/>'s widths (<see cref="ChartTitleWidths"/>, in em of
+    /// text-label, the span's own font size); greedy wrapping at W_k gives at most k lines.
+    /// </summary>
+    public static string ExtentFor(ChartTitleWidth width)
+    {
+        var oneLine = $"{Css(width.OneLineEm)}em";
+        var twoLine = $"{Css(width.TwoLineEm)}em";
+        return $"calc({oneLine} - clamp(0em, ({oneLine} - 100%) * 1000, {Css(width.OneLineEm - width.TwoLineEm)}em) "
+            + $"- clamp(0em, ({twoLine} - 100%) * 1000, {Css(width.TwoLineEm - width.ThreeLineEm)}em))";
+    }
+
+    /// <summary>
+    /// The title column's width:
+    /// <c>clamp(1lh, 1lh + (L - S1) * 1000, 2lh) + clamp(0lh, min(L - S1, W2 - S2) * 1000, 1lh)</c>,
+    /// a step from one line to two when the title is longer than S1, and from two to three when
+    /// its best two-line break does not fit S2 either (DEC-190, at most three lines). L and W2 are
+    /// <paramref name="width"/>'s one-line and two-line widths (<see cref="ChartTitleWidths"/>, in
+    /// em of text-label, the box's own font size) and
+    /// <c>Sn = (100cqw - n*1lh - 1rem - Y) * H/W + 1.5rem</c> is the plot's height with an n-line
+    /// title column plus the x-tick row: 100cqw the chart wrapper's width (its @container), n*1lh
+    /// the title column, 1rem the two column gaps, Y <paramref name="yLabelRem"/> (the y-label
+    /// column) and H/W <paramref name="heightPerWidth"/> (the plot's viewBox ratio). A plot with a
+    /// least height (LAB04's stack, min-h-[250px]) passes it as <paramref name="minPlotRem"/>, and
+    /// its plot's height is <c>max((100cqw - n*1lh - 1rem - Y) * H/W, minPlotRem)</c>.
+    /// <see cref="LineCount"/> is the same rule in rem.
+    /// </summary>
+    public static string LinesFor(ChartTitleWidth width, double yLabelRem, double heightPerWidth, double minPlotRem = 0)
+    {
+        var oneLine = $"{Css(width.OneLineEm)}em";
+        var twoLine = $"{Css(width.TwoLineEm)}em";
+        return $"calc(clamp(1lh, 1lh + ({oneLine} - ({Span(1)})) * 1000, 2lh) "
+            + $"+ clamp(0lh, min({oneLine} - ({Span(1)}), {twoLine} - ({Span(2)})) * 1000, 1lh))";
+
+        string Span(int lines)
+        {
+            var plot = $"(100cqw - {lines}lh - 1rem - {Css(yLabelRem)}rem) * {Css(heightPerWidth)}";
+            return minPlotRem > 0 ? $"max({plot}, {Css(minPlotRem)}rem) + 1.5rem" : $"{plot} + 1.5rem";
+        }
+    }
+
+    /// <summary>
+    /// The number of lines <see cref="LinesFor"/> gives the column in a chart wrapper
+    /// <paramref name="containerRem"/> wide: 1 when L &lt;= S1, else 2 when W2 &lt;= S2, else 3.
+    /// </summary>
+    public static int LineCount(ChartTitleWidth width, double containerRem, double yLabelRem, double heightPerWidth, double minPlotRem = 0) =>
+        width.OneLineEm * TitleFontRem <= SpanRem(1, containerRem, yLabelRem, heightPerWidth, minPlotRem) ? 1
+        : width.TwoLineEm * TitleFontRem <= SpanRem(2, containerRem, yLabelRem, heightPerWidth, minPlotRem) ? 2
+        : 3;
+
+    /// <summary>
+    /// The plot's height plus the x-tick row, in rem, with an <paramref name="lines"/>-line title
+    /// column in a chart wrapper <paramref name="containerRem"/> wide: the span the title wraps in.
+    /// </summary>
+    public static double SpanRem(int lines, double containerRem, double yLabelRem, double heightPerWidth, double minPlotRem = 0) =>
+        Math.Max(
+            (containerRem - (lines * Lab01ChartModel.TitleLineRem) - (2 * Lab01ChartModel.ColumnGapRem) - yLabelRem) * heightPerWidth,
+            minPlotRem)
+        + TickRowRem;
+
+    /// <summary>
+    /// The width of a title column that charts stacked on the same x axes share: the widest of
+    /// each chart's own <see cref="LinesFor"/>, so the shared column takes the larger line count
+    /// and the plots still line up (DEC-190).
+    /// </summary>
+    public static string Widest(params string[] lines) =>
+        lines.Length == 1 ? lines[0] : $"max({string.Join(", ", lines)})";
+
+    /// <summary>text-label's font size, in rem: the em of <see cref="ChartTitleWidths"/>.</summary>
+    public const double TitleFontRem = 0.875;
+
+    // The x-tick row the spacer stands for, in rem.
+    private const double TickRowRem = 1.5;
+
+    // A CSS number: invariant, at most four decimals.
+    private static string Css(double value) =>
+        Math.Round(value, 4).ToString("0.####", CultureInfo.InvariantCulture);
+}

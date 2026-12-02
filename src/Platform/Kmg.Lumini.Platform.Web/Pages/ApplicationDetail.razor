@@ -1,0 +1,268 @@
+@page "/applications/new"
+@page "/applications/{Id:guid}"
+@page "/applications/{Id:guid}/edit"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Access.Sdk.Applications
+@using Kmg.Lumini.Platform.Web.Applications
+@inject IApplicationApi ApplicationApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    One application: shown read-only at /applications/{id}, edited at /applications/{id}/edit,
+    created at /applications/new - one page in three modes, under the rule in CLAUDE.md. Blazor
+    keeps this component between the three, and moving between /applications/{id} and its
+    /edit changes no parameter, so the mode is read on LocationChanged, and on a new Id.
+*@
+
+<PageTitle>@Title</PageTitle>
+
+<EntityPage Model="model" Title="@Title" BackText="Applications" Loading="loading" LoadError="@loadError"
+            OnSave="SaveAsync" CanSave="form.CanSave(model.Mode)" Saving="saving" SaveError="@saveError">
+    <ChildContent>
+        @if (model.Mode == EntityPageMode.View && application is not null)
+        {
+            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Name</dt>
+                    <dd class="mt-1 text-slate-900">@application.Name</dd>
+                </div>
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Type</dt>
+                    <dd class="mt-1 text-slate-900">@application.TypeName</dd>
+                </div>
+                <div class="sm:col-span-2">
+                    <dt class="text-sm font-medium text-slate-500">Settings</dt>
+                    <dd class="mt-1"><pre class="overflow-x-auto rounded-md bg-slate-50 p-3 font-mono text-xs text-slate-700">@application.Settings</pre></dd>
+                </div>
+            </dl>
+        }
+        else if (model.Mode != EntityPageMode.View)
+        {
+            @if (model.Mode == EntityPageMode.Create)
+            {
+                <p class="mb-3 text-sm text-slate-600">
+                    Created in @(Auth.ActiveOrganizationName ?? "the organization you stand in").
+                </p>
+            }
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label>
+                    <span class="block text-sm font-medium text-slate-600">Name</span>
+                    <input class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                           required placeholder="e.g. Billing" @bind="form.Name" @bind:event="oninput" />
+                </label>
+                @if (model.Mode == EntityPageMode.Create)
+                {
+                    <label>
+                        <span class="block text-sm font-medium text-slate-600">Type</span>
+                        <select class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                                @bind="form.TypeId">
+                            @foreach (var type in types)
+                            {
+                                <option value="@type.Id">@type.Name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                else if (application is not null)
+                {
+                    <div>
+                        <span class="block text-sm font-medium text-slate-600">Type</span>
+                        <p class="mt-1 text-sm text-slate-900">@application.TypeName</p>
+                    </div>
+                }
+                <label class="sm:col-span-2">
+                    <span class="block text-sm font-medium text-slate-600">Settings (JSON) <span class="font-normal text-slate-400">(optional)</span></span>
+                    @* The placeholder is single-quoted so its double quotes stay literal. *@
+                    <textarea rows="6"
+                              class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs focus:border-slate-500 focus:outline-none"
+                              placeholder='{"key": "value"}' @bind="form.Settings" @bind:event="oninput"></textarea>
+                </label>
+            </div>
+        }
+    </ChildContent>
+</EntityPage>
+
+@code {
+    private static readonly EntityRoutes Routes = new("applications");
+
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private EntityPageModel model = new(Routes, EntityPageMode.Create, null, CanWrite: false);
+    private ApplicationDto? application;
+    private List<ApplicationTypeDto> types = [];
+    private ApplicationForm form = new();
+
+    private bool loading;
+    private string? loadError;
+    private bool saving;
+    private string? saveError;
+
+    private string Title => model.Mode == EntityPageMode.Create
+        ? "New application"
+        : application?.Name ?? "Application";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // A new Id arrives through the parameters; a move to or from /edit only through here.
+    protected override Task OnParametersSetAsync() => ApplyLocationAsync();
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await ApplyLocationAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private async Task ApplyLocationAsync()
+    {
+        var mode = EntityRoutes.ModeOf(Id?.ToString(), Navigation.ToBaseRelativePath(Navigation.Uri));
+        model = new EntityPageModel(Routes, mode, Id?.ToString(), Auth.Can(EntityType.Application, AccessType.Write));
+        saveError = null;
+
+        if (model.RedirectWithoutWrite is { } elsewhere)
+        {
+            Navigation.NavigateTo(elsewhere, replace: true);
+            return;
+        }
+
+        if (mode == EntityPageMode.Create)
+        {
+            application = null;
+            loadError = null;
+            form = new ApplicationForm();
+            await LoadTypesAsync();
+            return;
+        }
+
+        if (application?.Id != Id)
+        {
+            await LoadAsync(Id!.Value);
+        }
+
+        // Every entry into edit mode starts from the application as stored: Cancel discarded the rest.
+        if (mode == EntityPageMode.Edit && application is not null)
+        {
+            form = ApplicationForm.FromApplication(application);
+        }
+    }
+
+    private async Task LoadAsync(Guid id)
+    {
+        loading = true;
+        loadError = null;
+        application = null;
+        try
+        {
+            var result = await ApplicationApi.GetByIdAsync(id);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                application = result.Data;
+            }
+            else
+            {
+                loadError = ApplicationMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = ApplicationMessages.ForRead(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadTypesAsync()
+    {
+        try
+        {
+            var result = await ApplicationApi.GetTypesAsync();
+            if (result.IsSuccess && result.Data is not null)
+            {
+                types = result.Data;
+                if (form.TypeId == Guid.Empty && types.Count > 0)
+                {
+                    form.TypeId = types[0].Id;
+                }
+            }
+            else
+            {
+                loadError = ApplicationMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = ApplicationMessages.ForRead(null);
+        }
+    }
+
+    private Task SaveAsync() => model.Mode == EntityPageMode.Create ? CreateAsync() : UpdateAsync();
+
+    private async Task UpdateAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await ApplicationApi.UpdateAsync(id, form.ToUpdateCommand(id));
+
+            if (result.IsSuccess)
+            {
+                // Read again on the detail page, so it shows what was stored rather than what was typed.
+                application = null;
+                Navigation.NavigateTo(model.AfterSave(id));
+                return;
+            }
+
+            saveError = ApplicationMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = ApplicationMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // It names no organization: the application is created where the caller stands.
+    private async Task CreateAsync()
+    {
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await ApplicationApi.CreateAsync(form.ToCreateCommand());
+
+            if (result.IsSuccess)
+            {
+                Navigation.NavigateTo(model.AfterSave(result.Data));
+                return;
+            }
+
+            saveError = ApplicationMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = ApplicationMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

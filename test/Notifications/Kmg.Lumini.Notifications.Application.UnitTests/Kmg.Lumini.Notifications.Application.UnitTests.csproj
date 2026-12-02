@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <!-- Builds an in-memory IConfiguration for the AddApplication and options tests. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Notifications\Kmg.Lumini.Notifications.Application\Kmg.Lumini.Notifications.Application.csproj" />
+  </ItemGroup>
+
+</Project>

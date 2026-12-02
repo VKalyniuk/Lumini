@@ -1,0 +1,18 @@
+@* A lab's work-warning line (DEC-49): muted and never blocking, not announced, under the size
+   sliders while the work is above the lab's level. Its own component, reading its text through a
+   getter at each render, so a size drag renders this line alone and never the panel around it
+   (spec Q-016, LAB03 size-drag dispatch). Renders nothing while the text is null. *@
+
+@if (Text() is { } text)
+{
+    <p data-work-warning class="-mt-3 text-caption text-text-muted">@text</p>
+}
+
+@code {
+    /// <summary>The line's text, or null for no line; read at each render.</summary>
+    [Parameter, EditorRequired]
+    public Func<string?> Text { get; set; } = null!;
+
+    /// <summary>Renders this line alone again from its text.</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+}

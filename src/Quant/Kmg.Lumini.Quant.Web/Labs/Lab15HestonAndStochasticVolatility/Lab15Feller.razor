@@ -1,0 +1,41 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB15's Feller readout (spec Q-069 copy, Readouts; rules 4, 5 and 7; LAB15-4): the last readout of
+   the readouts block, "2κθ = {a} vs ξ² = {b}" and under it "Feller condition holds" or "Feller
+   condition violated: variance can reach 0". It sits under the block's Q badge and carries none of
+   its own (rule 4); a violation is a statement, never a warning: no warning colour, no icon, and no
+   control is clamped or marked (rule 5). The readouts hand it the roll's values each render; while
+   the comparison rolls its shown text is hidden from assistive technology and its final text read
+   instead. *@
+
+<div data-readout-group="feller" class="border-t border-border pt-2">
+    <span data-readout="feller" class="block whitespace-nowrap font-mono text-label text-text">
+        @if (Comparison == ComparisonSpoken)
+        {
+            @Comparison
+        }
+        else
+        {
+            <span aria-hidden="true">@Comparison</span>
+            <span class="sr-only">@ComparisonSpoken</span>
+        }
+    </span>
+    <span data-feller="@(Holds ? "holds" : "violated")" class="mt-1 block text-caption text-text">@Line</span>
+</div>
+
+@code {
+    /// <summary>The comparison as shown at this frame: "2κθ = 0.1600 vs ξ² = 0.09000".</summary>
+    [Parameter, EditorRequired]
+    public string Comparison { get; set; } = string.Empty;
+
+    /// <summary>The comparison with its final values as assistive technology reads them (DEC-57).</summary>
+    [Parameter, EditorRequired]
+    public string ComparisonSpoken { get; set; } = string.Empty;
+
+    /// <summary>Whether the Feller condition holds in the shown state.</summary>
+    [Parameter, EditorRequired]
+    public bool Holds { get; set; }
+
+    /// <summary>The Feller line of the shown state (Lab15Text.FellerLine).</summary>
+    [Parameter, EditorRequired]
+    public string Line { get; set; } = string.Empty;
+}

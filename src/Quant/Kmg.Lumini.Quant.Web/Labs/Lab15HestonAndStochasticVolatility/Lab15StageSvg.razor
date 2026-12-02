@@ -1,0 +1,1106 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* LAB15's Smile charts as inline SVG (spec Q-069, Stage module: the smile kind, The charts), drawn
+   from a Lab15ChartModel built once per model (Q-012). It matches the stage module's smile kind
+   (lab-stage/kinds/smile.js, layout v17 kind 17), which takes over on the canvas, and projects
+   every value through the model's projection (Lab15ChartModel.SmileViewX and the other View
+   methods), the module's.
+
+   The smile chart (800 x 400, no heading: the shared-model line above the stage carries it): x
+   "Strike / spot" over [0.7, 1.4], ticks every 0.1; y the implied volatility in percent over the
+   axes' range; the three smiles in the theory role, T solid, T/2 dashed, T/4 dotted, each labelled
+   "T = {value}" (the legend's value) ending at its last defined point, just above the highest end
+   among the smiles that end at the same strike, pushed upwards so no two overlap and in the order
+   of their ends (no colour-only distinction), gaps where undefined; the at-the-money line a 1px dashed
+   text-muted vertical at 1 labelled at its top; the skew readout's dots at 0.9 and 1.1 on the T
+   line. Then, side by side from 768 px, the small pair (800 x 400 each, at least SmallPlotMinRem
+   tall and stretched as the canvas's, their dots drawn in px over the plot): left the term
+   structure - its heading with FIN-03's Q pill, x the maturity over [0, T], y as the smile's, the
+   40-point line, the dashed text-muted horizontal at sqrt(theta) labelled, the dot at (0, sqrt(v0))
+   labelled; right the surface - its heading with the Q pill, the caption row (the masked cells'
+   count), x as the smile's, y the maturity upward, one rect per run of neighbouring cells of one
+   heat stop (Lab15ChartModel.HeatStop, the class fill-heat-1 .. fill-heat-9) or of masked cells
+   (the one hatch <pattern> of this SVG, its id unique per island and card: IdPrefix), and the
+   colour scale right of the plot with the volatility ticks in percent. NoData draws the axes, the
+   at-the-money line and no data. Compact (the catalogue card) draws the three smiles only.
+
+   The held panels' flags (layout [23] bits 3 and 4) are the canvas's alone: this SVG draws a held
+   panel at full opacity with no tag, as the prerender and the no-script page show a settled state
+   (spec Q-069, *Held panels*).
+
+   As LAB12's (Lab12StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback. Chart
+   text is never in a viewBox (DEC-40), each tick label placed by a percentage and thinned without
+   script by container queries (ChartTickBands). Each chart's wrapper is an image (role img) named
+   by the parameters the island passes and described by the readouts' summary (DescribedBy).
+
+   On Paths (spec Q-070, The charts; layout v18 kind 18, lab-stage/kinds/heston-paths.js) it draws
+   the model's Lab15PathsChartModel instead, the three charts stacked at full width and sharing one
+   y label column: the spot chart (800 x 400, no heading) - x "Time t (years)" over [0, T], y the
+   spot over [SpotMin, SpotMax], the drawn paths at the grid points Lab15PathsChartModel.SvgPointIndices
+   picks (DEC-150, DEC-227), those whose variance never reached 0 in the empirical role at the
+   others' alpha, the flagged ones over them in the highlight role; the variance chart (800 x 400,
+   at least SmallPlotMinRem tall) - its heading with the Q pill, the same paths of v+, the dashed
+   theory horizontal at theta labelled; the terminal chart (likewise) - its heading with the Q
+   pill, x ln S_T, y a density with labels only, the 40 bars, the dashed theory density, the check
+   strike's 1px text-muted vertical labelled at its top (pinned at the nearer edge with an outward
+   chevron when outside the axis, DEC-584) and the counters at the bottom corners. NoData draws no
+   path, bar or counter; the DEC-54 model (HasCaption) centres the above-level caption over the
+   spot plot. A preview's reduced alpha is the canvas's alone. *@
+
+@if (Model.Paths is { } pathsModel)
+{
+    <div class="flex flex-col gap-6">
+        @SpotChart(pathsModel)
+        @VarianceChart(pathsModel)
+        @TerminalChart(pathsModel)
+    </div>
+}
+else if (Compact)
+{
+    var compactClip = ClipId("smile");
+    <div data-chart="smile" aria-hidden="true">
+        <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="block h-auto w-full overflow-visible">
+            @Clip(compactClip, Height)
+            <g clip-path="url(#@compactClip)">
+                @SmileLines()
+            </g>
+        </svg>
+    </div>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @SmileChart()
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            @TermChart()
+            @SurfaceChart()
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab15ChartModel.ViewBoxWidth;
+    private const double Height = Lab15ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab15ChartModel.SmallPlotViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // The axes' ticks (smile.js MoneynessTickStep, YTicks, MaturityTicks), in K/S0, percent and years.
+    private const double MoneynessTickStep = 0.1;
+    private const int YTicks = 5;
+    private const int MaturityTicks = 6;
+
+    // A caption centred over a plot: the DEC-54 empty state's style, as LAB06's.
+    private const string MessageClass = "max-w-md rounded-control bg-surface/85 px-2 py-1 text-label text-text-muted";
+
+    // The Paths charts' x ticks' target count (heston-paths.js XTicks; their y ticks are YTicks).
+    private const int PathsXTicks = 8;
+
+    // The at-the-money strike and the skew readout's points, K/S0 (smile.js AtmMoneyness, SkewLow, SkewHigh).
+    private const double AtmMoneyness = 1;
+    private const double SkewLow = 0.9;
+    private const double SkewHigh = 1.1;
+
+    // The smiles' dashes, T/4 dotted, T/2 dashed, T solid (smile.js SmileDashes); the reference
+    // lines' dash (ReferenceDash); the dots' radius and outline (DotRadiusPx, DotOutlinePx), in
+    // the smile chart's viewBox units at about the canvas's sizes on a stage 800 px wide, in the
+    // term structure in px exactly (SmallMarks, as LAB12's).
+    private static readonly string?[] SmileDashes = ["2 4", "8 5", null];
+    private const string ReferenceDash = "4 3";
+    private const double DotRadius = 3.5;
+    private const double DotOutline = 1.5;
+
+    // One end label's line, in rem: text-caption, 0.8rem at leading 1.4 (Lab11StageSvg's).
+    private const double EndLabelLineRem = 1.12;
+
+    // The colour scale's column right of the surface, in rem, less its labels: the grid gap, the
+    // bar (w-3) and the gap to the labels (gap-2).
+    private const double ScaleColumnFixedRem = Lab01ChartModel.ColumnGapRem + 0.75 + Lab01ChartModel.ColumnGapRem;
+
+    private const double Percent = 100;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SmallHeightText = F(SmallHeight);
+    private static readonly string PillSize = F(LabMeasurePillSvg.SizePx);
+
+    private Lab15ChartModel? _builtFor;
+    private int _chars;
+    private int _maturityChars;
+    private int _scaleChars;
+    private string _smileTitleLines = string.Empty;
+    private string _termTitleLines = string.Empty;
+    private string _surfaceTitleLines = string.Empty;
+    private Lab02StageSvg.AxisText _smileX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _smileY = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _termX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _termY = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _surfaceX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _surfaceY = Lab02StageSvg.AxisText.Empty;
+    private SmileLine[] _smiles = [];
+    private SvgDot[] _skewDots = [];
+    private EndLabel[] _maturityLabels = [];
+    private (string X, string Left)? _atm;
+    private string[] _term = [];
+    private (string Y, string Top, bool Below)? _rootTheta;
+    private (SvgDot Dot, bool Below)? _rootV0;
+    private CellRect[] _cells = [];
+    private ScaleLabel[] _scaleLabels = [];
+
+    // The Paths charts' strings (spec Q-070). One y-title column for the three charts, as the
+    // canvas's one gutter (heston-paths.js measureHestonPaths): the wider of the spot and variance
+    // titles' columns, the terminal chart's left empty (review round 1, R1-4).
+    private string _pathsTitleLines = string.Empty;
+    private Lab02StageSvg.AxisText _timeX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _spotY = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _varianceY = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _logX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _densityY = Lab02StageSvg.AxisText.Empty;
+    private PathLine[] _spotPaths = [];
+    private PathLine[] _variancePaths = [];
+    private (string Y, string Top, bool Below)? _theta;
+    private BarRect[] _bars = [];
+    private string[] _density = [];
+    private (string X, string Left, bool Right)? _strike;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab15ChartModel Model { get; set; } = null!;
+
+    /// <summary>The catalogue card's chart: the three smiles only, decorative.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' and the hatch pattern's ids, unique on the page (<c>lab15</c>; a card <c>lab15-card</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab15";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    /// <summary>The smile chart's accessible name.</summary>
+    [Parameter]
+    public string? SmileChartLabel { get => _smileChartLabel ?? Text.Lab15.StageChartLabel; set => _smileChartLabel = value; }
+
+    private string? _smileChartLabel;
+
+    /// <summary>The term structure's accessible name.</summary>
+    [Parameter]
+    public string? TermChartLabel { get => _termChartLabel ?? Text.Lab15.TermChartLabel; set => _termChartLabel = value; }
+
+    private string? _termChartLabel;
+
+    /// <summary>The surface's accessible name.</summary>
+    [Parameter]
+    public string? SurfaceChartLabel { get => _surfaceChartLabel ?? Text.Lab15.SurfaceChartLabel; set => _surfaceChartLabel = value; }
+
+    private string? _surfaceChartLabel;
+
+    /// <summary>The hatch pattern's id: one pattern per SVG, unique per island and card.</summary>
+    public string HatchId => $"{IdPrefix}-hatch";
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        Build(Model);
+    }
+
+    /// <summary>
+    /// The width in characters of the smile chart's y labels for <paramref name="model"/>, end
+    /// labels included: the stage's legend starts under the plot's left edge with it (DS-20).
+    /// </summary>
+    public static int YLabelChars(Lab15ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return model.Paths is { } paths
+            ? Math.Max(LabelChars(SpotLabels(paths)), Math.Max(LabelChars(VarianceLabels(paths)), LabelChars(DensityLabels(paths))))
+            : LabelChars(VolatilityLabels(model));
+    }
+
+    private void Build(Lab15ChartModel model)
+    {
+        if (model.Paths is { } paths)
+        {
+            BuildPaths(paths);
+            return;
+        }
+
+        BuildSmiles(model);
+        if (Compact)
+        {
+            return;
+        }
+
+        // The smile chart's axes, the at-the-money line, the skew dots and the maturity labels.
+        var moneyness = StepTicks(Lab15ChartModel.MoneynessMin, Lab15ChartModel.MoneynessMax, MoneynessTickStep);
+        var strikeX = LabelsOf(moneyness, Lab15ChartModel.MoneynessMin, Lab15ChartModel.MoneynessMax);
+        var volatilityY = VolatilityLabels(model);
+        _chars = LabelChars(volatilityY);
+        _smileX = Lab02StageSvg.AxisText.ForX(strikeX, Lab15ChartModel.SmileViewX, _chars);
+        _smileY = Lab02StageSvg.AxisText.ForY(volatilityY, p => model.SmileViewY(p / Percent), Height, _chars);
+        _smileTitleLines = TitleLines(Text.Lab15.VolatilityAxisY, _chars * Lab01ChartModel.CharRem, Height);
+        var atm = Lab15ChartModel.SmileViewX(AtmMoneyness);
+        _atm = (F(atm), F(atm / Width * 100));
+        _skewDots = new[] { (SkewLow, model.SkewLowVolatility), (SkewHigh, model.SkewHighVolatility) }
+            .Where(point => double.IsFinite(point.Item2))
+            .Select(point => new SvgDot(F(Lab15ChartModel.SmileViewX(point.Item1)), F(model.SmileViewY(point.Item2))))
+            .ToArray();
+        _maturityLabels = MaturityLabels(model);
+
+        BuildTerm(model);
+        BuildSurface(model, strikeX);
+    }
+
+    // The Paths charts (spec Q-070): one y label column for the three, the axes' labels, the drawn
+    // paths of S and v+ at the stand-in's grid points, the theta line, the bars, the density and
+    // the strike (heston-paths.js hestonAxes, strokePaths, drawTerminal).
+    private void BuildPaths(Lab15PathsChartModel model)
+    {
+        var spotY = SpotLabels(model);
+        var varianceY = VarianceLabels(model);
+        var densityY = DensityLabels(model);
+        _chars = Math.Max(LabelChars(spotY), Math.Max(LabelChars(varianceY), LabelChars(densityY)));
+        var timeGrid = ChartTicks.For(0, model.Maturity, PathsXTicks);
+        var logGrid = ChartTicks.For(model.LogMin, model.LogMax, PathsXTicks);
+        _timeX = Lab02StageSvg.AxisText.ForX(LabelsOf(timeGrid, 0, model.Maturity), model.TimeViewX, _chars);
+        _logX = Lab02StageSvg.AxisText.ForX(LabelsOf(logGrid, model.LogMin, model.LogMax), model.LogViewX, _chars);
+        _spotY = Lab02StageSvg.AxisText.ForY(spotY, model.SpotViewY, Height, _chars);
+        _varianceY = Lab02StageSvg.AxisText.ForY(varianceY, model.VarianceViewY, SmallHeight, _chars);
+        _densityY = Lab02StageSvg.AxisText.ForY(densityY, model.DensityViewY, SmallHeight, _chars);
+        var insetRem = _chars * Lab01ChartModel.CharRem;
+        _pathsTitleLines = ChartYTitle.Widest(
+            TitleLines(Text.Lab15.SpotAxisY, insetRem, Height),
+            TitleLines(Text.Lab15.VarianceAxisY, insetRem, SmallHeight, Lab15ChartModel.SmallPlotMinRem));
+
+        // Every drawn path at the stand-in's grid points (DEC-150, DEC-227), a gap where a value is not finite.
+        var indices = model.SvgPointIndices(RendererInfo.IsInteractive);
+        _spotPaths = new PathLine[model.DrawnPathCount];
+        _variancePaths = new PathLine[model.DrawnPathCount];
+        for (var j = 0; j < model.DrawnPathCount; j++)
+        {
+            var path = j;
+            _spotPaths[j] = new PathLine(
+                Runs(indices.Count, q => model.GridTime(indices[q]), q => model.Spot(path, indices[q]), model.TimeViewX, model.SpotViewY),
+                model.ReachedZero(j));
+            _variancePaths[j] = new PathLine(
+                Runs(indices.Count, q => model.GridTime(indices[q]), q => model.Variance(path, indices[q]), model.TimeViewX, model.VarianceViewY),
+                model.ReachedZero(j));
+        }
+
+        // The theta line, labelled at its right end above it, or below it near the plot's top.
+        _theta = null;
+        if (double.IsFinite(model.Theta) && model.Theta >= 0 && model.Theta <= model.VarianceMax)
+        {
+            var y = model.VarianceViewY(model.Theta);
+            var top = y / SmallHeight * 100;
+            _theta = (F(y), F(top), top < EndLabelLineRem / Lab15ChartModel.SmallPlotMinRem * 100);
+        }
+
+        // The 40 bars at share / w, a density; none under NoData.
+        var bars = new List<BarRect>(Lab15PathsChartModel.BinCount);
+        for (var b = 0; !model.NoData && b < Lab15PathsChartModel.BinCount; b++)
+        {
+            var density = model.BinDensity(b);
+            if (!(density > 0) || !double.IsFinite(density))
+            {
+                continue;
+            }
+
+            var left = model.LogViewX(model.BinLow(b));
+            var right = model.LogViewX(model.BinLow(b + 1));
+            var top = model.DensityViewY(density);
+            bars.Add(new BarRect(F(left), F(top), F(Math.Max(0, right - left)), F(Math.Max(0, SmallHeight - top))));
+        }
+
+        _bars = bars.ToArray();
+        _density = Runs(Lab15PathsChartModel.DensityPointCount, model.DensityX, model.Density, model.LogViewX, model.DensityViewY);
+
+        // The strike at ln K, or pinned at the nearer edge (DEC-584): its label then points out of the plot.
+        _strike = null;
+        if (double.IsFinite(model.LogStrike))
+        {
+            var x = model.KStarBelow ? 0 : model.KStarAbove ? Width : model.LogViewX(model.LogStrike);
+            _strike = (F(x), F(x / Width * 100), model.KStarAbove);
+        }
+    }
+
+    // The spot axis's label ticks: about five round ticks with both ends (heston-paths.js hestonAxes).
+    private static Lab02StageSvg.AxisLabels SpotLabels(Lab15PathsChartModel model) =>
+        LabelsOf(ChartTicks.For(model.SpotMin, model.SpotMax, YTicks), model.SpotMin, model.SpotMax);
+
+    // The variance axis's label ticks over [0, VarianceMax].
+    private static Lab02StageSvg.AxisLabels VarianceLabels(Lab15PathsChartModel model) =>
+        LabelsOf(ChartTicks.For(0, model.VarianceMax, YTicks), 0, model.VarianceMax);
+
+    // The density axis's label ticks over [0, DensityMax], the grid above 0.
+    private static Lab02StageSvg.AxisLabels DensityLabels(Lab15PathsChartModel model) =>
+        LabelsOf(ChartTicks.For(0, model.DensityAxisMax, YTicks).Where(tick => tick > 0).ToArray(), 0, model.DensityAxisMax);
+
+    // The three smiles, one polyline per run of defined strikes, T/4 dotted, T/2 dashed, T solid.
+    private void BuildSmiles(Lab15ChartModel model)
+    {
+        _smiles = Enumerable.Range(0, Lab15ChartModel.SmileMaturityCount)
+            .Select(m => new SmileLine(
+                Runs(Lab15ChartModel.SmileStrikeCount, Lab15ChartModel.SmileMoneyness, i => model.SmileVolatility(m, i), Lab15ChartModel.SmileViewX, model.SmileViewY),
+                SmileDashes[Math.Min(m, SmileDashes.Length - 1)]))
+            .ToArray();
+    }
+
+    // Each smile's "T = {value}", its maturity written as the legend writes it (row m is T / 2^(2 -
+    // m), Lab15Text.Fraction), ending at its last defined point, just above the highest end among
+    // the smiles that end at the same strike, pushed upwards so no two overlap in the smile plot at
+    // its narrowest (the floor band's container); none under NoData (smile.js drawMaturityLabels).
+    private EndLabel[] MaturityLabels(Lab15ChartModel model)
+    {
+        var ends = new List<(string Text, int Last, double ViewX, double ViewY)>();
+        for (var m = 0; m < Lab15ChartModel.SmileMaturityCount; m++)
+        {
+            var last = Lab15ChartModel.SmileStrikeCount - 1;
+            while (last >= 0 && !double.IsFinite(model.SmileVolatility(m, last)))
+            {
+                last--;
+            }
+
+            if (last >= 0)
+            {
+                var divisor = 1 << (Lab15ChartModel.SmileMaturityCount - 1 - m);
+                var maturity = divisor == 1 ? model.MaturityMax : Lab15Text.Fraction(model.MaturityMax, divisor);
+                ends.Add((Text.Lab15.MaturityLabel(maturity), last,
+                    Lab15ChartModel.SmileViewX(Lab15ChartModel.SmileMoneyness(last)), model.SmileViewY(model.SmileVolatility(m, last))));
+            }
+        }
+
+        // The lowest end first: on a tie it keeps the lowest place.
+        var labels = ends
+            .Select(end => (end.Text, end.ViewX, ViewY: ends.Where(other => other.Last == end.Last).Min(other => other.ViewY), Own: end.ViewY))
+            .OrderByDescending(end => end.Own)
+            .Select(end => (end.Text, end.ViewX, end.ViewY))
+            .ToArray();
+        var titleLines = ChartYTitle.LineCount(ChartTitleWidths.For(Text.Lab15.VolatilityAxisY), ChartTickBands.FloorRem, _chars * Lab01ChartModel.CharRem, Height / Width);
+        var heightRem = Math.Max(0, Lab01ChartModel.PlotWidthRem(ChartTickBands.FloorRem, _chars) - ((titleLines - 1) * Lab01ChartModel.TitleLineRem)) * Height / Width;
+        return EndLabels(heightRem, labels);
+    }
+
+    // The term structure: its labels, the 40-point line, the sqrt(theta) line and the sqrt(v0) dot,
+    // each shown when defined and on the volatility axis.
+    private void BuildTerm(Lab15ChartModel model)
+    {
+        var maturityGrid = ChartTicks.For(0, model.MaturityMax, MaturityTicks);
+        var maturityX = LabelsOf(maturityGrid, 0, model.MaturityMax);
+        _termX = Lab02StageSvg.AxisText.ForX(maturityX, model.TermViewX, _chars);
+        _termY = Lab02StageSvg.AxisText.ForY(VolatilityLabels(model), p => model.TermViewY(p / Percent), SmallHeight, _chars);
+        _termTitleLines = TitleLines(Text.Lab15.VolatilityAxisY, _chars * Lab01ChartModel.CharRem, SmallHeight, Lab15ChartModel.SmallPlotMinRem);
+
+        _term = Runs(Lab15ChartModel.TermPointCount, k => model.TermMaturity(k + 1), k => model.TermVolatility(k + 1), model.TermViewX, model.TermViewY);
+
+        // A label sits above its mark, or below it when it would leave the plot's top at its least height.
+        var nearTop = EndLabelLineRem / Lab15ChartModel.SmallPlotMinRem * 100;
+        _rootTheta = null;
+        if (OnAxis(model, model.RootTheta))
+        {
+            var y = model.TermViewY(model.RootTheta);
+            var top = y / SmallHeight * 100;
+            _rootTheta = (F(y), F(top), top < nearTop);
+        }
+
+        _rootV0 = null;
+        if (OnAxis(model, model.RootV0))
+        {
+            var top = model.TermViewY(model.RootV0) / SmallHeight * 100;
+            _rootV0 = (new SvgDot(F(model.TermViewX(0) / Width * 100), F(top)), top < nearTop);
+        }
+    }
+
+    // The surface: its labels thinned for the plot less the colour scale's column, the cells in
+    // runs of one heat stop or masked, and the scale's labels.
+    private void BuildSurface(Lab15ChartModel model, Lab02StageSvg.AxisLabels strikeX)
+    {
+        var maturityGrid = ChartTicks.For(0, model.MaturityMax, MaturityTicks);
+        var maturityY = LabelsOf(maturityGrid, 0, model.MaturityMax);
+        _maturityChars = LabelChars(maturityY);
+        _scaleLabels = ScaleLabels(model);
+        _scaleChars = _scaleLabels.Select(label => label.Text.Length).DefaultIfEmpty(0).Max();
+
+        var chars = _maturityChars;
+        var scaleRem = ScaleColumnFixedRem + (_scaleChars * Lab01ChartModel.CharRem);
+        // The plot's height is half the width of the plot and the scale's column together (smile.js).
+        double PlotWidthRem(double containerRem) => Math.Max(0, Lab01ChartModel.PlotWidthRem(containerRem, chars) - scaleRem);
+        double PlotHeightRem(double containerRem) => Math.Max(Lab01ChartModel.PlotWidthRem(containerRem, chars) * SmallHeight / Width, Lab15ChartModel.SmallPlotMinRem);
+        _surfaceX = AxisX(strikeX, Lab15ChartModel.SmileViewX, PlotWidthRem);
+        _surfaceY = AxisY(maturityY, model.SurfaceViewY, PlotHeightRem);
+        _surfaceTitleLines = TitleLines(Text.Lab15.MaturityAxis, chars * Lab01ChartModel.CharRem, SmallHeight, Lab15ChartModel.SmallPlotMinRem);
+
+        _cells = model.NoData ? [] : CellRuns(model);
+    }
+
+    // One rect per run of neighbouring cells in a maturity row with one heat stop, or masked.
+    private static CellRect[] CellRuns(Lab15ChartModel model)
+    {
+        var cells = new List<CellRect>();
+        for (var j = 1; j <= Lab15ChartModel.SurfaceMaturityCount; j++)
+        {
+            var first = 0;
+            while (first < Lab15ChartModel.SurfaceStrikeCount)
+            {
+                var stop = model.HeatStop(j, first);
+                var last = first;
+                while (last + 1 < Lab15ChartModel.SurfaceStrikeCount && model.HeatStop(j, last + 1) == stop)
+                {
+                    last++;
+                }
+
+                var from = model.SurfaceCell(j, first);
+                var to = model.SurfaceCell(j, last);
+                var left = Lab15ChartModel.SmileViewX(from.MoneynessLow);
+                var right = Lab15ChartModel.SmileViewX(to.MoneynessHigh);
+                var top = model.SurfaceViewY(from.MaturityHigh);
+                var bottom = model.SurfaceViewY(from.MaturityLow);
+                cells.Add(new CellRect(F(left), F(top), F(right - left), F(bottom - top), stop < 0 ? null : Lab11ChartModel.HeatClasses[stop]));
+                first = last + 1;
+            }
+        }
+
+        return cells.ToArray();
+    }
+
+    // The colour scale's labels: the volatility axis's ticks in percent, at their tops in percent of the bar.
+    private static ScaleLabel[] ScaleLabels(Lab15ChartModel model)
+    {
+        var min = model.ScaleMin * Percent;
+        var max = model.ScaleMax * Percent;
+        if (!(max > min))
+        {
+            return [];
+        }
+
+        return ChartTicks.For(min, max, YTicks)
+            .Where(value => value >= min - 1e-9 && value <= max + 1e-9)
+            .Select(value => new ScaleLabel(NumberFormat.Plain(value), F((1 - ((value - min) / (max - min))) * 100)))
+            .ToArray();
+    }
+
+    // The volatility axis's label ticks in percent: about five round ticks with both ends (smile.js smileAxes).
+    private static Lab02StageSvg.AxisLabels VolatilityLabels(Lab15ChartModel model)
+    {
+        var min = model.VolatilityMin * Percent;
+        var max = model.VolatilityMax * Percent;
+        return LabelsOf(ChartTicks.For(min, max, YTicks), min, max);
+    }
+
+    private static bool OnAxis(Lab15ChartModel model, double volatility) =>
+        !model.NoData && double.IsFinite(volatility) && volatility >= model.VolatilityMin && volatility <= model.VolatilityMax;
+
+    // An axis's label ticks over [min, max]: the grid with both ends added (smile.js endLabels).
+    private static Lab02StageSvg.AxisLabels LabelsOf(IReadOnlyList<double> grid, double min, double max) =>
+        max > min
+            ? Lab02StageSvg.AxisLabels.Of(grid, ChartTicks.WithEnds(grid, min, max), count: false)
+            : new Lab02StageSvg.AxisLabels([], [], AddedLow: false, AddedHigh: false);
+
+    private static int LabelChars(Lab02StageSvg.AxisLabels axis) =>
+        axis.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    private static string TitleLines(string title, double insetRem, double height, double minPlotRem = 0) =>
+        ChartYTitle.LinesFor(ChartTitleWidths.For(title), insetRem, height / Width, minPlotRem);
+
+    // The multiples of step inside [min, max], ascending (smile.js stepTicks).
+    private static IReadOnlyList<double> StepTicks(double min, double max, double step)
+    {
+        var values = new List<double>();
+        for (var i = (int)Math.Ceiling((min / step) - 1e-9); (i * step) <= max + 1e-9; i++)
+        {
+            values.Add(Math.Round(i * step, 6));
+        }
+
+        return values;
+    }
+
+    // The surface's x labels, thinned at ChartTickBands.StageBands' floors with its plot's width in
+    // rem for a container width (Lab02StageSvg.AxisText.ForX, less the colour scale's column).
+    private static Lab02StageSvg.AxisText AxisX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+    {
+        var fractions = axis.Ticks.Select(tick => viewX(tick) / Width).ToArray();
+        var widths = axis.Texts.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+        var classes = ChartTickBands.ClassesFor(axis.Ticks.Count, containerRem =>
+        {
+            var length = plotWidthRem(containerRem);
+            return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+        }, ChartTickBands.StageBands);
+        return new Lab02StageSvg.AxisText(axis.Ticks, axis.Texts, fractions.Select(f => f * 100).ToArray(), classes);
+    }
+
+    // The surface's y labels, likewise with its plot's height in rem (at least SmallPlotMinRem).
+    private static Lab02StageSvg.AxisText AxisY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, Func<double, double> plotHeightRem)
+    {
+        var tops = axis.Ticks.Select(tick => viewY(tick) / SmallHeight).ToArray();
+        var fractions = tops.Select(top => 1 - top).ToArray();
+        var widths = axis.Ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+        var classes = ChartTickBands.ClassesFor(axis.Ticks.Count, containerRem =>
+        {
+            var length = plotHeightRem(containerRem);
+            return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+        }, ChartTickBands.StageBands);
+        return new Lab02StageSvg.AxisText(axis.Ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+    }
+
+    // Labels ending at their x, their bottoms just above their y, kept EndLabelLineRem apart inside
+    // the plot by ChartTicks.Spread upwards (on the label tops measured from the plot's bottom, so a
+    // label is pushed above its neighbour below; on a tie the earlier stays lower), their bottoms as
+    // percentages of the plot's height and their right edges as percentages from its right
+    // (Lab11StageSvg's EndLabels, spread the other way).
+    private static EndLabel[] EndLabels(double heightRem, IReadOnlyList<(string Text, double ViewX, double ViewY)> labels)
+    {
+        string Right(double viewX) => F((1 - (Math.Clamp(viewX, 0, Width) / Width)) * 100);
+        if (heightRem <= EndLabelLineRem)
+        {
+            return labels.Select(label => new EndLabel(label.Text, F(Math.Clamp(label.ViewY / Height, 0, 1) * 100), Right(label.ViewX))).ToArray();
+        }
+
+        var length = heightRem - EndLabelLineRem;
+        var fromBottom = labels
+            .Select(label => length - ((double.IsFinite(label.ViewY) ? label.ViewY / Height * heightRem : heightRem) - EndLabelLineRem))
+            .ToArray();
+        var spread = ChartTicks.Spread(fromBottom, length, EndLabelLineRem);
+        return labels
+            .Select((label, i) => new EndLabel(label.Text, F((length - spread[i] + EndLabelLineRem) / heightRem * 100), Right(label.ViewX)))
+            .ToArray();
+    }
+
+    // One polyline's points per run of points whose x and y are finite: a gap where either is not.
+    private static string[] Runs(int count, Func<int, double> x, Func<int, double> y, Func<double, double> viewX, Func<double, double> viewY)
+    {
+        var runs = new List<string>();
+        var run = new List<string>();
+        for (var i = 0; i <= count; i++)
+        {
+            if (i < count && double.IsFinite(x(i)) && double.IsFinite(y(i)))
+            {
+                run.Add(F(viewX(x(i))) + "," + F(viewY(y(i))));
+                continue;
+            }
+
+            if (run.Count > 1)
+            {
+                runs.Add(string.Join(' ', run));
+            }
+
+            run.Clear();
+        }
+
+        return runs.ToArray();
+    }
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // A small chart's heading with FIN-03's Q pill after it, on one line as the canvas draws it (its
+    // heading row is one title line); span is its column span, a literal class string so
+    // Tailwind's scanner sees it.
+    private static RenderFragment Heading(string text, string span) => __builder =>
+    {
+        <span data-heading class="@span col-start-1 row-start-1 mb-1 flex items-center gap-2 text-label font-strong text-text">
+            <span class="whitespace-nowrap">@text</span>
+            <svg width="@PillSize" height="@PillSize" viewBox="0 0 @PillSize @PillSize" overflow="visible" aria-hidden="true" class="shrink-0">
+                <LabMeasurePillSvg Measure="LabMeasure.Q" X="0" Y="0" />
+            </svg>
+        </span>
+    };
+
+    // The three smiles inside their clip: T/4 dotted, T/2 dashed, T solid.
+    private RenderFragment SmileLines() => __builder =>
+    {
+        @for (var m = 0; m < _smiles.Length; m++)
+        {
+            var smile = _smiles[m];
+            @foreach (var run in smile.Runs)
+            {
+                <polyline data-smile="@m" points="@run" fill="none" stroke-width="2" stroke-dasharray="@smile.Dash" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                          class="stroke-theory [stroke-width:var(--quant-stroke-theory)]" />
+            }
+        }
+    };
+
+    // The smile chart: the y title and labels, the plot with the at-the-money line, the smiles and
+    // the skew dots, the at-the-money and maturity labels, the x labels and title.
+    private RenderFragment SmileChart() => __builder =>
+    {
+        var clipId = ClipId("smile");
+        <div role="img"
+             aria-label="@SmileChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="smile"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <ChartYTitle Text="@Text.Lab15.VolatilityAxisY" Placement="col-start-1 row-start-1 row-span-2" Lines="@_smileTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab15.VolatilityAxisY))" />
+
+                @YLabels(_smileY, "col-start-2 row-start-1", _chars)
+
+                <div class="relative col-start-3 row-start-1">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, Height)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_atm is { } atm)
+                            {
+                                <line data-atm x1="@atm.X" y1="0" x2="@atm.X" y2="@HeightText" stroke-width="1" stroke-dasharray="@ReferenceDash" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+
+                            @SmileLines()
+
+                            @foreach (var dot in _skewDots)
+                            {
+                                <circle data-skew cx="@dot.Cx" cy="@dot.Cy" r="@F(DotRadius)" stroke-width="@F(DotOutline)" vector-effect="non-scaling-stroke" class="fill-theory stroke-surface" />
+                            }
+                        </g>
+
+                        @Axes(Height, _smileX.Ticks, _smileY.Ticks, Lab15ChartModel.SmileViewX, p => Model.SmileViewY(p / Percent))
+                    </svg>
+
+                    @if (_atm is { } label)
+                    {
+                        <span data-label="atm" class="absolute top-0.5 ml-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted" style="left:@(label.Left)%">@Text.Lab15.AtmLabel</span>
+                    }
+
+                    @foreach (var end in _maturityLabels)
+                    {
+                        <span data-label="maturity" class="absolute -mt-0.5 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory" style="top:@(end.Top)%;right:@(end.Right)%">@end.Text</span>
+                    }
+                </div>
+
+                @XLabels(_smileX, "row-start-2")
+
+                <span class="col-start-3 row-start-3 text-center text-label text-text">@Text.Lab15.StrikeAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The term structure: the heading with the Q pill, the y title and labels, the plot with the
+    // sqrt(theta) line and the 40-point line, the sqrt(v0) dot over it, the labels, the x labels and title.
+    private RenderFragment TermChart() => __builder =>
+    {
+        var clipId = ClipId("term");
+        <div role="img"
+             aria-label="@TermChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="term"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab15.TermHeading, "col-span-3")
+                @* Side by side the pair's plots share one top below the surface's caption row
+                   (core.js measureSmallPair): this row is as tall from 768 px. *@
+                <div class="col-span-3 col-start-1 row-start-2 mb-1 md:min-h-5"></div>
+
+                <ChartYTitle Text="@Text.Lab15.VolatilityAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_termTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab15.VolatilityAxisY))" />
+
+                @YLabels(_termY, "col-start-2 row-start-3", _chars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" preserveAspectRatio="none" overflow="visible" class="relative block h-auto min-h-32 w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_rootTheta is { } theta)
+                            {
+                                <line data-root-theta x1="0" y1="@theta.Y" x2="@WidthText" y2="@theta.Y" stroke-width="1" stroke-dasharray="@ReferenceDash" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+
+                            @foreach (var run in _term)
+                            {
+                                <polyline data-term points="@run" fill="none" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _termX.Ticks, _termY.Ticks, Model.TermViewX, p => Model.TermViewY(p / Percent))
+                    </svg>
+
+                    @if (_rootV0 is { } v0)
+                    {
+                        <div aria-hidden="true" class="pointer-events-none absolute -inset-[3px] overflow-hidden">
+                            <div class="absolute inset-[3px]">
+                                <svg class="block size-full overflow-visible">
+                                    <circle data-root-v0 cx="@(v0.Dot.Cx)%" cy="@(v0.Dot.Cy)%" r="@F(DotRadius)" stroke-width="@F(DotOutline)" class="fill-theory stroke-surface" />
+                                </svg>
+                            </div>
+                        </div>
+
+                        <span data-label="root-v0" class="absolute left-0 ml-2 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory @(v0.Below ? "mt-1" : "-mt-1 -translate-y-full")" style="top:@(v0.Dot.Cy)%">@Text.Lab15.RootV0Label</span>
+                    }
+
+                    @if (_rootTheta is { } label)
+                    {
+                        <span data-label="root-theta" class="absolute right-2 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted @(label.Below ? "mt-0.5" : "-mt-0.5 -translate-y-full")" style="top:@(label.Top)%">@Text.Lab15.RootThetaLabel</span>
+                    }
+                </div>
+
+                @XLabels(_termX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab15.MaturityAxis</span>
+            </div>
+        </div>
+    };
+
+    // The surface: the heading with the Q pill, the caption row, the y title and labels, the plot
+    // with the cells, the colour scale to its right, the x labels and title.
+    private RenderFragment SurfaceChart() => __builder =>
+    {
+        var clipId = ClipId("surface");
+        var hatch = $"url(#{HatchId})";
+        <div role="img"
+             aria-label="@SurfaceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="surface"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2">
+                @Heading(Text.Lab15.SurfaceHeading, "col-span-4")
+                <div data-surface-captions class="col-span-4 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @if (Model.Caption(Text.Lab15) is { } caption)
+                    {
+                        <span data-surface-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab15.MaturityAxis" Placement="col-start-1 row-start-3 row-span-2" Lines="@_surfaceTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab15.MaturityAxis))" />
+
+                @YLabels(_surfaceY, "col-start-2 row-start-3", _maturityChars)
+
+                @* The plot's height is half the width of the plot and the colour scale together, at
+                   least SmallPlotMinRem, as the module sizes it (smile.js measureSmile: the scale's
+                   column is taken from the plot's right, its height kept); the plot stretches to it.
+                   A padding of 50 % of the area's width, not an aspect ratio, whose least height
+                   would widen the columns. *@
+                <div aria-hidden="true" class="col-span-2 col-start-3 row-start-3 min-h-32 pb-[50%]"></div>
+
+                <div class="relative col-start-3 row-start-3">
+                    @if (Model.NoData)
+                    {
+                        <ChartDotGrid />
+                    }
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" preserveAspectRatio="none" overflow="visible" class="relative block h-full w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        @if (_cells.Length > 0)
+                        {
+                            <defs>
+                                <pattern id="@HatchId" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+                                    <rect width="6" height="6" class="fill-surface" />
+                                    <line x1="0" y1="0" x2="0" y2="6" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                                </pattern>
+                            </defs>
+                        }
+
+                        <g data-cells clip-path="url(#@clipId)">
+                            @foreach (var cell in _cells)
+                            {
+                                @if (cell.Class is { } heat)
+                                {
+                                    <rect x="@cell.X" y="@cell.Y" width="@cell.Width" height="@cell.Height" class="@heat" />
+                                }
+                                else
+                                {
+                                    <rect data-hatch x="@cell.X" y="@cell.Y" width="@cell.Width" height="@cell.Height" fill="@hatch" />
+                                }
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _surfaceX.Ticks, _surfaceY.Ticks, Lab15ChartModel.SmileViewX, Model.SurfaceViewY)
+                    </svg>
+                </div>
+
+                <div data-scale class="col-start-4 row-start-3 flex gap-2">
+                    <svg viewBox="0 0 1 @Lab11ChartModel.HeatStopCount" preserveAspectRatio="none" aria-hidden="true" class="block h-full w-3">
+                        @for (var i = 0; i < Lab11ChartModel.HeatStopCount; i++)
+                        {
+                            <rect x="0" y="@(Lab11ChartModel.HeatStopCount - 1 - i)" width="1" height="1" class="@Lab11ChartModel.HeatClasses[i]" />
+                        }
+                    </svg>
+                    <div class="relative font-mono text-xs text-text-muted" style="width:@(_scaleChars.ToString(CultureInfo.InvariantCulture))ch">
+                        @foreach (var label in _scaleLabels)
+                        {
+                            <span class="absolute left-0 -translate-y-1/2 whitespace-nowrap text-xs" style="top:@(label.Top)%">@label.Text</span>
+                        }
+                    </div>
+                </div>
+
+                @XLabels(_surfaceX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab15.StrikeAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The drawn paths inside their clip: the unflagged ones in the empirical role at the others'
+    // alpha, then the flagged ones over them in the highlight role (heston-paths.js strokePaths).
+    private static RenderFragment PathLines(PathLine[] paths) => __builder =>
+    {
+        <g fill="none" stroke-width="1" stroke-linejoin="round" class="stroke-empirical [stroke-opacity:var(--quant-others-alpha)]">
+            @foreach (var path in paths.Where(path => !path.Flagged))
+            {
+                @foreach (var run in path.Runs)
+                {
+                    <polyline data-path points="@run" vector-effect="non-scaling-stroke" />
+                }
+            }
+        </g>
+        @foreach (var path in paths.Where(path => path.Flagged))
+        {
+            @foreach (var run in path.Runs)
+            {
+                <polyline data-path data-highlight points="@run" fill="none" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+            }
+        }
+    };
+
+    // The spot chart (no heading: the shared-model line carries it): the y title and labels, the
+    // plot with the drawn paths of S (the DEC-54 caption over it), the x labels and title.
+    private RenderFragment SpotChart(Lab15PathsChartModel model) => __builder =>
+    {
+        var clipId = ClipId("spot");
+        <div role="img"
+             aria-label="@Text.Lab15.PathsChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="spot"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <ChartYTitle Text="@Text.Lab15.SpotAxisY" Placement="col-start-1 row-start-1 row-span-2" Lines="@_pathsTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab15.SpotAxisY))" />
+
+                @YLabels(_spotY, "col-start-2 row-start-1", _chars)
+
+                <div class="relative col-start-3 row-start-1">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, Height)
+
+                        <g clip-path="url(#@clipId)">
+                            @PathLines(_spotPaths)
+                        </g>
+
+                        @Axes(Height, _timeX.Ticks, _spotY.Ticks, model.TimeViewX, model.SpotViewY)
+                    </svg>
+
+                    @if (model.Caption(Text.Lab) is { } caption)
+                    {
+                        <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center">
+                            <p data-caption class="@MessageClass">@caption</p>
+                        </div>
+                    }
+                </div>
+
+                @XLabels(_timeX, "row-start-2")
+
+                <span class="col-start-3 row-start-3 text-center text-label text-text">@Text.Lab15.TimeAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The variance chart: the heading with the Q pill, the y title and labels, the plot with the
+    // drawn paths of v+ and the dashed theta line, its label, the x labels and title.
+    private RenderFragment VarianceChart(Lab15PathsChartModel model) => __builder =>
+    {
+        var clipId = ClipId("variance");
+        <div role="img"
+             aria-label="@Text.Lab15.VarianceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="variance"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab15.VarianceHeading, "col-span-3")
+
+                <ChartYTitle Text="@Text.Lab15.VarianceAxisY" Placement="col-start-1 row-start-2 row-span-2" Lines="@_pathsTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab15.VarianceAxisY))" />
+
+                @YLabels(_varianceY, "col-start-2 row-start-2", _chars)
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" preserveAspectRatio="none" overflow="visible" class="relative block h-auto min-h-32 w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @PathLines(_variancePaths)
+
+                            @if (_theta is { } theta)
+                            {
+                                <line data-theta x1="0" y1="@theta.Y" x2="@WidthText" y2="@theta.Y" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                                      class="stroke-theory [stroke-width:var(--quant-stroke-theory)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _timeX.Ticks, _varianceY.Ticks, model.TimeViewX, model.VarianceViewY)
+                    </svg>
+
+                    @if (_theta is { } label)
+                    {
+                        <span data-label="theta" class="absolute right-2 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory @(label.Below ? "mt-0.5" : "-mt-0.5 -translate-y-full")" style="top:@(label.Top)%">@Text.Lab15.ThetaLabel</span>
+                    }
+                </div>
+
+                @XLabels(_timeX, "row-start-3")
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@Text.Lab15.TimeAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The terminal chart: the heading with the Q pill, the y labels (no title), the plot with the
+    // bars, the dashed density and the strike, the strike's label, the counters, the x labels and title.
+    private RenderFragment TerminalChart(Lab15PathsChartModel model) => __builder =>
+    {
+        var clipId = ClipId("terminal");
+        <div role="img"
+             aria-label="@Text.Lab15.TerminalChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="terminal"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab15.TerminalHeading, "col-span-3")
+
+                @* No y title, but the charts' one title column, so the plot is as wide (and as tall) as the others. *@
+                <div data-y-title-column aria-hidden="true" class="col-start-1 row-start-2 text-label" style="width:@_pathsTitleLines"></div>
+
+                @YLabels(_densityY, "col-start-2 row-start-2", _chars)
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" preserveAspectRatio="none" overflow="visible" class="relative block h-auto min-h-32 w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @foreach (var bar in _bars)
+                            {
+                                <rect data-bar x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                                      stroke-width="1" vector-effect="non-scaling-stroke"
+                                      class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+                            }
+
+                            @foreach (var run in _density)
+                            {
+                                <polyline data-density points="@run" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+
+                            @if (_strike is { } strike)
+                            {
+                                <line data-strike x1="@strike.X" y1="0" x2="@strike.X" y2="@SmallHeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _logX.Ticks, _densityY.Ticks, model.LogViewX, model.DensityViewY)
+                    </svg>
+
+                    @if (_strike is { } label)
+                    {
+                        <span data-label="strike" class="absolute top-0.5 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted @(label.Right ? "mr-1 -translate-x-full" : "ml-1")" style="left:@(label.Left)%">@model.StrikeLabel(Text.Lab15)</span>
+                    }
+
+                    @if (model.BelowLabel(Text.Lab15) is { } below)
+                    {
+                        <span data-counter="below" class="absolute bottom-1 left-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@below</span>
+                    }
+
+                    @if (model.AboveLabel(Text.Lab15) is { } above)
+                    {
+                        <span data-counter="above" class="absolute right-1 bottom-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@above</span>
+                    }
+                </div>
+
+                @XLabels(_logX, "row-start-3")
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@Text.Lab15.TerminalAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A y labels' column at placement, chars wide.
+    private static RenderFragment YLabels(Lab02StageSvg.AxisText axis, string placement, int chars) => __builder =>
+    {
+        <div class="relative @placement font-mono text-xs text-text-muted" style="width:@(chars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A plot's x labels' row at row.
+    private static RenderFragment XLabels(Lab02StageSvg.AxisText axis, string row) => __builder =>
+    {
+        <div class="relative col-start-3 @row mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(viewX(tick));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(viewY(tick));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>One point's centre in viewBox units with two decimals, formatted invariant.</summary>
+    public readonly record struct SvgDot(string Cx, string Cy);
+
+    // One smile's runs and its dash (null solid).
+    private readonly record struct SmileLine(string[] Runs, string? Dash);
+
+    // One run of cells' rect, formatted: its heat class, or null for a masked run.
+    private readonly record struct CellRect(string X, string Y, string Width, string Height, string? Class);
+
+    // One colour scale label: its text and its top in percent of the bar.
+    private readonly record struct ScaleLabel(string Text, string Top);
+
+    // One end label: its text, its bottom in percent of the plot and its right edge in percent from the plot's right.
+    private readonly record struct EndLabel(string Text, string Top, string Right);
+
+    // One drawn path's runs and whether its variance reached 0 (the highlight role).
+    private readonly record struct PathLine(string[] Runs, bool Flagged);
+
+    // One terminal bar's rect, formatted.
+    private readonly record struct BarRect(string X, string Y, string Width, string Height);
+}

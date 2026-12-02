@@ -1,0 +1,664 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB04's three charts as inline SVG (spec Q-017, Stage module, The stack's drawing, rules 6 and
+   7; DEC-86, DEC-87, DEC-92), drawn from a Lab04ChartModel built once per model (Q-012): the
+   interval stack, the stage, then Running coverage and Estimator bias under it - side by side
+   (coverage left) at a viewport of 768 px and up through Tailwind md:, stacked at full width
+   below (flex flex-col gap-6 md:grid md:grid-cols-2), the viewport switch the module's wideQuery
+   makes, never the stage width. It matches the stage module's intervals kind (lab-stage/kinds/intervals.js,
+   layout v5 kind 4), which takes over on the canvas.
+
+   The stack: 100 fixed row slots on an 800 x 400 viewBox stretched to the plot
+   (preserveAspectRatio none, at least 250 px tall, strokes that do not scale), so every row is
+   at least 2.5 px and each segment 2 px (the module's clamp(pitch − 0.5, 1, 2)). Each interval of
+   Lab04ChartModel.Segments() is one line with data-covered and data-replicate, in positive when
+   it covers μ and negative when not - the packed cover flag only (R4) -, on its row (the newest at
+   the top), from its clamped lower to its clamped upper end; an end clamped at an edge gets an
+   open chevron at that edge in the interval's colour (polyline data-chevron), and an interval
+   wholly beyond one edge is that chevron alone (its line has zero length). μ is the dashed theory
+   line, not drawn outside the axis. No y ticks. Each full-form plot sits on the dot grid
+   (ChartDotGrid, spec Q-056). The
+   miss column lies outside the stack's viewBox, a fourth grid column holding its own
+   0 0 8 400 viewBox with one negative mark (line data-miss) per missed row. The caption row above
+   the plot, its height always reserved: the note "Last 100 of {completed} intervals" at the left
+   above 100 completed (DS-14), "μ" above the μ line (right of the line when the note is shown, so
+   it never covers the note), "miss" above the miss column. The DEC-54 model draws the axes and μ
+   with no intervals and its caption centred over the stack only.
+
+   Running coverage (800 x 400): the band c ± 1.96·√(c(1 − c)/k) as a filled theory polygon with
+   1px edges (DEC-51), its points unclamped and the band clipped to the exact plot (BandClip, spec
+   Q-045 L4c), so its fill ends at 0 and 1 with no edge stroke along either; c the dashed theory line; under naive z only the nominal
+   1 − α a 1px solid text-muted line labelled "1 − α" at its right end; the running coverage a 2px
+   solid empirical line from r = 1. Estimator bias (800 x 400): σ² dashed and (n − 1)σ²/n dotted
+   theory lines, the running means of s²ₙ₋₁ (2px) and s²ₙ (1px) in empirical, each labelled at its
+   right end - the two means at their last point, the theory lines at r = R -, the labels kept
+   apart by ChartTicks.Spread for the narrow layout's plot height (the worst case); y [0, 1.25σ²]
+   (spec Q-045, L4b), a value above it leaves the plot. Each small plot has a heading row above it.
+   Every numeric axis labels both its ends (DS-20, spec Q-045 A1): grid lines at the model's ticks,
+   labels and tick marks at its label ticks (Lab02StageSvg.AxisLabels; the x axes of [1, R] as counts).
+
+   As LAB03's (Lab03StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback; every
+   coordinate is clamped (±1e5) so a far value stays finite. Chart text is never in a viewBox
+   (DEC-40): titles, headings, tick labels, end labels and the caption row are HTML around or over
+   the plots, each tick label placed by a percentage and thinned without script by container
+   queries (ChartTickBands.StageBands); the y titles are ChartYTitle boxes over the plot and x-tick rows, out
+   of the row flow (spec Q-025 DEC-190). Narrow, the two small plots share one y label column, the
+   widest of both, so their x axes line up; wide, each has its own. Their y title column is the
+   wider of the two in both layouts. Each chart's wrapper is an image (role
+   img) described by the readouts' summary (DescribedBy).
+
+   Compact is a card preview's stage (DEC-92): the stack plot alone - the segments at 1px, the
+   unlabelled dashed μ line and the chevrons - with no miss column, caption, ticks, labels,
+   legend or small plots. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @HeightText"
+         role="img"
+         aria-label="@Text.Lab04.StackChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @StackPlot(compact: true)
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @StackChart()
+        <div class="flex flex-col gap-6 md:grid md:grid-cols-2">
+            @SmallChart(Text.Lab04.CoverageChartLabel, Text.Lab04.CoverageHeading, Text.Lab04.CoverageAxisY, Text.Lab04.CoverageAxisX, _coverageX, _coverageY, _coverageChars, CoveragePlot(ClipId("coverage")), _coverageLabels, "coverage")
+            @SmallChart(Text.Lab04.BiasChartLabel, Text.Lab04.BiasHeading, Text.Lab04.BiasAxisY, Text.Lab04.BiasAxisX, _biasX, _biasY, _biasChars, BiasPlot(ClipId("bias")), _biasLabels, "bias")
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab04ChartModel.ViewBoxWidth;
+    private const double Height = Lab04ChartModel.SmallPlotViewBoxHeight;
+
+    // The viewBox units of one stack row: 400 / 100.
+    private const double RowUnits = Height / Lab04ChartModel.StackRows;
+
+    // A chevron's reach into the plot and its arms' half-height, in viewBox units.
+    private const double ChevronDepth = 8;
+    private const double ChevronHalf = 3;
+
+    // The miss column's own viewBox width.
+    private const double MissWidth = 8;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The narrow layout's smallest chart container, in rem (a 320 px viewport less the page's
+    // gutters and the stage's padding): the end labels are spread for its plot height.
+    private const double NarrowChartRem = 15;
+
+    // One end label's line, in rem: the caption size's line height.
+    private const double EndLabelLineRem = 0.9;
+
+    // A caption centred over a plot: the DEC-54 empty state's style, as LAB03's.
+    private const string MessageClass = "max-w-md rounded-control bg-surface/85 px-2 py-1 text-label text-text-muted";
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+
+    private Lab04ChartModel? _builtFor;
+    private StackLine[] _segments = [];
+    private string[] _chevrons = [];
+    private string[] _chevronClasses = [];
+    private string[] _misses = [];
+    private string? _muX;
+    private string? _muLabelLeft;
+    private AxisText _stackX = AxisText.Empty;
+    private IReadOnlyList<double> _stackXGrid = [];
+
+    private IReadOnlyList<double> _coverageYGrid = [];
+    private IReadOnlyList<double> _biasYGrid = [];
+    private AxisText _coverageX = AxisText.Empty;
+    private AxisText _coverageY = AxisText.Empty;
+    private AxisText _biasX = AxisText.Empty;
+    private AxisText _biasY = AxisText.Empty;
+    private int _coverageChars;
+    private int _biasChars;
+    private int _sharedChars;
+    private string _smallTitleLines = string.Empty;
+    private string _bandPolygon = string.Empty;
+    private string _bandUpper = string.Empty;
+    private string _bandLower = string.Empty;
+    private string _coverageLine = string.Empty;
+    private string _unbiasedLine = string.Empty;
+    private string _biasedLine = string.Empty;
+    private EndLabel[] _coverageLabels = [];
+    private EndLabel[] _biasLabels = [];
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab04ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the stack alone, with no text, miss column or small plots.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab04</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab04";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        BuildStack(Model);
+        if (Compact || !Model.HasSmallPlots)
+        {
+            return;
+        }
+
+        BuildSmallPlots(Model);
+    }
+
+    private void BuildStack(Lab04ChartModel model)
+    {
+        var segments = model.Segments();
+        _segments = new StackLine[segments.Count];
+        var chevrons = new List<string>();
+        var chevronClasses = new List<string>();
+        var misses = new List<string>();
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            var y = (segment.Row + 0.5) * RowUnits;
+            var x0 = Clamp(model.ViewX(segment.X0));
+            var x1 = Clamp(model.ViewX(segment.X1));
+            var colour = segment.Covered ? "stroke-positive" : "stroke-negative";
+            _segments[i] = new StackLine(
+                F(x0), F(x1), F(y), segment.Covered ? "1" : "0", segment.Replicate.ToString(CultureInfo.InvariantCulture), colour);
+            if (segment.ChevronAtMin)
+            {
+                chevrons.Add($"{F(ChevronDepth)},{F(y - ChevronHalf)} 0,{F(y)} {F(ChevronDepth)},{F(y + ChevronHalf)}");
+                chevronClasses.Add(colour);
+            }
+
+            if (segment.ChevronAtMax)
+            {
+                chevrons.Add($"{F(Width - ChevronDepth)},{F(y - ChevronHalf)} {WidthText},{F(y)} {F(Width - ChevronDepth)},{F(y + ChevronHalf)}");
+                chevronClasses.Add(colour);
+            }
+
+            if (!segment.Covered)
+            {
+                misses.Add(F(y));
+            }
+        }
+
+        _chevrons = chevrons.ToArray();
+        _chevronClasses = chevronClasses.ToArray();
+        _misses = misses.ToArray();
+
+        // μ is not drawn outside the (held) axis.
+        var muView = model.ViewX(model.Mu);
+        var muInside = double.IsFinite(muView) && muView >= 0 && muView <= Width;
+        _muX = muInside ? F(muView) : null;
+
+        // "μ" above its line; with the note shown it sits right of the line and never covers the
+        // note (the note keeps its place).
+        _muLabelLeft = !muInside ? null
+            : model.SubsetNote(Text.Lab04) is { } note
+                ? $"max({F(muView / Width * 100)}%, calc({note.Length.ToString(CultureInfo.InvariantCulture)}ch + 0.5rem))"
+                : $"{F(muView / Width * 100)}%";
+
+        // Grid lines at the grid ticks, labels at the label ticks (DS-20, spec Q-045 A1).
+        _stackXGrid = model.XTicks();
+        _stackX = Compact
+            ? AxisText.TicksOnly(_stackXGrid)
+            : AxisText.ForX(Lab02StageSvg.AxisLabels.Of(_stackXGrid, model.XLabelTicks(), count: false), tick => model.ViewX(tick), StackPlotWidthRem);
+    }
+
+    private void BuildSmallPlots(Lab04ChartModel model)
+    {
+        // The y label columns count the label texts, added ends included (spec Q-045, A1).
+        _coverageYGrid = model.CoverageYTicks();
+        _biasYGrid = model.BiasYTicks();
+        var coverageY = Lab02StageSvg.AxisLabels.Of(_coverageYGrid, model.CoverageYLabelTicks(), count: false);
+        var biasY = Lab02StageSvg.AxisLabels.Of(_biasYGrid, model.BiasYLabelTicks(), count: false);
+        _coverageChars = coverageY.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+        _biasChars = biasY.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+        // Narrow, one gutter for both plots, the widest of both label sets (the LAB02/LAB03 rule).
+        _sharedChars = Math.Max(_coverageChars, _biasChars);
+        var chars = _sharedChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        var xTicks = model.SmallPlotXTicks();
+        _coverageX = AxisText.ForX(Lab02StageSvg.AxisLabels.Of(xTicks, model.CoverageXLabelTicks(), count: true), tick => model.SmallPlotViewX(tick), plotWidth);
+        _biasX = AxisText.ForX(Lab02StageSvg.AxisLabels.Of(xTicks, model.BiasXLabelTicks(), count: true), tick => model.SmallPlotViewX(tick), plotWidth);
+        _coverageY = AxisText.ForY(coverageY, tick => model.CoverageViewY(tick), plotWidth);
+        _biasY = AxisText.ForY(biasY, tick => model.BiasViewY(tick), plotWidth);
+
+        // One y title column for both small plots, the wider of the two at the shared y labels
+        // (DEC-190): narrow their x axes line up; wide, where each has its own y labels, the
+        // shared estimate only widens a column early, never late.
+        var yLabelRem = chars * Lab01ChartModel.CharRem;
+        _smallTitleLines = ChartYTitle.Widest(
+            ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab04.CoverageAxisY), yLabelRem, Height / Width),
+            ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab04.BiasAxisY), yLabelRem, Height / Width));
+
+        // The band c ± half-width at k = 1..R, unclamped (the viewBox clamp only): BandClip cuts it
+        // at the exact plot, so no edge runs along 0 or 1 (spec Q-045, L4c).
+        var c = model.TheoreticalCoverage;
+        var band = model.BandHalfWidths;
+        var upper = new string[band.Count];
+        var lower = new string[band.Count];
+        for (var i = 0; i < band.Count; i++)
+        {
+            var x = F(Clamp(model.SmallPlotViewX(i + 1)));
+            upper[i] = x + "," + F(Clamp(model.CoverageViewY(c + band[i])));
+            lower[i] = x + "," + F(Clamp(model.CoverageViewY(c - band[i])));
+        }
+
+        _bandUpper = string.Join(' ', upper);
+        _bandLower = string.Join(' ', lower);
+        _bandPolygon = band.Count == 0 ? string.Empty : string.Join(' ', upper.Concat(lower.Reverse()));
+
+        _coverageLine = Series(model.Coverage, model.SmallPlotViewX, model.CoverageViewY);
+        _unbiasedLine = Series(model.UnbiasedVariance, model.SmallPlotViewX, model.BiasViewY);
+        _biasedLine = Series(model.BiasedVariance, model.SmallPlotViewX, model.BiasViewY);
+
+        // The end labels, spread for the narrow layout's plot height (the worst case).
+        var heightRem = Lab01ChartModel.PlotWidthRem(NarrowChartRem, chars) * Height / Width;
+        _coverageLabels = model.Nominal is { } nominal
+            ? EndLabels(heightRem, [(Lab04Text.NominalLabel, model.CoverageViewY(nominal), "nominal")])
+            : [];
+
+        var bias = new List<(string Text, double ViewY, string Name)>();
+        if (model.UnbiasedVariance.Count > 0)
+        {
+            bias.Add((Lab04Text.UnbiasedEndLabel, model.BiasViewY(model.UnbiasedVariance[^1]), "unbiased"));
+            bias.Add((Lab04Text.BiasedEndLabel, model.BiasViewY(model.BiasedVariance[^1]), "biased"));
+        }
+
+        bias.Add((Lab04Text.VarianceEndLabel, model.BiasViewY(model.Variance), "variance"));
+        bias.Add((Lab04Text.BiasedExpectationEndLabel, model.BiasViewY(model.ExpectedBiasedVariance), "biased-target"));
+        _biasLabels = EndLabels(heightRem, bias);
+    }
+
+    // Labels placed just above their line's y, kept EndLabelLineRem apart inside the plot by
+    // ChartTicks.Spread (each label's bottom edge; the first line of the plot reserved for the
+    // topmost label), as percentages of the plot's height.
+    private static EndLabel[] EndLabels(double heightRem, IReadOnlyList<(string Text, double ViewY, string Name)> labels)
+    {
+        if (heightRem <= EndLabelLineRem)
+        {
+            return labels.Select(label => new EndLabel(label.Text, F(Math.Clamp(label.ViewY / Height, 0, 1) * 100), label.Name)).ToArray();
+        }
+
+        var bottoms = labels
+            .Select(label => (double.IsFinite(label.ViewY) ? label.ViewY / Height * heightRem : heightRem) - EndLabelLineRem)
+            .ToArray();
+        var spread = ChartTicks.Spread(bottoms, heightRem - EndLabelLineRem, EndLabelLineRem);
+        return labels
+            .Select((label, i) => new EndLabel(label.Text, F((spread[i] + EndLabelLineRem) / heightRem * 100), label.Name))
+            .ToArray();
+    }
+
+    // The stack plot's width in rem in a chart container: less the y title's line, two gaps (no
+    // y labels), the miss column ("miss" and its gap).
+    private double StackPlotWidthRem(double containerRem) =>
+        Math.Max(0, Lab01ChartModel.PlotWidthRem(containerRem, 0) - MissColumnRem);
+
+    // The miss column and its gap, in rem ("miss" estimated in mono characters).
+    private double MissColumnRem =>
+        Lab01ChartModel.ColumnGapRem + Math.Max(Text.Lab04.MissLabel.Length * Lab01ChartModel.CharRem, 0.5);
+
+    // The stack's y title column (DEC-190): no y labels, the miss column and its third gap in the
+    // place of the y-label column, and the plot at least 250 px (15.625rem) tall.
+    private string StackTitleLines =>
+        ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab04.StackAxisY), MissColumnRem, Height / Width, minPlotRem: 250 / 16.0);
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // The stack's full-form chart (DEC-40, DEC-92): the caption row, the y title, the plot with
+    // the miss column right of it, the x labels and title.
+    private RenderFragment StackChart() => __builder =>
+    {
+        <div role="img"
+             aria-label="@Text.Lab04.StackChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="stack"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2">
+                <div data-stack-labels class="relative col-start-3 row-start-1 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.SubsetNote(Text.Lab04) is { } note)
+                    {
+                        <span data-subset-note class="absolute top-0 left-0 whitespace-nowrap">@note</span>
+                    }
+                    @if (_muLabelLeft is { } left)
+                    {
+                        <span data-mu-label class="absolute top-0 whitespace-nowrap @(Model.SubsetNote(Text.Lab04) is null ? "-translate-x-1/2" : "pl-1")" style="left:@left">@Lab04Text.MuLabel</span>
+                    }
+                </div>
+                <span data-miss-label class="col-start-4 row-start-1 mb-1 h-5 whitespace-nowrap text-center text-caption text-text-muted">@Text.Lab04.MissLabel</span>
+
+                <ChartYTitle Text="@Text.Lab04.StackAxisY" Placement="col-start-1 row-start-2 row-span-2" Lines="@StackTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab04.StackAxisY))" />
+                <span class="col-start-2 row-start-2" aria-hidden="true"></span>
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" preserveAspectRatio="none" overflow="visible"
+                         class="relative block h-auto min-h-[250px] w-full overflow-visible">
+                        @StackPlot(compact: false)
+                    </svg>
+                    @if (Model.Caption(Text.Lab) is { } caption)
+                    {
+                        <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center">
+                            <p data-caption class="@MessageClass">@caption</p>
+                        </div>
+                    }
+                </div>
+
+                <div data-miss-column class="relative col-start-4 row-start-2 w-2 justify-self-center">
+                    <svg viewBox="0 0 @F(MissWidth) @HeightText" preserveAspectRatio="none" aria-hidden="true" focusable="false"
+                         class="absolute inset-0 h-full w-2">
+                        @foreach (var y in _misses)
+                        {
+                            <line data-miss x1="0" y1="@y" x2="@F(MissWidth)" y2="@y" stroke-width="2" vector-effect="non-scaling-stroke" class="stroke-negative" />
+                        }
+                    </svg>
+                </div>
+
+                <div class="relative col-start-3 row-start-3 mt-2 h-4 font-mono text-xs text-text-muted">
+                    @for (var i = 0; i < _stackX.Labels.Count; i++)
+                    {
+                        <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @_stackX.Classes[i]" style="left:@(F(_stackX.Positions[i]))%">@_stackX.Labels[i]</span>
+                    }
+                </div>
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@Text.Lab04.StackAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The stack plot: grid, segments, chevrons, μ and the axes; compact only the segments (1px),
+    // the chevrons and μ.
+    private RenderFragment StackPlot(bool compact) => @<text>
+        @foreach (var segment in _segments)
+        {
+            <line data-segment data-covered="@segment.Covered" data-replicate="@segment.Replicate"
+                  x1="@segment.X0" y1="@segment.Y" x2="@segment.X1" y2="@segment.Y"
+                  stroke-width="@(compact ? "1" : "2")" stroke-linecap="butt" vector-effect="non-scaling-stroke" class="@segment.Colour" />
+        }
+
+        @for (var i = 0; i < _chevrons.Length; i++)
+        {
+            <polyline data-chevron points="@_chevrons[i]" fill="none" stroke-width="1.5" stroke-linejoin="miter" vector-effect="non-scaling-stroke" class="@_chevronClasses[i]" />
+        }
+
+        @if (_muX is { } mu)
+        {
+            <line data-mu x1="@mu" y1="0" x2="@mu" y2="@HeightText" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                  class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+        }
+
+        @if (!compact)
+        {
+            @Axes(_stackX.Ticks, [], tick => Model.ViewX(tick), _ => 0)
+        }
+    </text>;
+
+    // One small chart (DEC-40): the heading row, the y title, the y labels' column - narrow the
+    // shared width, wide its own (md:) -, the plot with its end labels, the x labels and title.
+    private RenderFragment SmallChart(
+        string label,
+        string heading,
+        string yTitle,
+        string xTitle,
+        AxisText x,
+        AxisText y,
+        int ownChars,
+        RenderFragment plot,
+        IReadOnlyList<EndLabel> endLabels,
+        string chart) => __builder =>
+    {
+        <div role="img"
+             aria-label="@label"
+             aria-describedby="@DescribedBy"
+             data-chart="@chart"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@heading</span>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-2 row-span-2" Lines="@_smallTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                <div class="relative col-start-2 row-start-2 w-(--quant-ylabels) font-mono text-xs text-text-muted md:w-(--quant-ylabels-wide)"
+                     style="--quant-ylabels:@(_sharedChars.ToString(CultureInfo.InvariantCulture))ch;--quant-ylabels-wide:@(ownChars.ToString(CultureInfo.InvariantCulture))ch">
+                    @for (var i = 0; i < y.Labels.Count; i++)
+                    {
+                        <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @y.Classes[i]" style="top:@(F(y.Positions[i]))%">@y.Labels[i]</span>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @plot
+                    </svg>
+                    @foreach (var end in endLabels)
+                    {
+                        <span data-end-label="@end.Name" class="absolute right-2 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted" style="top:@(end.Top)%">@end.Text</span>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-3 mt-2 h-4 font-mono text-xs text-text-muted">
+                    @for (var i = 0; i < x.Labels.Count; i++)
+                    {
+                        <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @x.Classes[i]" style="left:@(F(x.Positions[i]))%">@x.Labels[i]</span>
+                    }
+                </div>
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@xTitle</span>
+            </div>
+        </div>
+    };
+
+    private RenderFragment CoveragePlot(string clipId) => @<text>
+        @Clip(clipId)
+        @BandClip(clipId + "-band")
+
+        @if (_bandPolygon.Length > 0)
+        {
+            <g clip-path="url(#@(clipId)-band)">
+                <polygon data-band points="@_bandPolygon" stroke="none" fill-opacity="0.12" class="fill-theory [fill-opacity:var(--quant-band-fill-alpha)]" />
+                <polyline data-band-edge points="@_bandUpper" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                <polyline data-band-edge points="@_bandLower" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+            </g>
+        }
+
+        <g clip-path="url(#@clipId)">
+            @{
+                var c = F(Clamp(Model.CoverageViewY(Model.TheoreticalCoverage)));
+            }
+            <line data-theory x1="0" y1="@c" x2="@WidthText" y2="@c" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                  class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+
+            @if (Model.Nominal is { } nominal)
+            {
+                var y = F(Clamp(Model.CoverageViewY(nominal)));
+                <line data-nominal x1="0" y1="@y" x2="@WidthText" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+            }
+
+            @if (_coverageLine.Length > 0)
+            {
+                <polyline data-coverage points="@_coverageLine" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                          class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+            }
+        </g>
+
+        @Axes(_coverageX.Ticks, _coverageY.Ticks, tick => Model.SmallPlotViewX(tick), tick => Model.CoverageViewY(tick))
+    </text>;
+
+    private RenderFragment BiasPlot(string clipId) => @<text>
+        @Clip(clipId)
+
+        <g clip-path="url(#@clipId)">
+            @{
+                var variance = F(Clamp(Model.BiasViewY(Model.Variance)));
+                var target = F(Clamp(Model.BiasViewY(Model.ExpectedBiasedVariance)));
+            }
+            <line data-variance x1="0" y1="@variance" x2="@WidthText" y2="@variance" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                  class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            <line data-biased-target x1="0" y1="@target" x2="@WidthText" y2="@target" stroke-width="2" stroke-dasharray="0 5" stroke-linecap="round"
+                  vector-effect="non-scaling-stroke" class="stroke-theory [stroke-width:var(--quant-stroke-line)]" />
+
+            @if (_biasedLine.Length > 0)
+            {
+                <polyline data-biased points="@_biasedLine" fill="none" stroke-width="1" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-empirical" />
+            }
+
+            @if (_unbiasedLine.Length > 0)
+            {
+                <polyline data-unbiased points="@_unbiasedLine" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                          class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+            }
+        </g>
+
+        @Axes(_biasX.Ticks, _biasY.Ticks, tick => Model.SmallPlotViewX(tick), tick => Model.BiasViewY(tick))
+    </text>;
+
+    // A small plot's area, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(Height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The exact plot area of a small plot, not inflated: the coverage band is clipped to it, so
+    // where it crosses 0 or 1 nothing of it - fill or edge - shows outside the plot (spec Q-045
+    // L4c, as Lab02StageSvg's BandClip).
+    private static RenderFragment BandClip(string id) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="0" y="0" width="@WidthText" height="@HeightText" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot, at the label ticks (added ends included).
+    private static RenderFragment Axes(
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        <line x1="0" y1="@HeightText" x2="@WidthText" y2="@HeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@HeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@HeightText" x2="@x" y2="@F(Height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // A running series at k = 1..P as an SVG points list, skipping a non-finite value, each
+    // coordinate clamped.
+    private static string Series(IReadOnlyList<double> values, Func<double, double> viewX, Func<double, double> viewY)
+    {
+        var points = new List<string>(values.Count);
+        for (var i = 0; i < values.Count; i++)
+        {
+            var value = values[i];
+            if (double.IsFinite(value))
+            {
+                points.Add(F(Clamp(viewX(i + 1))) + "," + F(Clamp(viewY(value))));
+            }
+        }
+
+        return string.Join(' ', points);
+    }
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    // One interval's line attributes, formatted.
+    private readonly record struct StackLine(string X0, string X1, string Y, string Covered, string Replicate, string Colour);
+
+    // One end label: its text, its top in percent of the plot's height (its bottom edge, the label
+    // drawn above it) and its name.
+    private readonly record struct EndLabel(string Text, string Top, string Name);
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the plot and their visibility classes, thinned at the floors of
+    // ChartTickBands.StageBands with the plot's width in rem for a container width (plotWidthRem) -
+    // ClearEnds then Thin, as LAB02's (Lab02StageSvg.AxisLabels.Visible). Ticks alone: no labels (a
+    // compact stack).
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText TicksOnly(IReadOnlyList<double> ticks) => new(ticks, [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / Height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem) * Height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

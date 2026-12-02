@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+
+    The exception 08-Testing-Strategy.md records (spec Q-006): the WASM client is a host project,
+    and what is tested here is the part of it that is a decision rather than wiring - the number
+    format, the texts and formulas, and the lab's plain-C# rules (controls, playback, session,
+    chart model, policies). No JavaScript runtime and no browser: timestamps are arguments, and a
+    clock that is read (LAB12's timings, spec Q-043) is a substitute TimeProvider.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Quant\Kmg.Lumini.Quant.Web\Kmg.Lumini.Quant.Web.csproj" />
+  </ItemGroup>
+
+  <!--
+    The design tokens (spec Q-008): the token tests parse the stylesheet itself, linked in as an
+    embedded resource, so they read assembly memory rather than the file system and there is no
+    hand-kept copy of the values to drift.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\src\Quant\Kmg.Lumini.Quant.Web\Styles\app.css"
+                      Link="Styles\app.css"
+                      LogicalName="Quant.Web.Styles.app.css" />
+  </ItemGroup>
+
+  <!--
+    The stage modules (spec Q-041): the entry, core.js and kinds/*.js, embedded as app.css is, so
+    the guard test on the module graph reads their source text from assembly memory. The logical
+    name is the path under wwwroot/js; RecursiveDir's separator is normalised by the test.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\src\Quant\Kmg.Lumini.Quant.Web\wwwroot\js\lab-stage.js"
+                      Link="Labs\StageModules\lab-stage.js"
+                      LogicalName="Quant.Web.js/lab-stage.js" />
+    <EmbeddedResource Include="..\..\..\src\Quant\Kmg.Lumini.Quant.Web\wwwroot\js\lab-stage\**\*.js"
+                      Link="Labs\StageModules\lab-stage\%(RecursiveDir)%(Filename)%(Extension)"
+                      LogicalName="Quant.Web.js/lab-stage/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,21 @@
+@page "/not-found"
+@using Kmg.Lumini.Quant.Web.Text
+@attribute [PageText(typeof(SiteText), typeof(CatalogueText), typeof(NotFoundText))]
+
+@* The not-found page, with status 404 (spec Q-059, R10): in the prefix's language when the page
+   is offered in it, else in English - the re-executed request's language then falls back to
+   English, and so do its links and <html lang>. *@
+
+<div class="max-w-prose">
+    <h1 class="text-headline font-title tracking-title">@Text.NotFound.Heading</h1>
+    <p class="mt-4"><SiteLink Path="@SitePaths.HomePath" Class="underline underline-offset-4 hover:text-text-muted">@Text.NotFound.HomeLink</SiteLink></p>
+</div>
+
+@code {
+    // The request's language, from App (spec Q-059, R12).
+    [CascadingParameter]
+    private PageLanguage Page { get; set; } = null!;
+
+    // The page's text, in the request's language.
+    private QuantText Text => Page.Text;
+}

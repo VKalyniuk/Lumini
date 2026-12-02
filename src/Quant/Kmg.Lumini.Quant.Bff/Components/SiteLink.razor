@@ -1,0 +1,47 @@
+@using Kmg.Lumini.Quant.Web.Text
+
+@* An internal link of a server page (spec Q-059, R8, R17): absolute, under the page's language
+   prefix (SitePaths.For) when the target page is offered in that language. A target offered in
+   English only keeps the link's translated label but points at the English URL with
+   hreflang="en", and the label is followed by the English tag in the caption style of a card's
+   meta line, inside the link so it shows and hides with it. A link that changes language is
+   never an enhanced navigation (data-enhance-nav="false"): the other page has another <html lang>.
+   On an English page the link is a plain <a>. *@
+
+@if (Page.IsEnglishOnly(Path))
+{
+    <a href="@SitePaths.For(QuantLanguage.En, Path)" hreflang="en" data-enhance-nav="false" aria-current="@Current" class="@Class">@ChildContent<span class="@TagClass">@(" " + Page.Text.Site.EnglishTag)</span></a>
+}
+else
+{
+    <a href="@SitePaths.For(Page.Language, Path)" aria-current="@Current" class="@Class">@ChildContent</a>
+}
+
+@code {
+    // The tag's leading space keeps it a separate word on screen and in the accessible name; it is
+    // emitted with the text, because Razor trims a literal space at the start of an element.
+
+    /// <summary>The English tag's classes; by default the caption style of a card's meta line. A
+    /// link on a coloured background passes one that keeps its own text colour (review UI-3).</summary>
+    [Parameter]
+    public string TagClass { get; set; } = "text-label font-regular text-text-muted";
+
+    /// <summary>The target's unprefixed path, as <see cref="SitePaths"/> holds it; may carry a query or fragment.</summary>
+    [Parameter, EditorRequired]
+    public string Path { get; set; } = null!;
+
+    /// <summary>The link's <c>aria-current</c> value; <see langword="null"/> renders none.</summary>
+    [Parameter]
+    public string? Current { get; set; }
+
+    /// <summary>The link's classes.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>The link's label.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [CascadingParameter]
+    private PageLanguage Page { get; set; } = null!;
+}

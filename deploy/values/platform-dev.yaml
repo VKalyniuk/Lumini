@@ -1,0 +1,55 @@
+# Platform BFF — dev overlay. image.repository/image.tag are injected by the
+# pipeline (--set). See docs/Selfhosted/01-K3s-Deployment.md §4.2.
+replicaCount: 1
+
+# The only way in. The Service keeps the chart default (ClusterIP): nothing publishes the
+# pod on a node port, because the browser's session token is a bearer, and a bearer sent
+# over plain HTTP is a bearer for whoever reads the wire. Traefik (k3s ships it, and it
+# already holds :80 and :443 on the node) terminates TLS in front of the pod.
+#
+# No secretName, so Traefik serves its own self-signed default certificate, at the price of
+# a browser warning on first visit. Good enough for dev, and not for anything else - a real
+# certificate is the planned next step, see docs/Architecture/05-BFF-Topology.md.
+ingress:
+  enabled: true
+  className: traefik
+  host: vkalyniukkuber.sharpminds.com
+  path: /
+  tls:
+    enabled: true
+    secretName: ""
+
+env:
+  ASPNETCORE_ENVIRONMENT: Dev   # a deployed environment, NOT ASP.NET's "Development":
+                                # keeps the Blazor WASM debugging proxy off a publicly
+                                # reachable pod. Health lives on the management port
+                                # instead (chart default, see §7).
+  # BFF -> Access. YARP's cluster destination is http://accessapi (the Aspire
+  # resource name), resolved via .NET service discovery. Under the AppHost,
+  # WithReference injects this mapping; in k3s there is no AppHost, so we inject
+  # it here. Maps the discovery name "accessapi" to the access k8s Service:
+  # both pods share namespace lumini-dev, so the short name "access" resolves
+  # via cluster DNS, and :80 is the Service port.
+  Services__accessapi__http__0: "access:80"
+  # BFF -> Customer, the same way: the customer cluster's destination is
+  # http://customerapi, and the k8s Service is named after the Helm release, customer.
+  Services__customerapi__http__0: "customer:80"
+  # BFF -> Notifications, for the email templates (spec 026): the notifications cluster's
+  # destination is http://notificationsapi, and the k8s Service is the release, notifications.
+  Services__notificationsapi__http__0: "notifications:80"
+  # The name the BFF calls under on its own behalf - its startup check of Bff:ApplicationId -
+  # minting service tokens signed as lumini:platform, which Access admits (spec 021).
+  CallerToken__ServiceName: "platform"
+
+# Mounted as env vars, each key a .NET configuration path. Created by the Bootstrap dev
+# pipeline from the secrets-dev variable group, never by the chart:
+#   bff-db         ConnectionStrings__bff -> GetConnectionString("bff"). The BFF holds
+#                                            sessions and Data Protection keys, and
+#                                            refuses to start without this.
+#   caller-token   CallerToken__*         -> what the BFF mints tokens with. Every
+#                                            service mounts the same Secret, so they
+#                                            cannot drift apart; the audience is the
+#                                            destination's, lumini:<cluster id>.
+envFromSecrets:
+  - bff-db
+  - caller-token

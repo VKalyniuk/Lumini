@@ -1,0 +1,37 @@
+# PR build validation for the repository's mechanical rules: RepoLint
+# (tools/Kmg.Lumini.Tools.RepoLint). Builds and unit-tests the tool, then runs every `check`
+# rule - the docs index is fresh (index-stale), sections and specs within their size budgets,
+# decision rows short, Lumini.slnx mirroring the disk, no banned test packages, test names in
+# Method_Scenario_ExpectedOutcome form. Fix a failure locally with
+#   dotnet run --project tools/Kmg.Lumini.Tools.RepoLint -- check
+#   dotnet run --project tools/Kmg.Lumini.Tools.RepoLint -- index   (for index-stale)
+#
+# Attached to main as a branch-policy build validation (Terraform:
+# terraform/azure-devops/project) with no path filter: these rules span docs, the solution
+# file and every test zone, so every PR runs it.
+#
+# Both triggers are off: the build-validation policy queues this pipeline, not the YAML
+# triggers. Leaving `pr` enabled would double-run it on every PR.
+
+trigger: none
+pr: none
+
+# Microsoft-hosted, like Platform CI and Quant CI: the gate needs nothing on the VM and runs
+# beside the self-hosted service gates instead of queueing behind them.
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - name: toolProject
+    value: tools/Kmg.Lumini.Tools.RepoLint/Kmg.Lumini.Tools.RepoLint.csproj
+
+steps:
+  - template: steps/dotnet-ci.yml
+    parameters:
+      project: $(toolProject)
+      # The Tools zone of pipelines/test-zones.json: the tool's own tests.
+      zone: Tools
+
+  # One line per violation; exits non-zero when there is any.
+  - script: dotnet run --project $(toolProject) -c Release --no-build -- check
+    displayName: RepoLint check

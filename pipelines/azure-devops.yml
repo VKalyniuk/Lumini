@@ -1,0 +1,78 @@
+# Trunk-based, multi-stage Terraform pipeline for the Azure DevOps platform
+# infrastructure.
+#
+# Created by Terraform itself (terraform/azure-devops/project) as a single
+# pipeline named "Azure DevOps". Commits to the default branch flow through:
+#
+#   Project (the pipelines)  ->  Dev
+#
+# (Stg/prod stages are intentionally omitted for now.) Each stage plans and
+# applies its root in one job, so what is applied is exactly what was planned;
+# the plan is reviewed earlier, on the PR, by the Terraform CI pipeline
+# (pipelines/terraform-ci.yml). The Dev stage runs as a deployment job on the
+# `dev` ADO environment; the Project stage runs as a plain job (no environment —
+# it manages CI/CD plumbing, gated by PR review). Each target has its own
+# committed backend.*.hcl (state) and, for environments, its own
+# terraform.<env>.tfvars (config) and variable group (secrets, subscription and
+# tenant). Every stage authenticates as the deployer through the
+# lumini-terraform-deployer service connection (steps/terraform-plan-apply.yml).
+#
+# Bootstrapping: the very first creation of the pipelines is a chicken-and-egg
+# (this pipeline is created by the project root it applies). Run the project root
+# once locally to create the pipelines, then all further changes go through here.
+# See terraform/azure-devops/README.md. 
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - terraform/azure-devops/**
+      # The project root derives the service gates' path filters from the zone map
+      # (spec 031), so a merged map change re-applies the branch policies.
+      - pipelines/test-zones.json
+      - pipelines/azure-devops.yml
+      - pipelines/templates/terraform-stage.yml
+      - pipelines/steps/terraform-plan-apply.yml
+      - pipelines/steps/install-terraform.yml
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - name: terraformVersion
+    value: 1.17.1
+  - name: TF_IN_AUTOMATION
+    value: 'true'
+  # Use Azure AD (the deployer SP) to access the state storage account, instead
+  # of a storage account access key.
+  - name: ARM_USE_AZUREAD
+    value: 'true'
+
+stages:
+  # Project-scoped resources (the pipelines themselves). Single state; no
+  # environment config, so no var-file.
+  - template: templates/terraform-stage.yml
+    parameters:
+      stageName: Project
+      displayName: Project (pipelines)
+      workingDir: terraform/azure-devops/project
+      backendConfig: backend.project.hcl
+      variableGroup: lumini-terraform-azure-project
+      # No deployEnvironment: the project root manages CI/CD plumbing (pipelines,
+      # branch policies, environments), not an environment promotion. Apply runs
+      # as a plain job, gated by PR review on terraform/azure-devops/project/**.
+
+  - template: templates/terraform-stage.yml
+    parameters:
+      stageName: Dev
+      displayName: Environment dev
+      workingDir: terraform/azure-devops/environments
+      backendConfig: backend.dev.hcl
+      varFileArg: -var-file="terraform.dev.tfvars"
+      variableGroup: lumini-terraform-azure-dev
+      deployEnvironment: dev
+      dependsOn: [Project]

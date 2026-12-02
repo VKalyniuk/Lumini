@@ -1,0 +1,66 @@
+@*
+    The New search form's allowance panel, beside its run controls: the snapshot's reserved
+    attempts, remaining count, UTC resets and per-run bounds, what a snapshot is not, the warnings
+    it calls for, and a Refresh allowance labelled apart from Run search. Loading and a failed read
+    are text; a failed read shows no count. One polite status region speaks a refresh's completion,
+    and only when SearchAllowanceState.AnnouncementCount moves, never on a re-render while the
+    person types. Nothing here decides whether Run search is offered or touches the form's inputs;
+    the decisions live in SearchAllowanceState and SearchAllowanceView (spec LG-017, R3-R5, R7).
+*@
+
+@{
+    var loading = State.LoadState == SearchAllowanceLoad.Loading;
+}
+<section aria-labelledby="search-allowance-heading" aria-busy="@(loading ? "true" : null)"
+         class="min-w-0 space-y-2 rounded border border-line p-3 text-sm">
+    <h2 id="search-allowance-heading" class="font-semibold text-ink">@SearchAllowanceView.Heading</h2>
+
+    @if (loading)
+    {
+        <p class="text-muted">@SearchAllowanceView.Loading</p>
+    }
+    else if (State.LoadState == SearchAllowanceLoad.Loaded && State.Snapshot is { } snapshot)
+    {
+        <dl class="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
+            @foreach (var field in SearchAllowanceView.Fields(snapshot))
+            {
+                <dt class="text-muted">@field.Label</dt>
+                <dd class="min-w-0 break-words text-ink">@field.Text</dd>
+            }
+        </dl>
+
+        @foreach (var warning in SearchAllowanceView.Warnings(snapshot))
+        {
+            <p class="font-medium text-ink">@warning</p>
+        }
+
+        <p class="text-xs text-muted">@SearchAllowanceView.ReservedNote</p>
+    }
+    else
+    {
+        @* No usable snapshot: usage is unknown, so no count is shown and none is assumed. *@
+        <p class="text-ink">@(State.Problem?.Message ?? SearchAllowanceView.Unavailable)</p>
+    }
+
+    <p class="text-xs text-muted">@SearchAllowanceView.SnapshotNote</p>
+
+    <button type="button" @onclick="OnRefresh" aria-busy="@(loading ? "true" : null)"
+            class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchAllowanceView.RefreshLabel</button>
+
+    <div role="status" aria-live="polite" class="sr-only">
+        @if (State.Announcement is { } announcement)
+        {
+            <span @key="State.AnnouncementCount">@announcement</span>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>The form's allowance snapshot and its reads.</summary>
+    [Parameter, EditorRequired]
+    public SearchAllowanceState State { get; set; } = null!;
+
+    /// <summary>The person asked for Refresh allowance: a GET only, joined if one is in flight.</summary>
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+}

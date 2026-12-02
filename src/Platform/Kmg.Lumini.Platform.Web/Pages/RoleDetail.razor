@@ -1,0 +1,269 @@
+@page "/roles/new"
+@page "/roles/{Id:guid}"
+@page "/roles/{Id:guid}/edit"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Access.Sdk.Roles
+@using Kmg.Lumini.Platform.Web.Roles
+@inject IRoleApi RoleApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    One role: shown read-only at /roles/{id}, edited at /roles/{id}/edit, created at /roles/new -
+    one page in three modes, under the rule in CLAUDE.md. Blazor keeps this component between
+    the three, and moving between /roles/{id} and its /edit changes no parameter, so the mode is
+    read on LocationChanged, and on a new Id. "Edit" follows Role / Write alone: a save that
+    would grant more than the caller holds is refused by the service, and the refusal shown.
+*@
+
+<PageTitle>@Title</PageTitle>
+
+<EntityPage Model="model" Title="@Title" BackText="Roles" Loading="loading" LoadError="@loadError"
+            OnSave="SaveAsync" CanSave="form.CanSave()" Saving="saving" SaveError="@saveError">
+    <ChildContent>
+        @if (model.Mode == EntityPageMode.View && role is not null)
+        {
+            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Name</dt>
+                    <dd class="mt-1 text-slate-900">@role.Name</dd>
+                </div>
+            </dl>
+            <h2 class="mt-6 text-sm font-medium text-slate-500">Access</h2>
+            <dl class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                @foreach (var entityType in entityTypes)
+                {
+                    <div class="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2">
+                        <dt class="text-sm text-slate-700">@entityType.Name</dt>
+                        <dd class="text-sm text-slate-900">@LevelName(LevelOf(entityType.Id))</dd>
+                    </div>
+                }
+            </dl>
+        }
+        else if (model.Mode != EntityPageMode.View)
+        {
+            @if (model.Mode == EntityPageMode.Create)
+            {
+                <p class="mb-3 text-sm text-slate-600">
+                    Created in @(Auth.ActiveOrganizationName ?? "the organization you stand in").
+                </p>
+            }
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label>
+                    <span class="block text-sm font-medium text-slate-600">Name</span>
+                    <input class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                           required placeholder="e.g. Auditor" @bind="form.Name" @bind:event="oninput" />
+                </label>
+            </div>
+
+            <div class="mt-4">
+                <span class="block text-sm font-medium text-slate-600">Access</span>
+                <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    @foreach (var entityType in entityTypes)
+                    {
+                        <label class="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2">
+                            <span class="text-sm text-slate-700">@entityType.Name</span>
+                            <select class="rounded-md border border-slate-300 px-2 py-1 text-sm focus:border-slate-500 focus:outline-none"
+                                    @bind="form.Levels[entityType.Id]">
+                                <option value="@RoleForm.None">None</option>
+                                <option value="@((int)AccessType.Read)">Read</option>
+                                <option value="@((int)AccessType.Write)">Write</option>
+                            </select>
+                        </label>
+                    }
+                </div>
+            </div>
+        }
+    </ChildContent>
+</EntityPage>
+
+@code {
+    private static readonly EntityRoutes Routes = new("roles");
+
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private EntityPageModel model = new(Routes, EntityPageMode.Create, null, CanWrite: false);
+    private RoleDto? role;
+    private List<EntityTypeAccessDto> entityTypes = [];
+    private RoleForm form = new();
+
+    private bool loading;
+    private string? loadError;
+    private bool saving;
+    private string? saveError;
+
+    private string Title => model.Mode == EntityPageMode.Create
+        ? "New role"
+        : role?.Name ?? "Role";
+
+    private int LevelOf(int entityTypeId) =>
+        role?.Accesses.FirstOrDefault(access => access.EntityTypeAccessId == entityTypeId) is { } access
+            ? (int)access.Access
+            : RoleForm.None;
+
+    private static string LevelName(int level) => level == RoleForm.None ? "None" : ((AccessType)level).ToString();
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // A new Id arrives through the parameters; a move to or from /edit only through here.
+    protected override Task OnParametersSetAsync() => ApplyLocationAsync();
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await ApplyLocationAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private async Task ApplyLocationAsync()
+    {
+        var mode = EntityRoutes.ModeOf(Id?.ToString(), Navigation.ToBaseRelativePath(Navigation.Uri));
+        model = new EntityPageModel(Routes, mode, Id?.ToString(), Auth.Can(EntityType.Role, AccessType.Write));
+        saveError = null;
+
+        if (model.RedirectWithoutWrite is { } elsewhere)
+        {
+            Navigation.NavigateTo(elsewhere, replace: true);
+            return;
+        }
+
+        if (entityTypes.Count == 0)
+        {
+            await LoadCatalogAsync();
+        }
+
+        if (mode == EntityPageMode.Create)
+        {
+            role = null;
+            loadError = null;
+            form = RoleForm.New(entityTypes);
+            return;
+        }
+
+        if (role?.Id != Id)
+        {
+            await LoadAsync(Id!.Value);
+        }
+
+        // Every entry into edit mode starts from the role as stored: Cancel discarded the rest.
+        if (mode == EntityPageMode.Edit && role is not null)
+        {
+            form = RoleForm.FromRole(role, entityTypes);
+        }
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        try
+        {
+            var result = await RoleApi.GetEntityTypeAccessesAsync();
+            if (result.IsSuccess && result.Data is not null)
+            {
+                entityTypes = result.Data;
+            }
+            else
+            {
+                loadError = RoleMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = RoleMessages.ForRead(null);
+        }
+    }
+
+    private async Task LoadAsync(Guid id)
+    {
+        loading = true;
+        loadError = null;
+        role = null;
+        try
+        {
+            var result = await RoleApi.GetByIdAsync(id);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                role = result.Data;
+            }
+            else
+            {
+                loadError = RoleMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = RoleMessages.ForRead(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private Task SaveAsync() => model.Mode == EntityPageMode.Create ? CreateAsync() : UpdateAsync();
+
+    private async Task UpdateAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await RoleApi.UpdateAsync(id, form.ToUpdateCommand(id));
+
+            if (result.IsSuccess)
+            {
+                // Read again on the detail page, so it shows what was stored rather than what was typed.
+                role = null;
+                Navigation.NavigateTo(model.AfterSave(id));
+                return;
+            }
+
+            saveError = RoleMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = RoleMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // It names no organization: the role is created where the caller stands.
+    private async Task CreateAsync()
+    {
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await RoleApi.CreateAsync(form.ToCreateCommand());
+
+            if (result.IsSuccess)
+            {
+                Navigation.NavigateTo(model.AfterSave(result.Data));
+                return;
+            }
+
+            saveError = RoleMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = RoleMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

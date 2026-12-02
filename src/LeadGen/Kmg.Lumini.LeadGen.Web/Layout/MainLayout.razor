@@ -1,0 +1,122 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject AuthState Auth
+@inject LeadState Leads
+@inject SearchCapabilitiesState Capabilities
+@inject IJSRuntime JS
+
+<div class="min-h-screen flex flex-col">
+    <header class="flex items-center gap-4 border-b border-line px-4 sm:px-6 h-14">
+        <span class="text-lg font-semibold text-ink">LeadGen</span>
+
+        @if (Menu.ShowsSearches || Menu.ShowsLeads)
+        {
+            <nav aria-label="Main" class="flex items-center gap-4">
+                @if (Menu.ShowsSearches)
+                {
+                    <NavLink href="@SearchNavigation.List" class="text-sm text-muted hover:text-ink"
+                             ActiveClass="font-semibold text-ink">Searches</NavLink>
+                }
+                @if (Menu.ShowsLeads)
+                {
+                    <NavLink href="@LeadNavigation.List" class="text-sm text-muted hover:text-ink"
+                             ActiveClass="font-semibold text-ink">Leads</NavLink>
+                }
+            </nav>
+        }
+
+        <div class="ml-auto flex min-w-0 items-center gap-4">
+            <OrganizationSwitcher />
+
+            @if (Auth.Email is not null)
+            {
+                <span class="hidden truncate text-sm text-muted sm:inline">@Auth.Email</span>
+            }
+
+            <button type="button" @onclick="Auth.SignOutAsync"
+                    class="shrink-0 text-sm text-muted hover:text-ink">Sign out</button>
+        </div>
+    </header>
+
+    <main class="flex-1 px-4 sm:px-6 py-8">
+        @Body
+    </main>
+
+    <footer class="border-t border-line px-4 sm:px-6 py-4">
+        <ProviderNoticeLinks />
+    </footer>
+</div>
+
+@code {
+    // The menu offers only the sections the caller's grants admit (spec LG-007, R1; LG-009, R2).
+    private ProductGrants Menu => Auth.Grants;
+
+    // The Lead views' shared lifetime follows the session: a sign-out, or a change of where the
+    // caller stands, releases what they held (spec LG-009, R13). Listened to here, where every
+    // product page is shown.
+    protected override void OnInitialized()
+    {
+        Leads.Observe(Auth.Status, Auth.ActiveOrganizationId);
+        ObserveCapabilities();
+        Auth.Changed += OnAuthChanged;
+    }
+
+    private void OnAuthChanged()
+    {
+        Leads.Observe(Auth.Status, Auth.ActiveOrganizationId);
+        ObserveCapabilities();
+        InvokeAsync(StateHasChanged);
+    }
+
+    // What the source allows follows the session too: a sign-out drops every flag, a change of
+    // where the caller stands drops what was known for the old place (spec LG-011, R2). The
+    // Search views ask again when they need it.
+    private void ObserveCapabilities()
+    {
+        if (Auth.Status != AuthStatus.Ready)
+        {
+            Capabilities.Release();
+            return;
+        }
+
+        Capabilities.ContextChanged(Auth.ActiveOrganizationId);
+    }
+
+    private IJSObjectReference? module;
+    private IJSObjectReference? reload;
+
+    // Another tab of this browser switching the organization moves this one too - they share the
+    // session - so this tab reloads to show where it now stands. Only a tab showing the working
+    // application listens; the script listens on LeadGen's own key.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/active-organization.js");
+            reload = await module.InvokeAsync<IJSObjectReference>("reloadOnSwitch");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Auth.Changed -= OnAuthChanged;
+
+        try
+        {
+            if (reload is not null)
+            {
+                await reload.InvokeVoidAsync("dispose");
+                await reload.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away, and its listener with it.
+        }
+    }
+}

@@ -1,0 +1,204 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB07's parameter panel (spec Q-024, rule 4; DEC-167, DEC-49, DEC-59, R5), composing the
+   lab-generic parts as LAB04's (Lab04Panel) and LAB06's (Lab06Panel), each control the kind
+   Lab07Controls names, in definition order: Points N as a slider and field (LabSlider) on its
+   ladder; Estimator as a segmented control (LabSegmented, Hit or miss / Mean value); Replicates R
+   on its ladder with, under it, a muted line with its tooltip text ("Independent runs of the same
+   experiment; the main run is replicate 1.") and, muted and never blocking, the work-warning line
+   "N × R = <total> points" while Session.ShowsWorkWarning (over the session's level, the injected
+   one in tests; DEC-49; not announced); the presets and "Reset to defaults".
+
+   A drag or key move of N or R stops at Lab07.Definition.EffectiveMax with the boundary cue: the
+   island's OnDrag answers true there (Lab07Session.StopAt, Lab07Controls.ProductStop), and the
+   slider shows DEC-59's message naming the other size and the allowed maximum, as of this panel's
+   last render - the island refreshes the panel when a change other than a drag leaves N or R
+   different (a drag's release included), and the work-warning line alone (LabWorkWarning) on
+   every change that alters it (spec Q-016). A typed value over the limit is refused by the
+   island's OnTyped with the same message; out of range with the shared whole-number message.
+
+   As LAB04's: the segmented control's radios carry data-lab-param, so the stage module routes
+   their arrow keys through SliderKey; a click on an option, a preset or Reset reaches the island
+   through a plain delegate, so only this panel renders (spec Q-009, rule 22). Its frame is
+   LabParameterSheet. *@
+
+<section aria-labelledby="lab07-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab07-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var parameter in Lab07.Definition.Parameters)
+    {
+        var id = parameter.Id;
+        if (Lab07Controls.Kind(id) == Lab07ControlKind.Segmented)
+        {
+            <div @key="id" class="flex flex-col gap-control">
+                <span id="lab07-estimator-label" class="text-label tracking-label case-label text-text">@Text.Lab07.ParameterLabel(id)</span>
+                <LabSegmented @ref="_segmented[id]"
+                              LabelId="lab07-estimator-label"
+                              ParameterId="@id"
+                              Choices="EstimatorChoices"
+                              Selected="(int)Parameters.Estimator"
+                              Disabled="Disabled"
+                              OnChoice="_chooseEstimator" />
+            </div>
+        }
+        else
+        {
+            <LabSlider @key="id"
+                       @ref="_sliders[id]"
+                       IdPrefix="lab07"
+                       Values="_values"
+                       Definition="parameter"
+                       Spec="Lab07Controls.Spec(id)"
+                       Label="Text.Lab07.ParameterLabelParts(id)"
+                       CueMessage="@CueMessage(id)"
+                       Disabled="Disabled"
+                       OnDrag="OnDrag"
+                       OnDragEnd="OnDragEnd"
+                       OnTyped="OnTyped"
+                       DescribedBy="@(id == Lab07.ReplicatesId ? ReplicatesHintId : null)" />
+
+            @if (id == Lab07.ReplicatesId)
+            {
+                <p id="@ReplicatesHintId" data-replicates-hint class="-mt-3 text-caption text-text-muted">@Text.Lab07.ReplicatesParameterTooltip</p>
+                <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+            }
+        }
+    }
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab07.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab07.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // "Hit or miss" / "Mean value", in the choice order of the estimator parameter (Lab07Estimator's values).
+    private IReadOnlyList<string> EstimatorChoices =>
+        Enum.GetValues<Lab07Estimator>().Select(Text.Lab07.EstimatorName).ToArray();
+
+    // The Replicates R hint line, in the description of both its inputs (UX-2).
+    private const string ReplicatesHintId = "lab07-reps-hint";
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LabSegmented> _segmented = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private readonly Action<int> _chooseEstimator;
+    private LabWorkWarning? _workWarningLine;
+
+    public Lab07Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+        _chooseEstimator = choice => Choose(Lab07.EstimatorId, choice);
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab07Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// An option of the estimator's segmented control was clicked: the parameter id and the
+    /// choice. A plain delegate: only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>
+    /// A slider drag (see <see cref="LabSlider.OnDrag"/>): true when the move was stopped at the
+    /// product limit (the boundary cue).
+    /// </summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>); over the product limit it is refused with DEC-59's message.</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    private Lab07Parameters Parameters => Session.Parameters;
+
+    /// <summary>Focuses the checked option of segmented control <paramref name="parameterId"/> after the next render.</summary>
+    public void FocusChoice(string parameterId)
+    {
+        if (_segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.FocusChecked();
+        }
+    }
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    /// <summary>Shows the boundary cue on the slider of <paramref name="parameterId"/>.</summary>
+    public void Cue(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Cue();
+        }
+    }
+
+    // The boundary cue's message: N and R stop at the product limit (DEC-59's message, naming the
+    // other size and the maximum the limit leaves); the estimator has no slider.
+    private string? CueMessage(string id) => id switch
+    {
+        Lab07.PointsId => Text.Lab07.ProductLimitMessage(id, Parameters.Replicates, (long)Session.EffectiveMax(id)),
+        Lab07.ReplicatesId => Text.Lab07.ProductLimitMessage(id, Parameters.Points, (long)Session.EffectiveMax(id)),
+        _ => null,
+    };
+
+    // An option was clicked: the island applies it and this panel renders, and with it the control.
+    private void Choose(string parameterId, int choice)
+    {
+        OnChoice?.Invoke((parameterId, choice));
+        StateHasChanged();
+    }
+}

@@ -1,0 +1,79 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB09's stage (spec Q-031, Page and island, Stage module): the scatter, then the risk
+   decomposition and the Security Market Line side by side from a 768 px viewport (the
+   decomposition left) and stacked below. Until the stage module draws, they are the inline SVG of
+   Lab09StageSvg; once the module is loaded the island also renders the canvas in the same box,
+   hidden, and the module's first draw sets data-stage-live on the box (data-lab-stage), which
+   hides the SVG and shows the canvas, which draws them all (layout v10, kind 9). Either is
+   described by the readouts' summary (A11Y-05); one legend (Lab09StageLegend) after every chart
+   names every mark in groups, never by colour alone; its SML line entry follows the drawn model's
+   raw flag (ShowLegend), refreshed alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab09Text, so the
+   module holds no copy of its own - exactly the list in the header of lab-stage/kinds/capm.js: the
+   scatter's axis titles (excess and raw), "{c} of {P} months beyond the chart's edges", the DEC-54
+   caption, the decomposition's heading and y title, the bars' names, "R² = {0}" and "Needs at
+   least 2 months.", the SML's heading, its x title and its y titles (excess and raw), and "{c} of
+   6 assets beyond the chart's edges". The legend starts under the scatter's left edge: its y
+   title's line, its y labels' column and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab09StageSvg Model="Model" DescribedBy="lab09-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab09.CanvasLabel"
+                aria-describedby="lab09-summary"
+                data-axis-x="@Text.Lab09.ScatterAxisXExcess"
+                data-axis-y="@Text.Lab09.ScatterAxisYExcess"
+                data-raw-axis-x="@Text.Lab09.ScatterAxisXRaw"
+                data-raw-axis-y="@Text.Lab09.ScatterAxisYRaw"
+                data-outside="@Text.Lab09.ScatterOutsideTemplate"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-decomposition-heading="@Text.Lab09.DecompositionHeading"
+                data-decomposition-axis-y="@Text.Lab09.DecompositionAxisY"
+                data-label-theory="@Text.Lab09.TheoryBar"
+                data-label-sample="@Text.Lab09.SampleBar"
+                data-share="@Lab09Text.BarRSquaredTemplate"
+                data-needs-months="@Text.Lab09.SampleBarUndefined"
+                data-sml-heading="@Text.Lab09.SmlHeading"
+                data-sml-axis-x="@Text.Lab09.SmlAxisX"
+                data-sml-axis-y="@Text.Lab09.SmlAxisYExcess"
+                data-sml-raw-axis-y="@Text.Lab09.SmlAxisYRaw"
+                data-sml-outside="@Text.Lab09.SmlOutsideTemplate"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab09StageLegend @ref="_legend" Inset="@LegendInset" Raw="Model.ShowRaw" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab09StageLegend? _legend;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab09ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The legend's left padding in rem, invariant: the scatter's inset - its y title's line, the y
+    // labels' column (the prerendered model's widest label) and two gaps (DS-20).
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab09StageSvg.YLabelChars(Model)).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Shows the legend's SML line entry as the drawn model's raw flag has it, by rendering the
+    /// legend alone, without the island or this stage (spec Q-009, rule 22).
+    /// </summary>
+    public void ShowLegend(bool raw) => _legend?.Show(raw);
+}

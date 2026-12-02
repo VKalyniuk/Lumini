@@ -1,0 +1,56 @@
+<nav class="md:w-64 shrink-0 bg-slate-900 text-slate-100">
+    @* Always shown, mobile included: the title, and under it where the user stands. *@
+    <div class="flex items-start justify-between gap-3 px-6 py-3 border-b border-slate-800">
+        <div class="min-w-0 flex-1">
+            <a class="block text-lg font-semibold tracking-tight" href="">Lumini Platform</a>
+            <OrganizationSwitcher />
+        </div>
+        <button title="Navigation menu" class="md:hidden mt-1.5 text-slate-300 hover:text-white" @onclick="ToggleNavMenu">
+            <span class="block w-6 h-0.5 bg-current mb-1.5"></span>
+            <span class="block w-6 h-0.5 bg-current mb-1.5"></span>
+            <span class="block w-6 h-0.5 bg-current"></span>
+        </button>
+    </div>
+
+    <div class="@NavMenuCssClass md:block px-3 py-4" @onclick="ToggleNavMenu">
+        <NavLink class="block rounded px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+                 ActiveClass="bg-slate-800 text-white" href="" Match="NavLinkMatch.All">
+            Home
+        </NavLink>
+        <NavLink class="block rounded px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+                 ActiveClass="bg-slate-800 text-white" href="users">
+            Users
+        </NavLink>
+        <NavLink class="block rounded px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+                 ActiveClass="bg-slate-800 text-white" href="organizations">
+            Organizations
+        </NavLink>
+        <NavLink class="block rounded px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+                 ActiveClass="bg-slate-800 text-white" href="applications">
+            Applications
+        </NavLink>
+        <NavLink class="block rounded px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+                 ActiveClass="bg-slate-800 text-white" href="roles">
+            Roles
+        </NavLink>
+        <NavLink class="block rounded px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+                 ActiveClass="bg-slate-800 text-white" href="subscriptions">
+            Subscriptions
+        </NavLink>
+        <NavLink class="block rounded px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-white"
+                 ActiveClass="bg-slate-800 text-white" href="email-templates">
+            Email templates
+        </NavLink>
+    </div>
+</nav>
+
+@code {
+    private bool collapseNavMenu = true;
+
+    private string NavMenuCssClass => collapseNavMenu ? "hidden" : "block";
+
+    private void ToggleNavMenu()
+    {
+        collapseNavMenu = !collapseNavMenu;
+    }
+}

@@ -1,0 +1,117 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB07's stage legend (spec Q-024, Legend; DEC-165, DEC-171): one, after all three charts - under
+   the convergence and spread row from a 768 px viewport, under the spread chart below - in three
+   labelled groups in chart order: "Square" (a point inside the quarter circle, a point outside, the
+   shaded density after the first 20 000, the dashed quarter circle, a point moved onto the curve
+   under mean value), "Convergence" (the main run's estimate, the dashed π, the shaded band),
+   "Spread" (the replicates' bars - left out at R = 1, DEC-171 -, the dashed normal curve, the main
+   run's triangle). Meaning never by colour alone: each swatch draws its real mark and is named.
+   Only the bars entry depends on the state, on R; the island hands a change of it over with
+   ShowBars, which renders this legend alone. *@
+
+<figcaption class="mt-3 flex flex-col gap-2 pl-(--quant-legend-inset) text-caption tracking-label case-label text-text-muted md:pl-(--quant-legend-inset-wide)"
+            style="--quant-legend-inset:@(Inset)rem;--quant-legend-inset-wide:@(WideInset)rem">
+    <div data-legend-group="square" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab07.LegendSquareGroup</span>
+        <span data-legend="inside" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-2 rounded-full bg-positive"></span>
+            <span class="normal-case">@Text.Lab07.LegendInside</span>
+        </span>
+        <span data-legend="outside" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-2 rounded-full bg-negative"></span>
+            <span class="normal-case">@Text.Lab07.LegendOutside</span>
+        </span>
+        <span data-legend="density" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-flex">
+                <span class="inline-block size-3 bg-positive/40"></span>
+                <span class="inline-block size-3 bg-negative/40"></span>
+            </span>
+            <span class="normal-case">@Text.Lab07.LegendDensity</span>
+        </span>
+        <span data-legend="quarter-circle" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab07.LegendQuarterCircle</span>
+        </span>
+        <span data-legend="on-curve" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-2 rounded-full bg-empirical"></span>
+            <span class="normal-case">@Text.Lab07.LegendOnCurve</span>
+        </span>
+    </div>
+    <div data-legend-group="convergence" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab07.LegendConvergenceGroup</span>
+        <span data-legend="trace" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-2 border-highlight"></span>
+            <span class="normal-case">@Text.Lab07.LegendTrace</span>
+        </span>
+        <span data-legend="pi" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab07.LegendPiLine</span>
+        </span>
+        <span data-legend="band" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="relative inline-block h-3 w-5 border-y border-theory"><span class="absolute inset-0 bg-theory opacity-(--quant-band-fill-alpha)"></span></span>
+            <span class="normal-case">@Text.Lab07.LegendBand</span>
+        </span>
+    </div>
+    <div data-legend-group="spread" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab07.LegendSpreadGroup</span>
+        @if (_showsBars)
+        {
+            <span data-legend="spread-bars" class="inline-flex items-center gap-2">
+                <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+                <span class="normal-case">@Text.Lab07.LegendSpreadBars</span>
+            </span>
+        }
+        <span data-legend="normal-curve" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab07.LegendNormalCurve</span>
+        </span>
+        <span data-legend="main-marker" class="inline-flex items-center gap-2">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 10 7" width="10" height="7" class="inline-block">
+                <polygon points="5,0 10,7 0,7" class="fill-highlight" />
+            </svg>
+            <span class="normal-case">@Text.Lab07.LegendMainMarker</span>
+        </span>
+    </div>
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private bool _showsBars = true;
+    private bool? _lastShowsBars;
+
+    /// <summary>The legend's left padding in rem, invariant, below a 768 px viewport (review UI-5).</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+
+    /// <summary>The legend's left padding in rem, invariant, from a 768 px viewport.</summary>
+    [Parameter, EditorRequired]
+    public string WideInset { get; set; } = null!;
+
+    /// <summary>Whether the bars entry is shown: R at least 2 (DEC-171), as of the stage's render.</summary>
+    [Parameter]
+    public bool ShowsBars { get; set; } = true;
+
+    protected override void OnParametersSet()
+    {
+        // The parameter from a render of the stage is the one ShowBars already showed, unless the
+        // island re-opened from a new query.
+        if (_lastShowsBars != ShowsBars)
+        {
+            _lastShowsBars = ShowsBars;
+            _showsBars = ShowsBars;
+        }
+    }
+
+    /// <summary>Shows or hides the bars entry and renders this legend alone when it changed.</summary>
+    public void ShowBars(bool shows)
+    {
+        if (shows != _showsBars)
+        {
+            _showsBars = shows;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+}

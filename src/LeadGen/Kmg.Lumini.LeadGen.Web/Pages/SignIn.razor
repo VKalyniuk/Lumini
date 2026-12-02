@@ -1,0 +1,63 @@
+@page "/sign-in"
+@layout EmptyLayout
+@inject AuthState Auth
+
+<PageTitle>Sign in</PageTitle>
+
+<div class="min-h-screen flex items-center justify-center p-6">
+    <form class="w-full max-w-sm space-y-4 rounded-lg border border-line p-6"
+          @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <h1 class="text-xl font-semibold text-ink">Sign in</h1>
+
+        @if (PasswordSet == true)
+        {
+            <p class="text-sm text-green-700 dark:text-green-300" role="status">Your password is set. Sign in with it.</p>
+        }
+
+        <label class="block space-y-1">
+            <span class="text-sm text-ink">Email</span>
+            <input type="email" autocomplete="username" required
+                   class="w-full rounded border border-line bg-transparent px-3 py-2 text-ink"
+                   @bind="email" @bind:event="oninput" />
+        </label>
+
+        <label class="block space-y-1">
+            <span class="text-sm text-ink">Password</span>
+            <input type="password" autocomplete="current-password" required
+                   class="w-full rounded border border-line bg-transparent px-3 py-2 text-ink"
+                   @bind="password" @bind:event="oninput" />
+        </label>
+
+        @if (message is not null)
+        {
+            <p class="text-sm text-red-700 dark:text-red-300" role="alert">@message</p>
+        }
+
+        <button type="submit" disabled="@busy"
+                class="w-full rounded bg-ink px-3 py-2 text-page disabled:opacity-50">
+            @(busy ? "Signing in..." : "Sign in")
+        </button>
+
+        <a href="/forgot-password" class="block text-sm text-link underline">Forgot your password?</a>
+    </form>
+</div>
+
+@code {
+    // Set by the invitation and reset pages once the password they took has been stored.
+    [SupplyParameterFromQuery(Name = "passwordSet")]
+    public bool? PasswordSet { get; set; }
+
+    private string email = string.Empty;
+    private string password = string.Empty;
+    private readonly AccountSubmissionState submission = new();
+
+    private string? message => submission.Message;
+    private bool busy => submission.IsBusy;
+
+    // Success needs no navigation here: the gate follows AuthState to where the user belongs.
+    private Task SubmitAsync() =>
+        submission.RunAsync(
+            () => Auth.SignInAsync(email, password),
+            AccountMessages.SignInUnavailable,
+            clearSecrets: () => password = string.Empty);
+}

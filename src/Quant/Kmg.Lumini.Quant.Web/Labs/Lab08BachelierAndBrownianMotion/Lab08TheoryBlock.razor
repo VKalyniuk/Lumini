@@ -1,0 +1,30 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB08's Theory block (spec Q-029, LAB08 copy; named Lab08TheoryBlock so it does not hide the
+   engine's Lab08Theory record in this namespace): the lead; the formulas (Text.Formulas.Lab08Theory) -
+   the Brownian motion on the grid, the price, E[Sₜ], Var(Sₜ), the band, P(Sₜ < 0) and the GBM
+   twin; then the paragraphs on negative prices (LAB08-1), on time and spread, and on the
+   geometric twin. The formulas are MathML strings from Text.Formulas, never Razor element markup
+   (the .NET 10 interactive renderer would create MathML elements in the HTML namespace).
+
+   It depends on no parameter, so, as LAB07's, the island never moves it on. *@
+
+<section aria-labelledby="lab08-theory-heading" class="quant-lab-prose">
+    <h2 id="lab08-theory-heading" class="text-heading font-strong tracking-heading text-text">@Text.Lab.TheoryHeading</h2>
+    <p class="mt-3 text-body text-text">@Text.Lab08.TheoryLead</p>
+    <div class="mt-3 flex flex-col gap-2 text-text">
+        @foreach (var formula in Text.Formulas.Lab08Theory)
+        {
+            <div class="quant-formula">@formula</div>
+        }
+    </div>
+    @foreach (var paragraph in Text.Lab08.Theory)
+    {
+        <p class="mt-3 text-body text-text">@paragraph</p>
+    }
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+}

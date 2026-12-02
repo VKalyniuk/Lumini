@@ -1,0 +1,321 @@
+@page "/email-templates/{Kind}"
+@page "/email-templates/{Kind}/edit"
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Notifications.Sdk
+@using Kmg.Lumini.Notifications.Sdk.EmailTemplates
+@using Kmg.Lumini.Platform.Web.EmailTemplates
+@inject IEmailTemplateApi EmailTemplateApi
+@inject IOrganizationApi OrganizationApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    One kind of email, as the active organization sends it: shown read-only at
+    /email-templates/{kind} and edited at /email-templates/{kind}/edit, under the rule in
+    CLAUDE.md. The key is the kind's name, not an id, and there is no create page: the set of
+    kinds is fixed in code. The page shows the effective text - this organization's override, the
+    nearest ancestor's, or the default - and says which; Save stores this organization's override
+    (spec 027). "Remove override" is not editing a field, so it is a button on the read-only page,
+    confirmed in a dialog, and offered only where this organization overrides the kind.
+*@
+
+<PageTitle>@Title</PageTitle>
+
+<EntityPage Model="model" Title="@Title" BackText="Email templates" Loading="loading" LoadError="@loadError"
+            OnSave="SaveAsync" CanSave="form.CanSave()" Saving="saving" SaveError="@saveError">
+    <ChildContent>
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_12rem]">
+            <div class="space-y-4">
+                @if (model.Mode == EntityPageMode.View && template is not null)
+                {
+                    <div>
+                        <p class="text-sm font-medium text-slate-500">Subject</p>
+                        <p class="mt-1 text-slate-900">@template.Subject</p>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium text-slate-500">Plain-text body</p>
+                        <pre class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-sm text-slate-900">@template.TextBody</pre>
+                    </div>
+                    <div>
+                        <p class="text-sm font-medium text-slate-500">HTML body</p>
+                        @if (template.HtmlBody is null)
+                        {
+                            <p class="mt-1 text-sm text-slate-500">None: the email is sent as plain text only.</p>
+                        }
+                        else
+                        {
+                            <pre class="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-sm text-slate-900">@template.HtmlBody</pre>
+                        }
+                    </div>
+                    <p class="text-sm text-slate-500">@EmailTemplateForm.SourceText(template.Source, sourceName)</p>
+                }
+                else if (model.Mode == EntityPageMode.Edit)
+                {
+                    <label class="block">
+                        <span class="block text-sm font-medium text-slate-600">Subject</span>
+                        <input class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                               required @bind="form.Subject" @bind:event="oninput" />
+                    </label>
+                    <label class="block">
+                        <span class="block text-sm font-medium text-slate-600">Plain-text body</span>
+                        <textarea rows="12"
+                                  class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-slate-500 focus:outline-none"
+                                  required @bind="form.TextBody" @bind:event="oninput"></textarea>
+                    </label>
+                    <label class="block">
+                        <span class="block text-sm font-medium text-slate-600">HTML body (optional)</span>
+                        <textarea rows="12"
+                                  class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-slate-500 focus:outline-none"
+                                  @bind="form.HtmlBody" @bind:event="oninput"></textarea>
+                    </label>
+                }
+            </div>
+
+            @if (template is not null)
+            {
+                <aside class="text-sm text-slate-600">
+                    <p class="font-medium text-slate-500">Placeholders</p>
+                    <ul class="mt-1 space-y-1 font-mono">
+                        @foreach (var placeholder in template.Placeholders)
+                        {
+                            <li>{{@placeholder}}</li>
+                        }
+                    </ul>
+                    <p class="mt-3">
+                        Each body must hold {{Link}}. The subject is one line and may hold {{FirstName}} and
+                        {{ExpiresAt}}, once each.
+                    </p>
+                </aside>
+            }
+        </div>
+    </ChildContent>
+    <Actions>
+        @if (template is not null && EmailTemplateForm.CanRemoveOverride(template, model.CanWrite))
+        {
+            <button type="button"
+                    class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    @onclick="OpenRestore">Remove override</button>
+        }
+    </Actions>
+</EntityPage>
+
+<Dialog IsOpen="confirmingRestore" Title="Remove override" OnClose="CloseRestore">
+    @if (confirmingRestore && template is not null)
+    {
+        <div class="space-y-3">
+            <p class="text-sm text-slate-600">
+                Remove this organization's <span class="font-medium text-slate-900">@template.Name</span> text?
+                Its emails are then sent with the nearest organization above's text, or the default.
+            </p>
+            @if (restoreError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@restoreError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@restoring" @onclick="RestoreAsync">
+                    @(restoring ? "Removing…" : "Remove override")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseRestore">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+@code {
+    private static readonly EntityRoutes Routes = new("email-templates");
+
+    [Parameter]
+    public string Kind { get; set; } = string.Empty;
+
+    private EntityPageModel model = new(Routes, EntityPageMode.View, null, CanWrite: false);
+    private EmailTemplateDto? template;
+    private string? sourceName;
+    private string? loadedKind;
+    private EmailTemplateForm form = new();
+
+    private bool loading;
+    private string? loadError;
+    private bool saving;
+    private string? saveError;
+
+    private bool confirmingRestore;
+    private bool restoring;
+    private string? restoreError;
+
+    private string Title => template?.Name ?? "Email template";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // A new kind arrives through the parameters; a move to or from /edit only through here.
+    protected override Task OnParametersSetAsync() => ApplyLocationAsync();
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await ApplyLocationAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private async Task ApplyLocationAsync()
+    {
+        var mode = EntityRoutes.ModeOf(Kind, Navigation.ToBaseRelativePath(Navigation.Uri));
+        model = new EntityPageModel(Routes, mode, Kind, Auth.Can(EntityType.EmailTemplate, AccessType.Write));
+        saveError = null;
+
+        if (model.RedirectWithoutWrite is { } elsewhere)
+        {
+            Navigation.NavigateTo(elsewhere, replace: true);
+            return;
+        }
+
+        if (loadedKind != Kind)
+        {
+            await LoadAsync();
+        }
+
+        // Every entry into edit mode starts from the text as stored: Cancel discarded the rest.
+        if (mode == EntityPageMode.Edit && template is not null)
+        {
+            form = EmailTemplateForm.FromDto(template);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        loadError = null;
+        template = null;
+        loadedKind = Kind;
+        try
+        {
+            if (!EmailTemplateForm.TryParseKind(Kind, out var kind))
+            {
+                loadError = EmailTemplateMessages.ForRead(System.Net.HttpStatusCode.NotFound);
+                return;
+            }
+
+            var result = await EmailTemplateApi.GetAsync(kind);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                template = result.Data;
+                sourceName = await SourceNameAsync(template);
+            }
+            else
+            {
+                loadError = EmailTemplateMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = EmailTemplateMessages.ForRead(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    // The ancestor whose override is shown, by name when the caller may read it.
+    private async Task<string?> SourceNameAsync(EmailTemplateDto shown)
+    {
+        if (shown.Source != EmailTemplateSource.Inherited || shown.SourceOrganizationId is not { } id)
+        {
+            return null;
+        }
+
+        try
+        {
+            var result = await OrganizationApi.GetByIdAsync(id);
+            return result.IsSuccess ? result.Data?.Name : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (template is null)
+        {
+            return;
+        }
+
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await EmailTemplateApi.UpdateAsync(template.Kind, form.ToCommand(template.Kind));
+
+            if (result.IsSuccess)
+            {
+                // Read again on the detail page, so it shows what was stored rather than what was typed.
+                loadedKind = null;
+                Navigation.NavigateTo(model.AfterSave(Kind));
+                return;
+            }
+
+            saveError = EmailTemplateMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = EmailTemplateMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenRestore()
+    {
+        confirmingRestore = true;
+        restoreError = null;
+    }
+
+    private void CloseRestore()
+    {
+        confirmingRestore = false;
+        restoreError = null;
+    }
+
+    private async Task RestoreAsync()
+    {
+        if (template is null)
+        {
+            return;
+        }
+
+        restoring = true;
+        restoreError = null;
+        try
+        {
+            var result = await EmailTemplateApi.RemoveOverrideAsync(template.Kind);
+
+            if (result.IsSuccess)
+            {
+                confirmingRestore = false;
+                await LoadAsync();
+                return;
+            }
+
+            restoreError = EmailTemplateMessages.ForRemoveOverride(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            restoreError = EmailTemplateMessages.ForRemoveOverride(ex.Message);
+        }
+        finally
+        {
+            restoring = false;
+        }
+    }
+}

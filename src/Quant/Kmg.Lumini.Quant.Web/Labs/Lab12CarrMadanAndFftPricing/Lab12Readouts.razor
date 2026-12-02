@@ -1,0 +1,498 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB12's readouts (spec Q-040 copy, Readouts; DEC-45) and the stage's text alternative (A11Y-04,
+   A11Y-05), in a block headed with the Q badge (FIN-03, rule 4): a summary sentence the three
+   charts are described by, then "Max error at grid strikes" with its second line "{n} strikes in
+   0.7–1.4 × S₀"; "Max error after interpolation"; the group "At K* = {K}" with "Formula", "FFT
+   (interpolated)" and "Difference"; "Monte Carlo at K = S₀" "{price} ± {1.96 SE}" against
+   "Formula"; the four timing readouts (spec Q-043: "Formula, per strike", "FFT, whole strip ({N}
+   strikes)", "FFT, per strike", "Monte Carlo, per strike") with their note line under them, without
+   a badge; then the grid facts (Lab12GridFacts, LAB12-5), next to the comparison and without a
+   badge. Four significant digits in tabular figures; an error at or below 10⁻¹² is "< 10⁻¹²"; an
+   undefined value is "—" with its reason on hover and focus.
+
+   As LAB08's (Lab08Readouts): the island hands each new state over with Update or UpdatePending
+   (never by rendering), the numbers roll on a discrete change (Lab12ReadoutRoll) and the island
+   ticks this component alone while they do; Flush renders it once per frame only when owed (spec
+   Q-012, rule 2). A rolling number is hidden from assistive technology and its final value read
+   instead. A provisional Monte Carlo value (DEC-45) is muted after "≈", which keeps its place,
+   hidden while final. Above the work level before anything is computed (rule 2, DEC-54) the
+   deterministic readouts show their values and the Monte Carlo "—" with "Too many draws to compute
+   in advance." ("Computing…" once live). A timing is "—" with "Measured in your browser." in the
+   prerender and without script, and, once the island hands its timings over (UpdateTimings), "—"
+   with "Measured when the view settles." until measured; a measured time replaces it at once,
+   never rolled (DEC-378), and is never announced. The polite live region (LabLiveRegion) holds what
+   ReadoutAnnouncer hands out.
+
+   Below 768 px, with script, the phone strip (Lab12ReadoutRoll.PhoneStrip: "Max node error", "At
+   K*: FFT | formula", "MC at S₀ | formula") stands first and the summary, the full card and the
+   grid facts hide behind "All readouts", as LAB08's; the stage's aria-describedby still names the
+   summary while it is hidden. *@
+
+<section aria-labelledby="lab12-readouts-heading"
+         class="quant-readouts rounded-panel border border-border bg-panel p-panel [grid-area:readouts]">
+    <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+            <h2 id="lab12-readouts-heading" class="text-label font-strong tracking-label case-label text-text">@Text.Lab.ReadoutsHeading</h2>
+            <LabMeasureBadge Measure="Lab12ReadoutRoll.Badge" />
+        </div>
+        <button type="button"
+                aria-expanded="@(_allShown ? "true" : "false")"
+                aria-controls="lab12-readouts-all"
+                disabled="@(!RendererInfo.IsInteractive)"
+                @onclick="() => _allShown = !_allShown"
+                class="hidden items-center gap-1 rounded-control px-1.5 py-0.5 text-label text-text-muted hover:text-text
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                       disabled:cursor-not-allowed disabled:opacity-60 max-md:[[data-motion]_&]:inline-flex">
+            @Text.Lab.AllReadouts
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"
+                 class="@(_allShown ? "rotate-180" : null)"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6" />
+            </svg>
+        </button>
+    </div>
+
+    @* The phone strip, phones only (the copy's Phone strip). *@
+    <dl class="relative mt-2 hidden flex-wrap gap-x-5 gap-y-1 max-md:[[data-motion]_&]:flex">
+        @foreach (var entry in Lab12ReadoutRoll.PhoneStrip(Text.Lab12))
+        {
+            <div class="flex items-baseline gap-2">
+                <dt class="text-caption tracking-label case-label text-text-muted">@entry.Label</dt>
+                <dd class="font-mono text-label text-text">
+                    @Strip(entry.Readout)
+                    @if (entry.Against is { } against)
+                    {
+                        <span class="text-text-muted"> | </span>
+                        @Strip(against)
+                    }
+                </dd>
+            </div>
+        }
+    </dl>
+
+    @* The full readouts: on a phone, with script, behind "All readouts"; everywhere else shown. *@
+    <div id="lab12-readouts-all" class="@(_allShown ? null : "max-md:[[data-motion]_&]:hidden")">
+        <p id="lab12-summary" class="mt-1 text-caption text-text-muted">@_summary</p>
+
+        <div class="mt-3 flex flex-col gap-3">
+            <div class="border-t border-border pt-2">
+                @Name(Lab12Readout.MaxNodeError)
+                @Value(Lab12Readout.MaxNodeError)
+                @if (_roll.AccuracyStrikesLine(_nowMs) is { } strikes)
+                {
+                    <span data-readout-line="accuracystrikes" class="block whitespace-nowrap font-mono text-caption text-text">@strikes</span>
+                }
+            </div>
+            <div class="border-t border-border pt-2">
+                @Name(Lab12Readout.MaxInterpolatedError)
+                @Value(Lab12Readout.MaxInterpolatedError)
+            </div>
+            <div data-readout-group="kstar" class="border-t border-border pt-2">
+                <h3 data-readout-group-heading class="text-caption font-strong text-text">@_roll.KStarHeading</h3>
+                @* Stacked, each at the card's full width: a third of the 320-360 px column cannot
+                   hold "2.171e−7" or a wrapping "FFT (interpolated)" (review round 1, D1). *@
+                <div class="mt-1 flex flex-col gap-2">
+                    <div class="min-w-0">
+                        @Name(Lab12Readout.KStarFormula)
+                        @Value(Lab12Readout.KStarFormula)
+                    </div>
+                    <div class="min-w-0">
+                        @Name(Lab12Readout.KStarFft)
+                        @Value(Lab12Readout.KStarFft)
+                    </div>
+                    <div class="min-w-0">
+                        @Name(Lab12Readout.KStarDifference)
+                        @Value(Lab12Readout.KStarDifference)
+                    </div>
+                </div>
+            </div>
+            <div data-readout-group="monte-carlo" class="border-t border-border pt-2">
+                @* Stacked as the K* group: "9.453 ± 0.124" at md:text-readout runs into a value
+                   beside it at 1200-1920 px (review round 1, D8). *@
+                <div class="flex flex-col gap-2">
+                    <div class="min-w-0">
+                        @Name(Lab12Readout.MonteCarloAtMoney)
+                        @MonteCarlo()
+                    </div>
+                    <div class="min-w-0">
+                        @Name(Lab12Readout.MonteCarloFormula)
+                        @Value(Lab12Readout.MonteCarloFormula)
+                    </div>
+                </div>
+            </div>
+            <div data-readout-group="timings" class="border-t border-border pt-2">
+                @* Stacked as the groups above, so "FFT, whole strip (65 536 strikes)" and "12.4 ms"
+                   keep the card's full width at 320-1920 px; no badge (spec Q-043). *@
+                <div class="flex flex-col gap-2">
+                    @foreach (var timing in TimingReadouts)
+                    {
+                        <div class="min-w-0">
+                            @TimingName(timing)
+                            @TimingValue(timing)
+                        </div>
+                    }
+                </div>
+                <p data-timings-note class="mt-2 text-caption text-text-muted">@Text.Lab12.TimingsNote</p>
+            </div>
+        </div>
+
+        <Lab12GridFacts Strip="_strip" Parameters="_parameters" />
+    </div>
+
+    <LabLiveRegion @ref="_liveRegion" />
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private static readonly Lab12TimingReadout[] TimingReadouts = Enum.GetValues<Lab12TimingReadout>();
+
+    private Lab12Snapshot? _lastSnapshotParameter;
+    private (Lab12Parameters Parameters, bool Computing)? _lastPendingParameter;
+    private Lab12Parameters? _lastParametersParameter;
+
+    // What Update or UpdatePending showed last: a render of the island that hands the same state
+    // over as parameters changes nothing (and cuts no roll short). The computation hands the same
+    // snapshot back for a K* change, so the parameters are compared too.
+    private Lab12Snapshot? _snapshot;
+    private (Lab12Parameters Parameters, bool Computing)? _pending;
+    private Lab12Parameters _parameters = null!;
+    private Lab12Strip _strip = null!;
+    private Lab12ReadoutRoll _roll = null!;
+    private string _summary = string.Empty;
+    private double _nowMs;
+    private bool _rolling;
+    private LabLiveRegion? _liveRegion;
+
+    // The island's timings, once handed over (UpdateTimings): shown again on a roll made anew.
+    private Lab12Timings? _timings;
+
+    // Set by Update, UpdatePending and Tick, cleared by any render of the readouts
+    // (OnAfterRender): Flush renders once per frame only what is owed (spec Q-012, rule 2).
+    private bool _dirty;
+    private bool _allShown;
+
+    /// <summary>The snapshot shown first, and after the island re-opens from a new query; null in the DEC-54 state.</summary>
+    [Parameter]
+    public Lab12Snapshot? Snapshot { get; set; }
+
+    /// <summary>The parameters the snapshot was computed for, or of the DEC-54 state.</summary>
+    [Parameter, EditorRequired]
+    public Lab12Parameters Parameters { get; set; } = null!;
+
+    /// <summary>True for the live DEC-54 state before the first complete frame ("Computing…").</summary>
+    [Parameter]
+    public bool Computing { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The parameters from the island's render are the ones Update already showed, unless the
+        // island re-opened from a new query: then show them at once.
+        if (Snapshot is { } snapshot)
+        {
+            if (ReferenceEquals(snapshot, _lastSnapshotParameter) && Equals(Parameters, _lastParametersParameter))
+            {
+                return;
+            }
+
+            _lastSnapshotParameter = snapshot;
+            _lastParametersParameter = Parameters;
+            _lastPendingParameter = null;
+            if (ReferenceEquals(snapshot, _snapshot) && Equals(Parameters, _parameters))
+            {
+                return;
+            }
+
+            ShowSnapshot(snapshot, Parameters);
+            _roll = new Lab12ReadoutRoll(snapshot, Parameters, Text.Lab12);
+            ShowTimings();
+        }
+        else
+        {
+            var pending = (Parameters, Computing);
+            if (_lastPendingParameter == pending)
+            {
+                return;
+            }
+
+            _lastPendingParameter = pending;
+            _lastSnapshotParameter = null;
+            _lastParametersParameter = null;
+            if (_pending == pending)
+            {
+                return;
+            }
+
+            ShowPending(Parameters, Computing);
+            _roll = Lab12ReadoutRoll.AboveLevel(Parameters, _strip, Text.Lab, Text.Lab12, Computing);
+            ShowTimings();
+        }
+
+        _rolling = false;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="snapshot"/> of <paramref name="parameters"/> from frame
+    /// <paramref name="timestampMs"/> on, rolling as <paramref name="change"/> and
+    /// <paramref name="reducedMotion"/> allow, without rendering the island again; the island's
+    /// <see cref="Flush"/> renders it. True while the numbers roll: the island then calls
+    /// <see cref="Tick"/> each frame.
+    /// </summary>
+    public bool Update(Lab12Snapshot snapshot, Lab12Parameters parameters, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowSnapshot(snapshot, parameters);
+        _roll.Set(snapshot, parameters, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Shows the DEC-54 state of <paramref name="parameters"/> ("Computing…" when
+    /// <paramref name="computing"/>), as <see cref="Update"/>.
+    /// </summary>
+    public bool UpdatePending(Lab12Parameters parameters, bool computing, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowPending(parameters, computing);
+        _roll.SetAboveLevel(parameters, _strip, computing, Text.Lab, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// One frame of a roll: moves the numbers to <paramref name="timestampMs"/>, for the island's
+    /// <see cref="Flush"/> to render. True while it still rolls.
+    /// </summary>
+    public bool Tick(double timestampMs)
+    {
+        if (!_rolling || timestampMs <= _nowMs)
+        {
+            return _rolling;
+        }
+
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="timings"/>' four values at once, never rolled and never announced
+    /// (DEC-378), for the island's <see cref="Flush"/> to render: the island calls it when it
+    /// shows new inputs to them and on the frame a measurement completes.
+    /// </summary>
+    public void UpdateTimings(Lab12Timings timings)
+    {
+        ArgumentNullException.ThrowIfNull(timings);
+        _timings = timings;
+        ShowTimings();
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="text"/> into the polite live region (A11Y-06), rendering only the
+    /// region, never the readouts.
+    /// </summary>
+    public void Announce(string text) => _liveRegion?.Announce(text);
+
+    /// <summary>
+    /// Renders the readouts once if an <see cref="Update"/>, <see cref="UpdatePending"/> or
+    /// <see cref="Tick"/> since their last render is owed (spec Q-012, rule 2): the island calls it
+    /// once at the end of each frame.
+    /// </summary>
+    public void Flush()
+    {
+        if (_dirty)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender) => _dirty = false;
+
+    private void ShowSnapshot(Lab12Snapshot snapshot, Lab12Parameters parameters)
+    {
+        _snapshot = snapshot;
+        _pending = null;
+        _parameters = parameters;
+        _strip = snapshot.Strip;
+        _summary = Lab12StageFrame.Summary(snapshot, parameters, Text.Lab12);
+    }
+
+    // The DEC-54 state: the parameters' own strip (deterministic), computed once per parameters.
+    private void ShowPending(Lab12Parameters parameters, bool computing)
+    {
+        if (_snapshot is not null || !Equals(parameters, _parameters))
+        {
+            _strip = Lab12Strip.For(parameters);
+        }
+
+        _snapshot = null;
+        _pending = (parameters, computing);
+        _parameters = parameters;
+        _summary = Lab12StageFrame.Summary(null, parameters, Text.Lab12);
+    }
+
+    private void ShowTimings()
+    {
+        if (_timings is not null)
+        {
+            _roll.SetTimings(_timings);
+        }
+    }
+
+    private bool Moved(double timestampMs)
+    {
+        _nowMs = timestampMs;
+        _rolling = _roll.IsRolling(timestampMs);
+        _dirty = true;
+        return _rolling;
+    }
+
+    private static string Key(Lab12Readout readout) => readout.ToString().ToLowerInvariant();
+
+    // A readout's name, focusable, with its tooltip on hover, focus and tap when it has one (LabTip;
+    // DEC-186). At the right edge (end) the tooltip aligns to the cell's right edge, so it stays
+    // inside the readouts at a phone's width.
+    private RenderFragment Name(Lab12Readout readout, bool end = false) => __builder =>
+    {
+        <span data-readout-name="@Key(readout)" class="flex items-center gap-1.5 text-caption text-text-muted">
+            @if (Lab12ReadoutRoll.Tooltip(readout, Text.Lab12) is { } tip)
+            {
+                <LabTip Id="@("lab12-name-tip-" + Key(readout))" Text="@Lab12ReadoutRoll.Name(readout, Text.Lab12)" Tip="@tip"
+                        TriggerClass="relative block text-caption text-text-muted normal-case"
+                        TipClass="@(end ? "right-0 w-56" : "left-0 w-56")" />
+            }
+            else
+            {
+                <span class="normal-case">@Lab12ReadoutRoll.Name(readout, Text.Lab12)</span>
+            }
+        </span>
+    };
+
+    // A value given as its shown text and its final text, with its "≈" hanging left (DEC-45,
+    // UX-41) where it can be provisional; while they differ (a roll) the shown text is hidden from
+    // assistive technology.
+    private RenderFragment Marked(Lab12Readout readout, string text, string read) => __builder =>
+    {
+        var provisional = _roll.IsProvisional(readout);
+        <span class="relative whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">
+            @if (Lab12ReadoutRoll.CanBeProvisional(readout))
+            {
+                <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+            }
+            @if (text == read)
+            {
+                @text
+            }
+            else
+            {
+                <span aria-hidden="true">@text</span>
+                <span class="sr-only">@read</span>
+            }
+        </span>
+    };
+
+    // "—" that shows the readout's reason on hover and focus.
+    private RenderFragment Undefined(Lab12Readout readout) => __builder =>
+    {
+        <LabTip Id="@("lab12-readout-tip-" + Key(readout))" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                TriggerClass="relative font-mono" TipClass="left-0 w-48" />
+    };
+
+    // A large readout: its number, or, while undefined, "—" with its reason.
+    private RenderFragment Value(Lab12Readout readout) => __builder =>
+    {
+        <span data-readout="@Key(readout)" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.Target(readout) is { } target)
+            {
+                var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+                @Marked(readout, Lab12ReadoutRoll.Format(readout, shown), Lab12ReadoutRoll.FormatSpoken(readout, target, Text.Lab12))
+            }
+            else
+            {
+                @Undefined(readout)
+            }
+        </span>
+    };
+
+    // The Monte Carlo price at the money with its 95 % half width, "{price} ± {1.96 SE}".
+    private RenderFragment MonteCarlo() => __builder =>
+    {
+        <span data-readout="@Key(Lab12Readout.MonteCarloAtMoney)" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.MonteCarloLine(_nowMs) is { } line && _roll.Target(Lab12Readout.MonteCarloAtMoney) is { } price)
+            {
+                var read = _roll.Target(Lab12Readout.MonteCarloHalfWidth) is { } halfWidth
+                    ? Text.Lab12.MonteCarloValue(
+                        Lab12ReadoutRoll.FormatSpoken(Lab12Readout.MonteCarloAtMoney, price, Text.Lab12),
+                        Lab12ReadoutRoll.FormatSpoken(Lab12Readout.MonteCarloHalfWidth, halfWidth, Text.Lab12))
+                    : Lab12ReadoutRoll.FormatSpoken(Lab12Readout.MonteCarloAtMoney, price, Text.Lab12);
+                @Marked(Lab12Readout.MonteCarloAtMoney, line, read)
+            }
+            else
+            {
+                @Undefined(Lab12Readout.MonteCarloAtMoney)
+            }
+        </span>
+    };
+
+    // A strip number: its value with an inline "≈" where it can be provisional (its width
+    // reserved, hidden while final), or "—" with its reason under an id of its own ("-strip"), its
+    // tooltip spanning the strip.
+    private RenderFragment Strip(Lab12Readout readout) => __builder =>
+    {
+        var provisional = _roll.IsProvisional(readout);
+        if (_roll.Target(readout) is { } target)
+        {
+            var text = Lab12ReadoutRoll.Format(readout, _roll.ValueAt(readout, _nowMs) ?? target);
+            <span data-readout-strip="@Key(readout)" class="whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">@if (Lab12ReadoutRoll.CanBeProvisional(readout))
+                {<span class="@(provisional ? null : "invisible")">≈</span>}@text</span>
+        }
+        else
+        {
+            <LabTip Id="@("lab12-readout-tip-" + Key(readout) + "-strip")" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                    TriggerClass="font-mono" TipClass="left-0 right-0" />
+        }
+    };
+
+    private static string TimingKey(Lab12TimingReadout readout) => "timing-" + readout.ToString().ToLowerInvariant();
+
+    // A timing readout's name, with its tooltip when the copy gives one (as Name).
+    private RenderFragment TimingName(Lab12TimingReadout readout) => __builder =>
+    {
+        var name = Lab12ReadoutRoll.TimingName(readout, _strip.Count, Text.Lab12);
+        <span data-readout-name="@TimingKey(readout)" class="flex items-center gap-1.5 text-caption text-text-muted">
+            @if (Lab12ReadoutRoll.TimingTooltip(readout, Text.Lab12) is { } tip)
+            {
+                <LabTip Id="@("lab12-name-tip-" + TimingKey(readout))" Text="@name" Tip="@tip"
+                        TriggerClass="relative block text-caption text-text-muted normal-case"
+                        TipClass="left-0 w-56" />
+            }
+            else
+            {
+                <span class="normal-case">@name</span>
+            }
+        </span>
+    };
+
+    // A timing: its value in its unit (DEC-378), read with the unit's word, or "—" with its reason.
+    private RenderFragment TimingValue(Lab12TimingReadout readout) => __builder =>
+    {
+        <span data-readout="@TimingKey(readout)" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.Timing(readout) is { } nanoseconds)
+            {
+                <span class="whitespace-nowrap font-mono">
+                    <span aria-hidden="true">@Text.Lab12.TimingValue(nanoseconds)</span>
+                    <span class="sr-only">@Text.Lab12.TimingValueSpoken(nanoseconds)</span>
+                </span>
+            }
+            else
+            {
+                <LabTip Id="@("lab12-readout-tip-" + TimingKey(readout))" Text="@NumberFormat.Undefined"
+                        Tip="@(_roll.TimingReason(readout) ?? string.Empty)"
+                        TriggerClass="relative font-mono" TipClass="left-0 w-48" />
+            }
+        </span>
+    };
+}

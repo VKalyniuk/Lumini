@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    RepoLint: the repository's mechanical rules, checked by one deterministic run locally and
+    in CI (pipelines/repo-lint.yml), and the generated docs index under docs/.index/.
+
+      dotnet run (project tools/Kmg.Lumini.Tools.RepoLint) with the arguments
+        index                     regenerate docs/.index/
+        check [only rule[,rule]]  check the rules (option spelled with two dashes: only)
+        tests Zone [pr] [run]     the test projects of a zone, from pipelines/test-zones.json
+        tests changed-from ref    the test projects of the zones changed since ref (spec 031)
+      Run it with no arguments for the exact usage.
+
+    No package references: the BCL only. The parsing and the rules are pure functions
+    (Markdown.cs, Rules.cs, Slnx.cs, DocsIndex.cs, TestZones.cs), unit tested in
+    test/Tools/Kmg.Lumini.Tools.RepoLint.UnitTests; Program.cs and TestZonesCommand.cs do the file
+    system, git and process I/O. A change to this file runs every zone's tests (alwaysFull).
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.Tools.RepoLint.UnitTests" />
+  </ItemGroup>
+
+</Project>

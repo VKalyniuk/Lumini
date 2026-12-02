@@ -1,0 +1,10 @@
+<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        @* Nothing renders before the BFF has been asked whether this browser is signed in:
+           otherwise every page flashes its own empty state on the way to the sign-in form. *@
+        <AuthGate>
+            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </AuthGate>
+    </Found>
+</Router>

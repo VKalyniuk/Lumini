@@ -1,0 +1,196 @@
+@page "/searches"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.LeadGenSearch.Sdk
+@using Kmg.Lumini.LeadGenSearch.Sdk.Searches.Queries
+@inject ISearchApi SearchApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    The Searches list page: it only lists, and only the searches of the organization the caller
+    stands in, one server page at a time in the server's order. A row opens the search's detail
+    page; "New search" opens the run page. See CLAUDE.md, the list page and detail page rules,
+    and spec LG-007, R1-R3. Status and text filters narrow the list on the server, are held only
+    while the page stays mounted, and are cleared when the organization changes (spec LG-018).
+*@
+
+<PageTitle>Searches</PageTitle>
+
+<div class="max-w-4xl">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-3xl font-bold text-ink" tabindex="-1">Searches</h1>
+            <p class="mt-2 text-muted">The searches run in @(Auth.ActiveOrganizationName ?? "the organization you stand in").</p>
+        </div>
+        @if (Controls.ShowsNew)
+        {
+            <a href="@SearchNavigation.New"
+               class="rounded bg-ink px-4 py-2 text-sm font-medium text-page">New search</a>
+        }
+    </div>
+
+    @if (history is not null)
+    {
+        @* Filters change the list only on Apply; Enter in the text field applies them too (spec LG-018, R5). *@
+        <form class="mt-6 flex flex-wrap items-end gap-3" @onsubmit="() => RunAsync(history.ApplyFiltersAsync)">
+            <div class="flex flex-col gap-1">
+                <label for="history-status" class="text-sm font-medium text-ink">@SearchMessages.HistoryStatusFilterLabel</label>
+                <select id="history-status" @bind="history.Filters.Status"
+                        class="rounded border border-line bg-page px-3 py-2 text-sm text-ink">
+                    @foreach (var option in SearchHistoryFilterState.StatusOptions)
+                    {
+                        <option value="@(option.Value?.ToString() ?? string.Empty)">@option.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="flex flex-col gap-1">
+                <label for="history-text" class="text-sm font-medium text-ink">@SearchMessages.HistoryTextFilterLabel</label>
+                <input id="history-text" type="search" @bind="history.Filters.Text"
+                       maxlength="@GetSearchesQuery.MaxTextLength"
+                       class="rounded border border-line bg-page px-3 py-2 text-sm text-ink" />
+            </div>
+            <button type="submit"
+                    class="rounded bg-ink px-3 py-2 text-sm font-medium text-page">@SearchMessages.HistoryApplyFilters</button>
+            <button type="button" @onclick="() => RunAsync(history.ClearFiltersAsync)"
+                    class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.HistoryClearFilters</button>
+        </form>
+    }
+
+    @if (history is null || history.State == SearchHistoryState.Loading)
+    {
+        <p class="mt-6 text-muted" role="status" aria-live="polite">@SearchMessages.HistoryLoading</p>
+    }
+    else if (history.State == SearchHistoryState.Error)
+    {
+        <div class="mt-6 space-y-3">
+            <p class="text-sm text-ink" role="alert">@SearchMessages.HistoryLoadFailed</p>
+            <button type="button" @onclick="() => RunAsync(history.RetryAsync)"
+                    class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+        </div>
+    }
+    else if (history.State == SearchHistoryState.Empty)
+    {
+        <p class="mt-6 text-muted" role="status">@SearchMessages.HistoryEmpty</p>
+    }
+    else if (history.State == SearchHistoryState.NoMatches)
+    {
+        <div class="mt-6 space-y-3">
+            <p class="text-muted" role="status">@SearchMessages.HistoryNoMatches</p>
+            <button type="button" @onclick="() => RunAsync(history.ClearFiltersAsync)"
+                    class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.HistoryClearFilters</button>
+        </div>
+    }
+    else
+    {
+        <div class="mt-6 overflow-x-auto">
+            <table class="w-full border-collapse text-left text-sm">
+                <thead>
+                    <tr class="border-b border-line text-muted">
+                        <th class="py-2 pr-4 font-medium">@SearchMessages.QueryLabel</th>
+                        <th class="py-2 pr-4 font-medium" title="@SearchMessages.EnteredLocationNote">@SearchMessages.EnteredLocationLabel</th>
+                        <th class="py-2 pr-4 font-medium">@SearchMessages.CreatedLabel</th>
+                        <th class="py-2 pr-4 font-medium">@SearchMessages.StatusLabel</th>
+                        <th class="py-2 font-medium text-right">@SearchMessages.ResultCountLabel</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in history.Rows)
+                    {
+                        <tr class="cursor-pointer border-b border-line"
+                            @onclick="() => Navigation.NavigateTo(row.DetailPath)">
+                            <td class="py-2 pr-4">
+                                <a href="@row.DetailPath" class="text-ink hover:underline"
+                                   @onclick:stopPropagation="true">@row.Query</a>
+                            </td>
+                            <td class="py-2 pr-4 text-muted">@row.EnteredLocation</td>
+                            <td class="py-2 pr-4 text-muted">@row.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="py-2 pr-4 text-muted">@row.StatusText</td>
+                            <td class="py-2 text-right text-muted">@row.ResultCount</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <span class="text-muted" role="status">@SearchMessages.HistoryRange(history.Skip, history.Rows.Count, history.TotalCount)</span>
+            <div class="flex gap-2">
+                <button type="button" disabled="@(!history.HasPrevious)" @onclick="() => RunAsync(history.PreviousAsync)"
+                        class="rounded border border-line px-3 py-2 text-ink disabled:opacity-50">Previous</button>
+                <button type="button" disabled="@(!history.HasNext)" @onclick="() => RunAsync(history.NextAsync)"
+                        class="rounded border border-line px-3 py-2 text-ink disabled:opacity-50">Next</button>
+                <button type="button" @onclick="() => RunAsync(history.RefreshAsync)"
+                        class="rounded border border-line px-3 py-2 text-ink">Refresh</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private SearchHistory? history;
+
+    private SearchControls Controls => SearchNavigation.ControlsFor(
+        Auth.Can(EntityType.Search, AccessType.Read),
+        Auth.Can(EntityType.Search, AccessType.Write));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Redirect())
+        {
+            return;
+        }
+
+        Auth.Changed += OnAuthChanged;
+        history = new SearchHistory(SearchApi);
+        await RunAsync(() => history.LoadAsync(Auth.ActiveOrganizationId));
+    }
+
+    // Grants, or where the caller stands, changed: send them away if the list is no longer
+    // theirs, and otherwise start over at the first page if the organization moved.
+    private void OnAuthChanged() => InvokeAsync(async () =>
+    {
+        if (Auth.Status != AuthStatus.Ready || Redirect() || history is null)
+        {
+            return;
+        }
+
+        var reload = RunAsync(() => history.ContextChangedAsync(Auth.ActiveOrganizationId));
+        StateHasChanged();
+        await reload;
+        StateHasChanged();
+    });
+
+    // A 401 or 403 says the session or the grants changed: they are asked for again, and the
+    // gate or the guard above takes the caller where they now belong (LG-006's token policy).
+    private async Task RunAsync(Func<Task> load)
+    {
+        await load();
+
+        if (history?.FailureStatus is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            await Auth.RefreshAsync();
+        }
+    }
+
+    private bool Redirect()
+    {
+        var destination = SearchNavigation.RedirectFor(
+            Navigation.ToBaseRelativePath(Navigation.Uri),
+            Auth.Grants);
+
+        if (destination is null)
+        {
+            return false;
+        }
+
+        Navigation.NavigateTo(destination, replace: true);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        Auth.Changed -= OnAuthChanged;
+        history?.Dispose();
+    }
+}

@@ -1,0 +1,104 @@
+@*
+    The frame of one entity's page, with no knowledge of the entity: a title, a way back to the
+    list, the page's fields, and the controls its mode offers. In view mode it shows "Edit" and
+    the actions; in edit and create mode it wraps the fields in a form with Save and Cancel in
+    the footer. What is offered and where each control goes is EntityPageModel's to decide;
+    this only draws it. The fields themselves are the entity page's: it renders them read-only
+    or as inputs from the same model's mode.
+*@
+
+<div class="max-w-3xl">
+    <a href="@Model.Routes.List" class="text-sm text-slate-500 hover:text-slate-900">&larr; @BackText</a>
+
+    <div class="mt-2 flex flex-wrap items-start justify-between gap-3">
+        <h1 class="text-3xl font-bold text-slate-900">@Title</h1>
+
+        @if (!Loading && LoadError is null && Model.Key is { } key && (Model.ShowsEdit || Model.ShowsActions))
+        {
+            <div class="flex flex-wrap gap-2">
+                @if (Model.ShowsActions)
+                {
+                    @Actions
+                }
+                @if (Model.ShowsEdit)
+                {
+                    <a href="@Model.Routes.Edit(key)"
+                       class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">Edit</a>
+                }
+            </div>
+        }
+    </div>
+
+    @if (Loading)
+    {
+        <p class="mt-6 text-slate-500">Loading…</p>
+    }
+    else if (LoadError is not null)
+    {
+        <p class="mt-6 text-red-600" role="alert">@LoadError</p>
+    }
+    else if (Model.Mode == EntityPageMode.View)
+    {
+        <div class="mt-6">
+            @ChildContent
+        </div>
+    }
+    else
+    {
+        <form class="mt-6 rounded-lg border border-slate-200 p-4" @onsubmit="OnSave" @onsubmit:preventDefault>
+            @ChildContent
+
+            <div class="mt-4 flex items-center gap-3">
+                <button type="submit"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@(Saving || !CanSave)">
+                    @(Saving ? "Saving…" : "Save")
+                </button>
+                <a href="@Model.AfterCancel" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900">Cancel</a>
+            </div>
+            @if (SaveError is not null)
+            {
+                <p class="mt-2 text-sm text-red-600" role="alert">@SaveError</p>
+            }
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public EntityPageModel Model { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The list's name, for the link back to it.</summary>
+    [Parameter, EditorRequired]
+    public string BackText { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool Loading { get; set; }
+
+    /// <summary>Why the entity could not be shown; replaces the fields when set.</summary>
+    [Parameter]
+    public string? LoadError { get; set; }
+
+    /// <summary>The entity's fields, read-only or as inputs according to the model's mode.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Buttons for what is not editing a field; shown on the read-only page only.</summary>
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    [Parameter]
+    public EventCallback OnSave { get; set; }
+
+    [Parameter]
+    public bool CanSave { get; set; }
+
+    [Parameter]
+    public bool Saving { get; set; }
+
+    [Parameter]
+    public string? SaveError { get; set; }
+}

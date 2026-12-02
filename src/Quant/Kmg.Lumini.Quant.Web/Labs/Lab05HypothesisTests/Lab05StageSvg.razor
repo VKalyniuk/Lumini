@@ -1,0 +1,827 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB05's three charts as inline SVG (spec Q-020, Stage module, The stage drawing, The power
+   curve, The families chart, rules 6 and 7; DEC-115..118), drawn from a Lab05ChartModel built once
+   per model (Q-012): the test-statistic histogram, the stage, then "Power curve" and "Families of
+   tests" under it - side by side (power left) at a viewport of 768 px and up through Tailwind md:,
+   stacked at full width below (flex flex-col gap-6 md:grid md:grid-cols-2), the viewport switch
+   the module's wideQuery makes, never the stage width. It matches the stage module's tests kind
+   (lab-stage/kinds/tests.js, layout v9 kind 5), which takes over on the canvas.
+
+   The histogram and the power plot sit on the dot grid (ChartDotGrid, spec Q-056), the
+   histogram's faded under its bars; the families plot and a compact stage have none.
+   The histogram (800 x 400, LAB03's way: a y labels' column): the
+   rejection regions as the area under the H₀ density beyond ±c, filled negative at low opacity;
+   the 40 bars on their W edges moved by Delta (R4), each clipped to the Z axis, the part of a bar
+   beyond a critical value filled negative and split at the line (rect data-bar data-rejected) -
+   drawing only, every count comes from the model; the dashed H₀ curve, the dotted true curve
+   (not under H₀); the critical values as 1px negative lines; axes and tick marks at the model's
+   XLabelTicks(), the grid at the round ticks, the labels with the axis ends added (spec Q-045,
+   A1; the power x too, the power y unchanged). HTML over the plot: the curve labels in the label
+   row at its top ("H₀" or "H₀ (true)", "true μ" - at the nearer edge with an outward chevron,
+   reading "true: Δ = {Δ}", when Δ is beyond the axis; L5a),
+   kept apart by ChartTicks.Spread for the narrow layout's plot width; the counters "◂ {k} below"
+   and "above {k} ▸" at the bottom corners; the latest test's highlight triangle under the
+   baseline (clamped to the edge with a chevron); the DEC-54 caption centred. The caption row
+   above the plot, its height always reserved: "Reject H₀" above each region (at the plot's edges,
+   where the regions always reach) and "{k} tests beyond the axis" centred when k > 0 - then the
+   region labels show only from a 32rem container, so the three never collide.
+
+   Power curve (800 x 400): the α line 1px text-muted labelled "α" at its right end; the power
+   curve 2px dashed theory; the ring at (μ, power) and the dot at (μ, empirical rate), fixed-size
+   markers over the plot, at the nearer edge with a chevron when μ is outside the axis: right of
+   the right edge, or inside the plot right of the ring, pointing left, past the left edge (spec
+   Q-025, F24), as drawPowerPlot does. Families of tests (800 x 400, no y labels): a 10 x 10 grid
+   of 100 slots, oldest first in reading order, a family with a rejection filled negative, one
+   without a 1px control-boundary outline, the incomplete family dashed text-muted; under it the
+   share bar on [0, 1] - a 1px control-boundary track, the empirical fill at 0.55 with a 1px full
+   empirical edge (DEC-189) -, the dashed theory tick and the thin rate tick labelled "α" or
+   "power" in the labels' row. Each small chart has a heading row and a caption row above its plot
+   (the power plot's shows nothing); the families caption is the model's FamilyNote, wrapping in
+   its plot's column over invisible sizers of every note the run can reach at its final values, so
+   the row is as tall as the tallest of them at that width and never changes during playback; from
+   768 px the power row carries the same sizers at the families plot's width, so the two rows are
+   equally tall and the plots line up (spec Q-025, F21; lab-stage/kinds/tests.js familiesNotes).
+
+   As LAB04's (Lab04StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback; every
+   coordinate is clamped (±1e5) so a far value stays finite. Chart text is never in a viewBox
+   (DEC-40), each tick label placed by a percentage and thinned without script by container
+   queries (ChartTickBands); the y titles are ChartYTitle boxes over the plot and x-tick rows, out
+   of the row flow (spec Q-025 DEC-190). Narrow, the two small plots share one y label column and
+   one y title column (the power plot's), so their x axes line up; wide, each has its own (the
+   families plot none, and one title line). Each chart's
+   wrapper is an image (role img) described by the readouts' summary (DescribedBy).
+
+   Compact is a card preview's stage (DEC-118): the histogram plot alone - the bars with their
+   split fill, the unlabelled H₀ curve, the shaded regions and the critical lines - with no axes,
+   ticks, labels, caption, counters, triangle, legend or small plots. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @HeightText"
+         role="img"
+         aria-label="@Text.Lab05.StageChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @TestsPlot(ClipId("tests"), compact: true)
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @TestsChart()
+        <div class="flex flex-col gap-6 md:grid md:grid-cols-2">
+            @PowerChart()
+            @FamiliesChart()
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab05ChartModel.ViewBoxWidth;
+    private const double Height = Lab05ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab05ChartModel.SmallPlotViewBoxHeight;
+
+    // The families plot (viewBox units, mirrored in lab-stage/kinds/tests.js): the tile grid fills the plot
+    // height less one share-bar row; the share bar's track and its ticks' reach.
+    private const double ShareRowUnits = 64;
+    private const double GridUnits = SmallHeight - ShareRowUnits;
+    private const double ShareTop = 356;
+    private const double ShareHeight = 20;
+    private const double ShareTickReach = 8;
+
+    // A tile's inset inside its slot, as a share of the slot.
+    private const double TileInset = 0.12;
+
+    // The region outlines' steps under the H₀ density.
+    private const int RegionSteps = 48;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The narrow layout's smallest chart container, in rem (a 320 px viewport less the page's
+    // gutters and the stage's padding): the curve labels are spread for its plot width.
+    private const double NarrowChartRem = 15;
+
+    // One character of a caption-size label, in rem (an estimate: the SVG cannot measure), and
+    // the characters a label's chevron takes.
+    private const double LabelCharRem = 0.45;
+    private const int ChevronChars = 2;
+
+    // A caption centred over a plot: the DEC-54 empty state's style, as LAB04's.
+    private const string MessageClass = "max-w-md rounded-control bg-surface/85 px-2 py-1 text-label text-text-muted";
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SmallHeightText = F(SmallHeight);
+    private static readonly double InverseRootTwoPi = 1 / Math.Sqrt(2 * Math.PI);
+
+    private Lab05ChartModel? _builtFor;
+    private int _yChars;
+    private int _powerChars;
+    private string _testsTitleLines = string.Empty;
+    private string _powerTitleLines = string.Empty;
+    private AxisText _testsX = AxisText.Empty;
+    private AxisText _testsY = AxisText.Empty;
+    private AxisText _powerX = AxisText.Empty;
+    private AxisText _powerY = AxisText.Empty;
+    private BarRect[] _bars = [];
+    private string _fade = string.Empty;
+    private string _nullCurve = string.Empty;
+    private string _trueCurve = string.Empty;
+    private string _lowerRegion = string.Empty;
+    private string _upperRegion = string.Empty;
+    private (string Lower, string Upper) _critical;
+    private CurveLabel[] _curveLabels = [];
+    private string? _latestLeft;
+    private int _latestBeyond;
+    private string _powerCurve = string.Empty;
+    private string _alphaY = string.Empty;
+    private string _alphaTop = string.Empty;
+    private string _markerLeft = string.Empty;
+    private string _ringTop = string.Empty;
+    private string _dotTop = string.Empty;
+    private TileRect[] _tiles = [];
+    private TileRect? _trailing;
+    private string _shareFillWidth = string.Empty;
+    private string _shareTheoryX = string.Empty;
+    private string _shareRateX = string.Empty;
+    private string _shareRateLeft = string.Empty;
+    private string[] _familySizers = [];
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab05ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the histogram alone, with no text and no small plots.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab05</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab05";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        BuildTests(Model);
+        if (Compact || !Model.HasSmallPlots)
+        {
+            return;
+        }
+
+        BuildPower(Model);
+        BuildFamilies(Model);
+    }
+
+    private void BuildTests(Lab05ChartModel model)
+    {
+        var zMin = model.ZMin;
+        var zMax = model.ZMax;
+        var c = model.CriticalValue;
+
+        // Each bar clipped to the axis and split at the critical lines: the parts beyond ±c are
+        // filled negative (drawing only, R3). A bar of height 0 draws nothing.
+        var bars = new List<BarRect>();
+        var fade = new List<(double X, double Y, double Width, double Height)>();
+        foreach (var bar in model.Bars)
+        {
+            if (!(bar.Height > 0) || !double.IsFinite(bar.Height) || !double.IsFinite(bar.X0) || !double.IsFinite(bar.X1))
+            {
+                continue;
+            }
+
+            var a = Math.Max(bar.X0, zMin);
+            var b = Math.Min(bar.X1, zMax);
+            if (!(b > a))
+            {
+                continue;
+            }
+
+            var top = Clamp(model.ViewY(bar.Height));
+            void Piece(double from, double to, bool rejected)
+            {
+                if (to > from)
+                {
+                    var x0 = Clamp(model.ViewX(from));
+                    var x1 = Clamp(model.ViewX(to));
+                    bars.Add(new BarRect(F(x0), F(top), F(Math.Max(0, x1 - x0)), F(Math.Max(0, Height - top)), rejected));
+                    if (Height - top > 0)
+                    {
+                        fade.Add((x0, top, Math.Max(0, x1 - x0), Height - top));
+                    }
+                }
+            }
+
+            Piece(a, Math.Min(b, -c), rejected: true);
+            Piece(Math.Max(a, -c), Math.Min(b, c), rejected: false);
+            Piece(Math.Max(a, c), b, rejected: true);
+        }
+
+        _bars = bars.ToArray();
+
+        // The grid fades under the bar parts the canvas fades (testsBars; spec Q-056, rule 7).
+        _fade = ChartDotGrid.FadePath(fade);
+        _nullCurve = Points(model.NullCurve, point => model.ViewX(point.X), point => model.ViewY(point.Y));
+        _trueCurve = model.HasTrueCurve
+            ? Points(model.TrueCurve, point => model.ViewX(point.X), point => model.ViewY(point.Y))
+            : string.Empty;
+        _lowerRegion = Region(model, model.LowerRegion);
+        _upperRegion = Region(model, model.UpperRegion);
+        _critical = (F(Clamp(model.ViewX(-c))), F(Clamp(model.ViewX(c))));
+
+        if (Compact)
+        {
+            _testsX = AxisText.Empty;
+            _testsY = AxisText.Empty;
+            _curveLabels = [];
+            _latestLeft = null;
+            return;
+        }
+
+        // A1: the labels and tick marks with the axis ends added.
+        var y = YLabels(model);
+        _yChars = y.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+        _testsY = AxisText.ForY(y, tick => model.ViewY(tick), Height, _yChars);
+        _testsX = AxisText.ForX(Lab02StageSvg.AxisLabels.Of(model.XTicks(), model.XLabelTicks(), count: false), tick => model.ViewX(tick), _yChars);
+        _testsTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab05.StageAxisY), _yChars * Lab01ChartModel.CharRem, Height / Width);
+
+        // The curve labels in the label row, spread for the narrow layout's plot width: the gap is
+        // the wider label plus one column gap, in viewBox units. Beyond the axis the true label
+        // reads "true: Δ = {Δ}" (spec Q-045, L5a(b)).
+        var nullLabel = model.NullLabel(Text.Lab05);
+        var trueLabel = model.TrueLabel(Text.Lab05);
+        var widest = model.HasTrueCurve ? Math.Max(nullLabel.Length, trueLabel.Length + ChevronChars) : nullLabel.Length;
+        var plotRem = Lab01ChartModel.PlotWidthRem(NarrowChartRem, _yChars);
+        var gap = plotRem > 0 ? ((widest * LabelCharRem) + Lab01ChartModel.ColumnGapRem) / plotRem * Width : 0;
+        var centres = model.CurveLabelViewX(gap);
+        var labels = new List<CurveLabel> { new(nullLabel, $"left:{F(centres[0] / Width * 100)}%", "-translate-x-1/2", "null", 0) };
+        if (model.HasTrueCurve)
+        {
+            labels.Add(model.TrueLabelBeyond switch
+            {
+                < 0 => new CurveLabel(trueLabel, "left:0.25rem", string.Empty, "true", -1),
+                > 0 => new CurveLabel(trueLabel, "right:0.25rem", string.Empty, "true", 1),
+                _ => new CurveLabel(trueLabel, $"left:{F(centres[1] / Width * 100)}%", "-translate-x-1/2", "true", 0),
+            });
+        }
+
+        _curveLabels = labels.ToArray();
+
+        // The latest test's triangle under the baseline, clamped to the axis.
+        if (model.HasLatest && double.IsFinite(model.LatestZ))
+        {
+            var z = Math.Clamp(model.LatestZ, zMin, zMax);
+            _latestLeft = F(model.ViewX(z) / Width * 100);
+            _latestBeyond = model.LatestZ < zMin ? -1 : model.LatestZ > zMax ? 1 : 0;
+        }
+        else
+        {
+            _latestLeft = null;
+            _latestBeyond = 0;
+        }
+    }
+
+    private void BuildPower(Lab05ChartModel model)
+    {
+        // The power y keeps its ticks (spec Q-045, L5b); the power x labels its ends (A1).
+        var yTicks = model.PowerYTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(yTicks, yTicks, count: false);
+        _powerChars = y.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+        var chars = _powerChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _powerX = AxisText.ForSmallX(
+            Lab02StageSvg.AxisLabels.Of(model.PowerXTicks(), model.PowerXLabelTicks(), count: false), tick => model.PowerViewX(tick), plotWidth);
+        _powerY = AxisText.ForSmallY(y, tick => model.PowerViewY(tick), plotWidth);
+        _powerTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab05.PowerAxisY), chars * Lab01ChartModel.CharRem, SmallHeight / Width);
+        _powerCurve = Points(model.PowerCurve, point => model.PowerViewX(point.X), point => model.PowerViewY(point.Y));
+        _alphaY = F(Clamp(model.PowerViewY(model.Alpha)));
+        _alphaTop = F(Math.Clamp(model.PowerViewY(model.Alpha) / SmallHeight, 0, 1) * 100);
+        _markerLeft = F(Math.Clamp(model.PowerViewX(model.PowerMarkerX) / Width, 0, 1) * 100);
+        _ringTop = F(Math.Clamp(model.PowerViewY(model.Power) / SmallHeight, 0, 1) * 100);
+        _dotTop = F(Math.Clamp(model.PowerViewY(model.RejectionRate) / SmallHeight, 0, 1) * 100);
+    }
+
+    private void BuildFamilies(Lab05ChartModel model)
+    {
+        var side = Math.Min(Width / 10, GridUnits / 10);
+        var inset = side * TileInset;
+        TileRect Slot(int i, bool rejected) =>
+            new(F(((i % 10) * side) + inset), F(((i / 10) * side) + inset), F(side - (2 * inset)), rejected);
+
+        var tiles = model.Tiles;
+        _tiles = new TileRect[tiles.Count];
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            _tiles[i] = Slot(i, tiles[i]);
+        }
+
+        _trailing = model.HasTrailingFamily && tiles.Count < Lab05ChartModel.TileSlots ? Slot(tiles.Count, false) : null;
+        _shareFillWidth = model.HasFamilyFill ? F(Math.Clamp(model.FamilyRate, 0, 1) * Width) : string.Empty;
+        _shareTheoryX = F(Math.Clamp(model.ExpectedFamilyRate, 0, 1) * Width);
+        _shareRateX = F(Math.Clamp(model.ExpectedRejectionRate, 0, 1) * Width);
+        _shareRateLeft = F(Math.Clamp(model.ExpectedRejectionRate, 0, 1) * 100);
+        _familySizers = FamilySizers(model.Replicates, model.FamilySize);
+    }
+
+    // The families notes reachable for a run of R replicates in families of m, filled with its
+    // final values (spec Q-025, F21; lab-stage/kinds/tests.js familiesNotes): "none possible" only when R < m;
+    // else "none yet", "all" and "last" at K = floor(R / m) complete families and min(100, K) tiles.
+    private string[] FamilySizers(int replicates, int familySize)
+    {
+        if (replicates < familySize)
+        {
+            return [Text.Lab05.NoFamilyPossible(replicates, familySize)];
+        }
+
+        var k = familySize > 0 ? replicates / familySize : 0;
+        return
+        [
+            Text.Lab05.NoFamilyYet(familySize),
+            Text.Lab05.AllFamilies(k),
+            Text.Lab05.LastFamilies(Math.Min(Lab05ChartModel.TileSlots, k), k),
+        ];
+    }
+
+    // The area under the H₀ density over [from, to] as a polygon down to the baseline; empty for
+    // an empty range.
+    private static string Region(Lab05ChartModel model, (double From, double To) range)
+    {
+        if (!(range.To > range.From))
+        {
+            return string.Empty;
+        }
+
+        var points = new List<string>(RegionSteps + 3) { F(Clamp(model.ViewX(range.From))) + "," + HeightText };
+        for (var i = 0; i <= RegionSteps; i++)
+        {
+            var z = i == RegionSteps ? range.To : range.From + ((range.To - range.From) * i / RegionSteps);
+            points.Add(F(Clamp(model.ViewX(z))) + "," + F(Clamp(model.ViewY(InverseRootTwoPi * Math.Exp(-0.5 * z * z)))));
+        }
+
+        points.Add(F(Clamp(model.ViewX(range.To))) + "," + HeightText);
+        return string.Join(' ', points);
+    }
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // The histogram's full-form chart (DEC-40, DEC-115): the caption row, the y title, the y
+    // labels' column, the plot with its HTML overlays, the x labels and title.
+    private RenderFragment TestsChart() => __builder =>
+    {
+        var beyond = Model.BeyondCaption(Text.Lab05);
+        var regionClass = beyond is null ? null : "hidden @min-[32rem]:inline";
+        <div role="img"
+             aria-label="@Text.Lab05.StageChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="tests"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <div data-tests-captions class="relative col-start-3 row-start-1 mb-1 h-5 text-caption text-text-muted">
+                    <span data-reject-label="lower" class="absolute top-0 left-0 whitespace-nowrap @regionClass">@Text.Lab05.RejectLabel</span>
+                    @if (beyond is not null)
+                    {
+                        <span data-beyond-caption class="absolute top-0 left-1/2 -translate-x-1/2 whitespace-nowrap">@beyond</span>
+                    }
+                    <span data-reject-label="upper" class="absolute top-0 right-0 whitespace-nowrap @regionClass">@Text.Lab05.RejectLabel</span>
+                </div>
+
+                <ChartYTitle Text="@Text.Lab05.StageAxisY" Placement="col-start-1 row-start-2 row-span-2" Lines="@_testsTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab05.StageAxisY))" />
+
+                <div class="relative col-start-2 row-start-2 font-mono text-xs text-text-muted" style="width:@(_yChars.ToString(CultureInfo.InvariantCulture))ch">
+                    @for (var i = 0; i < _testsY.Labels.Count; i++)
+                    {
+                        <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @_testsY.Classes[i]" style="top:@(F(_testsY.Positions[i]))%">@_testsY.Labels[i]</span>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @TestsPlot(ClipId("tests"), compact: false)
+                    </svg>
+
+                    @foreach (var label in _curveLabels)
+                    {
+                        <span data-curve-label="@label.Name" class="absolute top-0 inline-flex items-center gap-1 whitespace-nowrap text-caption text-theory @label.Shift" style="@label.Position">
+                            @if (label.Beyond < 0)
+                            {
+                                @Chevron(-1, "stroke-theory")
+                            }
+                            @label.Text
+                            @if (label.Beyond > 0)
+                            {
+                                @Chevron(1, "stroke-theory")
+                            }
+                        </span>
+                    }
+
+                    @if (Model.HasCounters)
+                    {
+                        <span data-counter="below" class="absolute bottom-1 left-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@Text.Lab05.Below(Model.Below)</span>
+                        <span data-counter="above" class="absolute right-1 bottom-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@Text.Lab05.Above(Model.Above)</span>
+                    }
+
+                    @if (_latestLeft is { } latest)
+                    {
+                        <svg data-latest data-rejected="@(Model.LatestRejected ? "1" : "0")" aria-hidden="true" focusable="false"
+                             viewBox="0 0 10 7" width="10" height="7" overflow="visible"
+                             class="absolute top-full -translate-x-1/2" style="left:@(latest)%">
+                            <polygon points="5,0 10,7 0,7" class="fill-highlight" />
+                            @if (_latestBeyond < 0)
+                            {
+                                <polyline data-latest-chevron points="-4,0.5 -7,3.5 -4,6.5" fill="none" stroke-width="1.5" class="stroke-highlight" />
+                            }
+                            else if (_latestBeyond > 0)
+                            {
+                                <polyline data-latest-chevron points="14,0.5 17,3.5 14,6.5" fill="none" stroke-width="1.5" class="stroke-highlight" />
+                            }
+                        </svg>
+                    }
+
+                    @if (Model.Caption(Text.Lab) is { } caption)
+                    {
+                        <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center">
+                            <p data-caption class="@MessageClass">@caption</p>
+                        </div>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-3 mt-2 h-4 font-mono text-xs text-text-muted">
+                    @for (var i = 0; i < _testsX.Labels.Count; i++)
+                    {
+                        <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @_testsX.Classes[i]" style="left:@(F(_testsX.Positions[i]))%">@_testsX.Labels[i]</span>
+                    }
+                </div>
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@Text.Lab05.StageAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The histogram's plot: the grid's fade, regions, bars with the split fill, the curves, the
+    // critical lines and the axes; compact without the fade, the true curve and the axes.
+    private RenderFragment TestsPlot(string clipId, bool compact) => @<text>
+        @Clip(clipId, Height)
+
+        <g clip-path="url(#@clipId)">
+            @if (!compact && _fade.Length > 0)
+            {
+                <path data-grid-fade d="@_fade" class="@ChartDotGrid.FadeClass" />
+            }
+
+            @if (_lowerRegion.Length > 0)
+            {
+                <polygon data-region="lower" points="@_lowerRegion" stroke="none" fill-opacity="0.15" class="fill-negative" />
+            }
+            @if (_upperRegion.Length > 0)
+            {
+                <polygon data-region="upper" points="@_upperRegion" stroke="none" fill-opacity="0.15" class="fill-negative" />
+            }
+
+            @foreach (var bar in _bars)
+            {
+                <rect data-bar data-rejected="@(bar.Rejected ? "1" : "0")" x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                      stroke-width="1" vector-effect="non-scaling-stroke"
+                      class="@(bar.Rejected ? "fill-negative/55 stroke-negative" : "fill-empirical/55 stroke-empirical-edge") [stroke-width:var(--quant-stroke-bar-edge)]" />
+            }
+
+            @if (_nullCurve.Length > 0)
+            {
+                <polyline data-null-curve points="@_nullCurve" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+
+            @if (!compact && _trueCurve.Length > 0)
+            {
+                <polyline data-true-curve points="@_trueCurve" fill="none" stroke-width="2" stroke-dasharray="0 5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                          class="stroke-theory [stroke-width:var(--quant-stroke-line)]" />
+            }
+
+            <line data-critical="lower" x1="@_critical.Lower" y1="0" x2="@_critical.Lower" y2="@HeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-negative" />
+            <line data-critical="upper" x1="@_critical.Upper" y1="0" x2="@_critical.Upper" y2="@HeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-negative" />
+        </g>
+
+        @if (!compact)
+        {
+            @Axes(Height, _testsX.Ticks, _testsY.Ticks, tick => Model.ViewX(tick), tick => Model.ViewY(tick))
+        }
+    </text>;
+
+    // The power curve's chart (DEC-117): the heading and caption rows, the y title, the y labels -
+    // narrow the shared column, wide its own (md:) -, the plot with its markers and the "α" label,
+    // the x labels and title.
+    private RenderFragment PowerChart() => __builder =>
+    {
+        var clipId = ClipId("power");
+        // The families plot's inset from 768 px: its one title line and the grid's two column gaps.
+        var sizerInset = (Lab01ChartModel.TitleLineRem + 2 * Lab01ChartModel.ColumnGapRem).ToString("0.###", CultureInfo.InvariantCulture);
+        <div role="img"
+             aria-label="@Text.Lab05.PowerChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="power"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab05.PowerHeading</span>
+                @* Narrow an empty one-line row; from 768 px the families sizers at the families plot's
+                   width (the full row less its title line and two column gaps, the inset passed as
+                   --quant-sizer-inset), so this row is as tall as the families caption row beside it
+                   (F21). *@
+                <div data-power-captions class="col-start-3 row-start-2 mb-1 grid min-h-5 text-caption md:col-span-3 md:col-start-1 md:pl-(--quant-sizer-inset)" style="--quant-sizer-inset:@(sizerInset)rem" aria-hidden="true">
+                    @foreach (var sizer in _familySizers)
+                    {
+                        <span data-family-sizer class="invisible col-start-1 row-start-1 hidden md:block">@sizer</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab05.PowerAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_powerTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab05.PowerAxisY))" />
+
+                <div class="relative col-start-2 row-start-3 w-(--quant-ylabels) font-mono text-xs text-text-muted md:w-(--quant-ylabels-wide)"
+                     style="--quant-ylabels:@(_powerChars.ToString(CultureInfo.InvariantCulture))ch;--quant-ylabels-wide:@(_powerChars.ToString(CultureInfo.InvariantCulture))ch">
+                    @for (var i = 0; i < _powerY.Labels.Count; i++)
+                    {
+                        <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @_powerY.Classes[i]" style="top:@(F(_powerY.Positions[i]))%">@_powerY.Labels[i]</span>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            <line data-alpha x1="0" y1="@_alphaY" x2="@WidthText" y2="@_alphaY" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            @if (_powerCurve.Length > 0)
+                            {
+                                <polyline data-power-curve points="@_powerCurve" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _powerX.Ticks, _powerY.Ticks, tick => Model.PowerViewX(tick), tick => Model.PowerViewY(tick))
+                    </svg>
+
+                    <span data-end-label="alpha" class="absolute right-2 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted" style="top:@(_alphaTop)%">@Lab05Text.AlphaLabel</span>
+
+                    @if (Model.HasEmpiricalDot)
+                    {
+                        <svg data-dot aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12"
+                             class="absolute -translate-x-1/2 -translate-y-1/2" style="left:@(_markerLeft)%;top:@(_dotTop)%">
+                            <circle cx="6" cy="6" r="3.5" class="fill-empirical" />
+                        </svg>
+                    }
+
+                    <svg data-ring aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12"
+                         class="absolute -translate-x-1/2 -translate-y-1/2" style="left:@(_markerLeft)%;top:@(_ringTop)%">
+                        <circle cx="6" cy="6" r="5" fill="none" stroke-width="2" class="stroke-theory" />
+                    </svg>
+
+                    @if (Model.PowerMarkerBeyond != 0)
+                    {
+                        // Each marker's chevron, in its colour: just outside the right edge, or inside
+                        // the plot right of the ring past the left edge, its tip 0.5rem right of the
+                        // marker as on the canvas, out of the y labels' gutter (F24).
+                        var edge = Model.PowerMarkerBeyond < 0 ? "left:0.375rem" : "right:-0.5rem";
+                        var shift = Model.PowerMarkerBeyond < 0 ? string.Empty : "translate-x-full";
+                        <span data-power-chevron="ring" class="absolute -translate-y-1/2 leading-none @shift" style="@edge;top:@(_ringTop)%">@Chevron(Model.PowerMarkerBeyond, "stroke-theory")</span>
+                        @if (Model.HasEmpiricalDot)
+                        {
+                            <span data-power-chevron="dot" class="absolute -translate-y-1/2 leading-none @shift" style="@edge;top:@(_dotTop)%">@Chevron(Model.PowerMarkerBeyond, "stroke-empirical")</span>
+                        }
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-4 mt-2 h-4 font-mono text-xs text-text-muted">
+                    @for (var i = 0; i < _powerX.Labels.Count; i++)
+                    {
+                        <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @_powerX.Classes[i]" style="left:@(F(_powerX.Positions[i]))%">@_powerX.Labels[i]</span>
+                    }
+                </div>
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab05.PowerAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The families chart (DEC-118): the heading and caption rows, a y title's line and the shared
+    // y labels' column held empty narrow (none wide), so the plot lines up with the power plot's;
+    // the tile grid and the share bar; the rate tick's label in the labels' row, the share bar's
+    // title under it.
+    private RenderFragment FamiliesChart() => __builder =>
+    {
+        var titleLine = Lab01ChartModel.TitleLineRem.ToString("0.###", CultureInfo.InvariantCulture);
+        // The families chart has no y title: its column-1 sizer takes the power title's column
+        // narrow, where the two charts stack on the same x positions, and one title line wide.
+        <div role="img"
+             aria-label="@Text.Lab05.FamiliesChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="families"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab05.FamiliesHeading</span>
+                @* One cell: the note over the invisible sizers of every reachable note, so it wraps
+                   in the plot's column and the row keeps the tallest wrap's height (F21). *@
+                <div data-families-captions class="col-start-3 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @foreach (var sizer in _familySizers)
+                    {
+                        <span data-family-sizer aria-hidden="true" class="invisible col-start-1 row-start-1">@sizer</span>
+                    }
+                    @if (Model.FamilyNote(Text.Lab05) is { } note)
+                    {
+                        <span data-family-caption class="col-start-1 row-start-1">@note</span>
+                    }
+                </div>
+
+                <span class="col-start-1 row-start-3 w-(--quant-ytitle) text-label md:w-(--quant-ytitle-wide)" style="--quant-ytitle:@_powerTitleLines;--quant-ytitle-wide:@(titleLine)rem" aria-hidden="true"></span>
+                <span class="col-start-2 row-start-3 w-(--quant-ylabels) font-mono text-xs md:w-0" style="--quant-ylabels:@(_powerChars.ToString(CultureInfo.InvariantCulture))ch" aria-hidden="true"></span>
+
+                <div class="relative col-start-3 row-start-3">
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="block h-auto w-full overflow-visible">
+                        @foreach (var tile in _tiles)
+                        {
+                            <rect data-tile data-rejected="@(tile.Rejected ? "1" : "0")" x="@tile.X" y="@tile.Y" width="@tile.Side" height="@tile.Side"
+                                  stroke-width="1" vector-effect="non-scaling-stroke"
+                                  class="@(tile.Rejected ? "fill-negative stroke-negative" : "fill-none stroke-control-boundary")" />
+                        }
+
+                        @if (_trailing is { } trailing)
+                        {
+                            <rect data-tile-trailing x="@trailing.X" y="@trailing.Y" width="@trailing.Side" height="@trailing.Side"
+                                  fill="none" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" class="fill-none stroke-text-muted" />
+                        }
+
+                        <rect data-share-track x="0" y="@F(ShareTop)" width="@WidthText" height="@F(ShareHeight)"
+                              fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="fill-none stroke-control-boundary" />
+                        @if (_shareFillWidth.Length > 0)
+                        {
+                            <rect data-share-fill x="0" y="@F(ShareTop)" width="@_shareFillWidth" height="@F(ShareHeight)"
+                                  stroke-width="1" vector-effect="non-scaling-stroke" class="fill-empirical/55 stroke-empirical" />
+                        }
+                        <line data-share-theory x1="@_shareTheoryX" y1="@F(ShareTop - ShareTickReach)" x2="@_shareTheoryX" y2="@F(ShareTop + ShareHeight + ShareTickReach)"
+                              stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" class="stroke-theory [stroke-width:var(--quant-stroke-line)]" />
+                        <line data-share-rate x1="@_shareRateX" y1="@F(ShareTop - ShareTickReach)" x2="@_shareRateX" y2="@F(ShareTop + ShareHeight + ShareTickReach)"
+                              stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                    </svg>
+                </div>
+
+                <div class="relative col-start-3 row-start-4 mt-2 h-4 text-caption text-text-muted">
+                    <span data-rate-label class="absolute top-0 -translate-x-1/2 whitespace-nowrap" style="left:@(_shareRateLeft)%">@Model.RateTickLabel(Text.Lab05)</span>
+                </div>
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab05.ShareBarLabel</span>
+            </div>
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // Points as an SVG points list, skipping a non-finite value, each coordinate clamped.
+    private static string Points(IEnumerable<ChartPoint> points, Func<ChartPoint, double> x, Func<ChartPoint, double> y) =>
+        string.Join(' ', points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => F(Clamp(x(point))) + "," + F(Clamp(y(point)))));
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    // One bar part's rect attributes, formatted, and whether it lies beyond a critical value.
+    private readonly record struct BarRect(string X, string Y, string Width, string Height, bool Rejected);
+
+    // One tile's rect attributes, formatted.
+    private readonly record struct TileRect(string X, string Y, string Side, bool Rejected);
+
+    // One curve label: its text, its CSS position, its shift class, its name and its side beyond
+    // the axis (-1, 0 or 1: an outward chevron).
+    private readonly record struct CurveLabel(string Text, string Position, string Shift, string Name, int Beyond);
+
+    // An open chevron pointing out of a plot (side -1 left, 1 right), fixed size, in colour.
+    private static RenderFragment Chevron(int side, string colour) => __builder =>
+    {
+        <svg data-chevron aria-hidden="true" focusable="false" viewBox="0 0 8 8" width="8" height="8" class="inline-block overflow-visible">
+            <polyline points="@(side < 0 ? "6,1 2,4 6,7" : "2,1 6,4 2,7")" fill="none" stroke-width="1.5" class="@colour" />
+        </svg>
+    };
+
+    // The histogram's y labels (spec Q-045, A1, A2): the round ticks above 0 with the 0 and YMax as
+    // ends.
+    private static Lab02StageSvg.AxisLabels YLabels(Lab05ChartModel model) =>
+        Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.YLabelTicks(), count: false);
+
+    /// <summary>
+    /// The characters of the histogram's widest y label, end labels included (spec Q-045, A1): its
+    /// y label column, and the legend's inset.
+    /// </summary>
+    public static int YLabelChars(Lab05ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return YLabels(model).Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+    }
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the plot and their visibility classes, thinned at the floors of
+    // ChartTickBands.StageBands (spec Q-045, A5) - ClearEnds then Thin, as LAB02's
+    // (Lab02StageSvg.AxisLabels.Visible).
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, int chars) =>
+            ForSmallX(axis, viewX, containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars));
+
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, int chars) =>
+            ForY(axis, viewY, height, containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars));
+
+        public static AxisText ForSmallX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        public static AxisText ForSmallY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, Func<double, double> plotWidthRem) =>
+            ForY(axis, viewY, SmallHeight, plotWidthRem);
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        private static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

@@ -1,0 +1,322 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB11's readouts (spec Q-038, question 10; the copy's Readouts; DEC-45) and the stage's text
+   alternative (A11Y-04, A11Y-05): a summary sentence both charts are described by, then "Invalid
+   cells" "{n} of 2 550" with its second line "including {e} on the grid edge"; "Largest absolute
+   error" in %; the group "At T* = {t}, K = 101.5" with "True local", "Implied" (Q badge) and
+   "Recovered", in % (an invalid recovered value shows "Invalid: {reason}"); "Repricing
+   difference" (Q badge) with its second line "{n} cells substituted"; then the no-arbitrage checks
+   (Lab11Checks). Four significant digits in tabular figures; an undefined value is "—" with its
+   reason on hover and focus ("No valid cell.", "No implied volatility at this price.").
+
+   As LAB08's (Lab08Readouts): the island hands each new state over with Update (never by
+   rendering), the numbers roll on a discrete change (Lab11ReadoutRoll) and the island ticks this
+   component alone while they do; Flush renders it once per frame only when owed (spec Q-012,
+   rule 2). A rolling number is hidden from assistive technology and its final value read instead.
+   A readout whose run stage is not complete keeps its last value, muted after "≈" (DEC-45,
+   question 15); every markable readout keeps its "≈" in place, hidden while final, so nothing
+   shifts when a mark comes or goes. The polite live region (LabLiveRegion) holds what
+   ReadoutAnnouncer hands out. LAB11 always fills at open (DEC-54): there is no pending state.
+
+   Below 768 px, with script, the phone strip (Lab11ReadoutRoll.PhoneStrip: "Invalid" n, "Largest
+   error", "Checks" pass or the violation count) stands first and the summary and the full card
+   hide behind "All readouts", as LAB08's; the stage's aria-describedby still names the summary
+   while it is hidden. *@
+
+<section aria-labelledby="lab11-readouts-heading"
+         class="quant-readouts rounded-panel border border-border bg-panel p-panel [grid-area:readouts]">
+    <div class="flex items-center justify-between gap-3">
+        <h2 id="lab11-readouts-heading" class="text-label font-strong tracking-label case-label text-text">@Text.Lab.ReadoutsHeading</h2>
+        <button type="button"
+                aria-expanded="@(_allShown ? "true" : "false")"
+                aria-controls="lab11-readouts-all"
+                disabled="@(!RendererInfo.IsInteractive)"
+                @onclick="() => _allShown = !_allShown"
+                class="hidden items-center gap-1 rounded-control px-1.5 py-0.5 text-label text-text-muted hover:text-text
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                       disabled:cursor-not-allowed disabled:opacity-60 max-md:[[data-motion]_&]:inline-flex">
+            @Text.Lab.AllReadouts
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"
+                 class="@(_allShown ? "rotate-180" : null)"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6" />
+            </svg>
+        </button>
+    </div>
+
+    @* The phone strip, phones only (the copy's Phone strip). *@
+    <dl class="relative mt-2 hidden flex-wrap gap-x-5 gap-y-1 max-md:[[data-motion]_&]:flex">
+        @foreach (var entry in Lab11ReadoutRoll.PhoneStrip(Text.Lab11))
+        {
+            <div class="flex items-baseline gap-2">
+                <dt class="text-caption tracking-label case-label text-text-muted">@entry.Label</dt>
+                <dd class="font-mono text-label text-text">@Strip(entry.Readout)</dd>
+            </div>
+        }
+    </dl>
+
+    @* The full readouts: on a phone, with script, behind "All readouts"; everywhere else shown. *@
+    <div id="lab11-readouts-all" class="@(_allShown ? null : "max-md:[[data-motion]_&]:hidden")">
+        <p id="lab11-summary" class="mt-1 text-caption text-text-muted">@_summary</p>
+
+        <div class="mt-3 flex flex-col gap-3">
+            <div class="border-t border-border pt-2">
+                @Name(Lab11Readout.InvalidCells)
+                <span data-readout="invalidcells" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+                    @Marked(Lab11Readout.InvalidCells, _roll.InvalidCellsLine(_nowMs), Text.Lab11.InvalidCellsValue((long)(_roll.Target(Lab11Readout.InvalidCells) ?? 0)))
+                </span>
+                @SecondLine("edgecells", _roll.EdgeCellsLine(_nowMs), _roll.IsProvisional(Lab11Readout.EdgeCells))
+            </div>
+            <div class="border-t border-border pt-2">
+                @Name(Lab11Readout.LargestError)
+                @Value(Lab11Readout.LargestError)
+            </div>
+            <div data-readout-group="at-the-money" class="border-t border-border pt-2">
+                <h3 data-readout-group-heading class="text-caption font-strong text-text">@_roll.GroupHeading</h3>
+                <div class="mt-1 grid grid-cols-3 gap-2">
+                    <div class="min-w-0">
+                        @Name(Lab11Readout.TrueLocal)
+                        @Value(Lab11Readout.TrueLocal)
+                    </div>
+                    <div class="min-w-0">
+                        @Name(Lab11Readout.Implied, middle: true)
+                        @Value(Lab11Readout.Implied)
+                    </div>
+                    <div class="min-w-0">
+                        @Name(Lab11Readout.Recovered, end: true)
+                        @Value(Lab11Readout.Recovered)
+                    </div>
+                </div>
+            </div>
+            <div class="border-t border-border pt-2">
+                @Name(Lab11Readout.RepricingDifference)
+                @Value(Lab11Readout.RepricingDifference)
+                @SecondLine("substitutedcells", _roll.SubstitutedCellsLine(_nowMs), _roll.IsProvisional(Lab11Readout.SubstitutedCells))
+            </div>
+        </div>
+
+        <Lab11Checks Roll="_roll" NowMs="_nowMs" />
+    </div>
+
+    <LabLiveRegion @ref="_liveRegion" />
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab11Snapshot? _lastSnapshotParameter;
+    private Lab11Parameters? _lastParametersParameter;
+
+    // What Update showed last: a render of the island that hands the same state over as
+    // parameters changes nothing (and cuts no roll short). The computation hands the same snapshot
+    // back for a T* or surface change, so the parameters are compared too.
+    private Lab11Snapshot? _snapshot;
+    private Lab11Parameters? _parameters;
+    private Lab11ReadoutRoll _roll = null!;
+    private string _summary = string.Empty;
+    private double _nowMs;
+    private bool _rolling;
+    private LabLiveRegion? _liveRegion;
+
+    // Set by Update and Tick, cleared by any render of the readouts (OnAfterRender): Flush renders
+    // once per frame only what is owed (spec Q-012, rule 2).
+    private bool _dirty;
+    private bool _allShown;
+
+    /// <summary>The snapshot shown first, and after the island re-opens from a new query.</summary>
+    [Parameter, EditorRequired]
+    public Lab11Snapshot Snapshot { get; set; } = null!;
+
+    /// <summary>The parameters the snapshot was computed for.</summary>
+    [Parameter, EditorRequired]
+    public Lab11Parameters Parameters { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        // The parameters from the island's render are the ones Update already showed, unless the
+        // island re-opened from a new query: then show them at once.
+        if (ReferenceEquals(Snapshot, _lastSnapshotParameter) && Equals(Parameters, _lastParametersParameter))
+        {
+            return;
+        }
+
+        _lastSnapshotParameter = Snapshot;
+        _lastParametersParameter = Parameters;
+        if (ReferenceEquals(Snapshot, _snapshot) && Equals(Parameters, _parameters))
+        {
+            return;
+        }
+
+        _snapshot = Snapshot;
+        _parameters = Parameters;
+        _summary = Lab11StageFrame.Summary(Snapshot, Parameters, Text.Lab11);
+        _roll = new Lab11ReadoutRoll(Snapshot, Parameters, Text.Lab11);
+        _rolling = false;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="snapshot"/> of <paramref name="parameters"/> from frame
+    /// <paramref name="timestampMs"/> on, rolling as <paramref name="change"/> and
+    /// <paramref name="reducedMotion"/> allow, without rendering the island again; the island's
+    /// <see cref="Flush"/> renders it. A readout whose stage is not complete keeps its value,
+    /// marked provisional. True while the numbers roll: the island then calls <see cref="Tick"/>
+    /// each frame.
+    /// </summary>
+    public bool Update(Lab11Snapshot snapshot, Lab11Parameters parameters, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(parameters);
+        _snapshot = snapshot;
+        _parameters = parameters;
+        _summary = Lab11StageFrame.Summary(snapshot, parameters, Text.Lab11);
+        _roll.Set(snapshot, parameters, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// One frame of a roll: moves the numbers to <paramref name="timestampMs"/>, for the island's
+    /// <see cref="Flush"/> to render. True while it still rolls.
+    /// </summary>
+    public bool Tick(double timestampMs)
+    {
+        if (!_rolling || timestampMs <= _nowMs)
+        {
+            return _rolling;
+        }
+
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="text"/> into the polite live region (A11Y-06), rendering only the
+    /// region, never the readouts.
+    /// </summary>
+    public void Announce(string text) => _liveRegion?.Announce(text);
+
+    /// <summary>
+    /// Renders the readouts once if an <see cref="Update"/> or <see cref="Tick"/> since their last
+    /// render is owed (spec Q-012, rule 2): the island calls it once at the end of each frame.
+    /// </summary>
+    public void Flush()
+    {
+        if (_dirty)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender) => _dirty = false;
+
+    private bool Moved(double timestampMs)
+    {
+        _nowMs = timestampMs;
+        _rolling = _roll.IsRolling(timestampMs);
+        _dirty = true;
+        return _rolling;
+    }
+
+    private static string Key(Lab11Readout readout) => readout.ToString().ToLowerInvariant();
+
+    // A readout's name, focusable, with its tooltip on hover, focus and tap (LabTip; DEC-186), and
+    // its badge (FIN-03) when it has one. At the right edge (end) the tooltip aligns to the cell's
+    // right edge, and in the middle cell (middle) it centres on the cell, so it stays inside the
+    // readouts at a phone's width.
+    private RenderFragment Name(Lab11Readout readout, bool end = false, bool middle = false) => __builder =>
+    {
+        <span data-readout-name="@Key(readout)" class="flex items-center gap-1.5 text-caption text-text-muted">
+            <LabTip Id="@("lab11-name-tip-" + Key(readout))" Text="@Lab11ReadoutRoll.Name(readout, Text.Lab11)" Tip="@Lab11ReadoutRoll.Tooltip(readout, Text.Lab11)"
+                    TriggerClass="relative block text-caption text-text-muted normal-case"
+                    TipClass="@(end ? "right-0 w-56" : middle ? "left-1/2 w-56 -translate-x-1/2" : "left-0 w-56")" />
+            @if (Lab11ReadoutRoll.BadgeOf(readout) is { } measure)
+            {
+                <LabMeasureBadge Measure="measure" />
+            }
+        </span>
+    };
+
+    // A second line under a value, muted after "≈" while provisional; nothing while it is unknown.
+    private static RenderFragment SecondLine(string key, string? text, bool provisional) => __builder =>
+    {
+        if (text is not null)
+        {
+            <span data-readout-line="@key" class="relative block whitespace-nowrap font-mono text-caption @(provisional ? "text-text-muted" : "text-text")">
+                <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+                @text
+            </span>
+        }
+    };
+
+    // A value given as its shown text and its final text, with its "≈" hanging left (DEC-45,
+    // UX-41); while they differ (a roll) the shown text is hidden from assistive technology.
+    private RenderFragment Marked(Lab11Readout readout, string? text, string read) => __builder =>
+    {
+        var provisional = _roll.IsProvisional(readout);
+        <span class="relative whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">
+            <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+            @if (text is null)
+            {
+                @NumberFormat.Undefined
+            }
+            else if (text == read)
+            {
+                @text
+            }
+            else
+            {
+                <span aria-hidden="true">@text</span>
+                <span class="sr-only">@read</span>
+            }
+        </span>
+    };
+
+    // A large readout: its number and its unit (% for the error and the volatilities), or, while
+    // undefined, "—" that shows its reason on hover and focus - an invalid recovered value shows
+    // "Invalid: {reason}" itself.
+    private RenderFragment Value(Lab11Readout readout) => __builder =>
+    {
+        <span data-readout="@Key(readout)" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.Target(readout) is { } target)
+            {
+                var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+                @Marked(readout, Lab11ReadoutRoll.Format(readout, shown), Lab11ReadoutRoll.FormatSpoken(readout, target, Text.Lab11))
+                @if (Lab11ReadoutRoll.Unit(readout) is { } unit)
+                {
+                    <span data-readout-unit class="font-sans text-caption font-regular text-text-muted">@($" {unit}")</span>
+                }
+            }
+            else if (readout == Lab11Readout.Recovered && _roll.Reason(readout) is { } invalid)
+            {
+                <span data-readout-invalid class="font-sans text-caption font-regular text-text-muted">@invalid</span>
+            }
+            else
+            {
+                <LabTip Id="@("lab11-readout-tip-" + Key(readout))" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                        TriggerClass="relative font-mono" TipClass="left-0 w-48" />
+            }
+        </span>
+    };
+
+    // A strip number: its value with an inline "≈" (its width reserved, hidden while final), or
+    // "—" with its reason under an id of its own ("-strip"), its tooltip spanning the strip.
+    private RenderFragment Strip(Lab11Readout readout) => __builder =>
+    {
+        var provisional = _roll.IsProvisional(readout);
+        if (_roll.Target(readout) is { } target)
+        {
+            var text = readout == Lab11Readout.Violations
+                ? _roll.CheckLine(readout, _nowMs)
+                : Lab11ReadoutRoll.Format(readout, _roll.ValueAt(readout, _nowMs) ?? target)
+                    + (Lab11ReadoutRoll.Unit(readout) is { } unit ? " " + unit : string.Empty);
+            <span data-readout-strip="@Key(readout)" class="whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)"><span class="@(provisional ? null : "invisible")">≈</span>@text</span>
+        }
+        else
+        {
+            <span class="invisible">≈</span>
+            <LabTip Id="@("lab11-readout-tip-" + Key(readout) + "-strip")" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                    TriggerClass="font-mono" TipClass="left-0 right-0" />
+        }
+    };
+}

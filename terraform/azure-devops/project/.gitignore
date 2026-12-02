@@ -1,0 +1,14 @@
+# Local Terraform state and caches.
+# .terraform.lock.hcl is deliberately NOT ignored: it pins the exact provider
+# versions and checksums so a local run, the PR plan and the apply all resolve
+# the same providers. Refresh it with:
+#   terraform providers lock -platform=linux_amd64 -platform=windows_amd64
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+
+# Secrets / local config — only the committed backend.project.hcl is tracked
+terraform.tfvars
+*.auto.tfvars
+backend.hcl

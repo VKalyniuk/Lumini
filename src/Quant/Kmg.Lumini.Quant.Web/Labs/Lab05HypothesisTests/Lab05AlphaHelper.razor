@@ -1,0 +1,17 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* The muted helper line under Significance level α (spec Q-020, rule 4; DEC-119): "Reject H₀ when
+   |Z| > {c}", c the critical value of the session's α to 4 significant digits. Its own component,
+   reading its text through a getter at each render, so an α drag renders this line alone and
+   never the panel around it (spec Q-009, rule 22), as LabWorkWarning. *@
+
+<p data-alpha-helper class="-mt-3 text-caption text-text-muted">@Text()</p>
+
+@code {
+    /// <summary>The line's text, read at each render.</summary>
+    [Parameter, EditorRequired]
+    public Func<string> Text { get; set; } = null!;
+
+    /// <summary>Renders this line alone again from its text.</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+}

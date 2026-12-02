@@ -1,0 +1,53 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB11's no-arbitrage checks (spec Q-038, The panel and checks; questions 9, 10; the copy's
+   Checks), under the readouts and rendered with them: the heading "No-arbitrage checks on the
+   quotes" with the Q badge (the checks read the quotes' prices, FIN-03), then four rows - "Within
+   bounds", "Falls with strike", "Convex in strike", "Rises with maturity" -, each its name with its
+   formula as a tooltip (LabTip) and "pass" or "{n} violations", muted after "≈" while the quote
+   stage is not complete (DEC-45); then, when h > 0, the one smoothing line (DEC-340), none at
+   h = 0. *@
+
+<section data-checks aria-labelledby="lab11-checks-heading" class="mt-3 border-t border-border pt-2">
+    <h3 id="lab11-checks-heading" class="flex items-center gap-1.5 text-caption font-strong text-text">
+        @Text.Lab11.ChecksHeading
+        <LabMeasureBadge Measure="LabMeasure.Q" />
+    </h3>
+    <dl class="mt-1 flex flex-col gap-1">
+        @foreach (var row in Lab11ReadoutRoll.CheckRows(Text.Lab11))
+        {
+            var key = row.Readout.ToString().ToLowerInvariant();
+            var provisional = Roll.IsProvisional(row.Readout);
+            <div data-check="@key" class="flex items-baseline justify-between gap-3">
+                <dt class="min-w-0">
+                    <LabTip Id="@("lab11-check-tip-" + key)" Text="@row.Label" Tip="@row.Formula"
+                            TriggerClass="relative block text-caption text-text-muted normal-case"
+                            TipClass="left-0 w-56" />
+                </dt>
+                <dd data-check-value class="relative whitespace-nowrap font-mono text-label @(provisional ? "text-text-muted" : "text-text")">
+                    <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+                    @(Roll.CheckLine(row.Readout, NowMs) ?? NumberFormat.Undefined)
+                </dd>
+            </div>
+        }
+    </dl>
+    @if (Roll.SmoothingCaption is { } caption)
+    {
+        <p data-checks-caption class="mt-2 text-caption text-text-muted">@caption</p>
+    }
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>The readouts' roll, which holds the checks' counts.</summary>
+    [Parameter, EditorRequired]
+    public Lab11ReadoutRoll Roll { get; set; } = null!;
+
+    /// <summary>The frame timestamp the readouts show.</summary>
+    [Parameter]
+    public double NowMs { get; set; }
+}

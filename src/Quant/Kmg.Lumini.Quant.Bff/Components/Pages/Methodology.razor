@@ -1,0 +1,184 @@
+@page "/methodology"
+@using Kmg.Lumini.Quant.Web.Text
+@attribute [PageText(typeof(SiteText), typeof(CatalogueText), typeof(MethodologyText), typeof(FormulaText))]
+
+@* Methodology (spec Q-007, DEC-34): how engine v1 makes its numbers, in plain language. Static
+   SSR, no island: the copy is MethodologyText, the formulas are MathML Core strings from
+   Formulas (rendered as markup, so they are typeset without script and after an enhanced
+   navigation), and the references are at the foot. *@
+
+<PageTitle>@Text.Methodology.Title</PageTitle>
+<HeadContent>
+    <meta name="description" content="@Text.Methodology.Description" />
+</HeadContent>
+
+<article class="flex max-w-prose flex-col gap-10 text-body">
+    <header>
+        <h1 class="text-title font-title tracking-title">@Text.Methodology.Heading</h1>
+        <p class="mt-4 text-lead text-text-muted">@Text.Methodology.Lead</p>
+    </header>
+
+    <section aria-labelledby="methodology-randomness">
+        <h2 id="methodology-randomness" class="@H2">@Text.Methodology.RandomnessHeading</h2>
+        <p class="mt-3">@Text.Methodology.Randomness</p>
+    </section>
+
+    <section aria-labelledby="methodology-streams">
+        <h2 id="methodology-streams" class="@H2">@Text.Methodology.StreamsHeading</h2>
+        <p class="mt-3">@Text.Methodology.Streams</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab02</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab03</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab04</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab05</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab13</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab14</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab06</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab07</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab08</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab09</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab10</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab10Hedge</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab11</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab15</p>
+        <p class="mt-3">@Text.Methodology.StreamsLab12</p>
+        <ul class="mt-3 flex list-disc flex-col gap-2 pl-5">
+            @foreach (var consequence in Text.Methodology.StreamConsequences)
+            {
+                <li>@consequence</li>
+            }
+        </ul>
+    </section>
+
+    <section aria-labelledby="methodology-transforms">
+        <h2 id="methodology-transforms" class="@H2">@Text.Methodology.TransformsHeading</h2>
+        <p class="mt-3">@Text.Methodology.UniformIntro</p>
+        <div class="@FormulaBox">@Text.Formulas.UniformFromBits</div>
+        <p class="mt-3">@Text.Methodology.InverseIntro</p>
+        <dl class="mt-3 flex flex-col gap-4">
+            <div>
+                <dt class="font-strong">@Text.Methodology.NormalLabel</dt>
+                <dd>
+                    <div class="@FormulaBox">@Text.Formulas.NormalTransform</div>
+                    <p class="mt-2">@Text.Methodology.NormalNote</p>
+                </dd>
+            </div>
+            <div>
+                <dt class="font-strong">@Text.Methodology.UniformLabel</dt>
+                <dd><div class="@FormulaBox">@Text.Formulas.UniformTransform</div></dd>
+            </div>
+            <div>
+                <dt class="font-strong">@Text.Methodology.ExponentialLabel</dt>
+                <dd><div class="@FormulaBox">@Text.Formulas.ExponentialTransform</div></dd>
+            </div>
+            <div>
+                <dt class="font-strong">@Text.Methodology.CauchyLabel</dt>
+                <dd>
+                    <p class="@FormulaBox">@Text.Methodology.CauchyTransform</p>
+                    <p class="mt-2">@Text.Methodology.CauchyNote</p>
+                </dd>
+            </div>
+            <div>
+                <dt class="font-strong">@Text.Methodology.DiscreteLabel</dt>
+                <dd>
+                    <p class="mt-2">@Text.Methodology.DiscreteIntro</p>
+                    <div class="@FormulaBox">@Text.Formulas.DiscreteInverse</div>
+                    <p class="mt-2">@Text.Methodology.DiscreteNote</p>
+                </dd>
+            </div>
+        </dl>
+        <p class="mt-4">@Text.Methodology.Monotone</p>
+    </section>
+
+    <section aria-labelledby="methodology-seeds">
+        <h2 id="methodology-seeds" class="@H2">@Text.Methodology.SeedsHeading</h2>
+        <p class="mt-3">@Text.Methodology.Seeds</p>
+    </section>
+
+    <section aria-labelledby="methodology-version">
+        <h2 id="methodology-version" class="@H2">@Text.Methodology.EngineVersionHeading</h2>
+        <p class="mt-3">@Text.Methodology.EngineVersionText</p>
+    </section>
+
+    <section aria-labelledby="methodology-statistics">
+        <h2 id="methodology-statistics" class="@H2">@Text.Methodology.StatisticsHeading</h2>
+        <p class="mt-3">@Text.Methodology.AllObservationsCount</p>
+        <div class="@FormulaBox">@Text.Formulas.SampleMean</div>
+        <div class="@FormulaBox">@Text.Formulas.SampleVariance</div>
+        <p class="mt-3">@Text.Methodology.Welford</p>
+        <p class="mt-3">@Text.Methodology.AffineRunningMean</p>
+        <p class="mt-3">@Text.Methodology.StandardisedMean</p>
+        <p class="mt-3">@Text.Methodology.SkewnessAndKurtosis</p>
+        <p class="mt-3">@Text.Methodology.ConfidenceIntervals</p>
+        <p class="mt-3">@Text.Methodology.StudentTQuantile</p>
+        <p class="mt-3">@Text.Methodology.C4</p>
+        <p class="mt-3">@Text.Methodology.HypothesisTests</p>
+        <p class="mt-3">@Text.Methodology.Families</p>
+        <p class="mt-3">@Text.Methodology.JointFamilies</p>
+        <p class="mt-3">@Text.Methodology.RandomWalks</p>
+        <p class="mt-3">@Text.Methodology.MonteCarlo</p>
+        <p class="mt-3">@Text.Methodology.BrownianMotion</p>
+        <p class="mt-3">@Text.Methodology.LocalVolatility</p>
+        <p class="mt-3">@Text.Methodology.FourierPricing</p>
+        <p class="mt-3">@Text.Methodology.StochasticVolatility</p>
+        <p class="mt-3">@Text.Methodology.Regression</p>
+        <p class="mt-3">@Text.Methodology.BlackScholesPricing</p>
+        <p class="mt-3">@Text.Methodology.DeltaHedging</p>
+        <p class="mt-3">@Text.Methodology.NormalCdf</p>
+        <p class="mt-3">@Text.Methodology.UndefinedIsNotZero</p>
+        <p class="mt-3">@Text.Methodology.TheoryAndSample</p>
+    </section>
+
+    <section aria-labelledby="methodology-histograms">
+        <h2 id="methodology-histograms" class="@H2">@Text.Methodology.HistogramsHeading</h2>
+        @foreach (var paragraph in Text.Methodology.Histograms)
+        {
+            <p class="mt-3">@paragraph</p>
+        }
+        <p class="mt-3">@Text.Methodology.YAxisIntro</p>
+        <div class="@FormulaBox">@Text.Formulas.FrequencyAxis</div>
+        <div class="@FormulaBox">@Text.Formulas.DensityAxis</div>
+        <p class="mt-3">@Text.Methodology.DiscreteBars</p>
+    </section>
+
+    <section aria-labelledby="methodology-accuracy">
+        <h2 id="methodology-accuracy" class="@H2">@Text.Methodology.AccuracyHeading</h2>
+        @foreach (var paragraph in Text.Methodology.Accuracy)
+        {
+            <p class="mt-3">@paragraph</p>
+        }
+    </section>
+
+    <section aria-labelledby="methodology-not-claimed">
+        <h2 id="methodology-not-claimed" class="@H2">@Text.Methodology.NotClaimedHeading</h2>
+        @foreach (var paragraph in Text.Methodology.NotClaimed)
+        {
+            <p class="mt-3">@paragraph</p>
+        }
+    </section>
+
+    <section aria-labelledby="methodology-references">
+        <h2 id="methodology-references" class="@H2">@Text.Methodology.ReferencesHeading</h2>
+        <ul class="mt-3 flex flex-col gap-2 text-label text-text-muted">
+            @* Every cited work is in English and its citation stays as published, marked so on
+               every page (DEC-445). *@
+            @foreach (var reference in Text.Methodology.References)
+            {
+                <li lang="en">@reference</li>
+            }
+        </ul>
+    </section>
+</article>
+
+@code {
+    // The request's language, from App (spec Q-059, R12).
+    [CascadingParameter]
+    private PageLanguage Page { get; set; } = null!;
+
+    // The request's text bundle (spec Q-060, R4).
+    private QuantText Text => Page.Text;
+
+    private const string H2 = "text-heading font-strong tracking-heading";
+
+    // A block formula, scrolled sideways on a narrow screen rather than overflowing the page.
+    private const string FormulaBox = "mt-3 overflow-x-auto";
+}

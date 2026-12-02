@@ -1,0 +1,12 @@
+parameters:
+  - name: version
+    type: string
+
+steps:
+  - bash: |
+      set -euo pipefail
+      curl -fsSL "https://releases.hashicorp.com/terraform/${{ parameters.version }}/terraform_${{ parameters.version }}_linux_amd64.zip" -o /tmp/terraform.zip
+      unzip -o /tmp/terraform.zip -d /tmp/terraform-bin
+      sudo mv /tmp/terraform-bin/terraform /usr/local/bin/terraform
+      terraform version
+    displayName: Install Terraform ${{ parameters.version }}

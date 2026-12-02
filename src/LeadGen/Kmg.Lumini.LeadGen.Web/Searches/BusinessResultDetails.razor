@@ -1,0 +1,168 @@
+@using Kmg.Lumini.LeadGenSearch.Sdk.Searches
+
+@*
+    A live business's inline details inside its own row of a Search detail page: a View business
+    toggle and, while open, a section with the business's heading, a labelled definition list of
+    the received fields, the run's completion time, social discovery's panel (spec LG-015), the
+    row's own Save as lead - never conditioned on discovery - and Close, with the section's own
+    provider credit. Nothing here navigates or is stored, and only the person's explicit Discover
+    sends anything; the decisions live in BusinessResultDetailsState and
+    BusinessResultDetailsPresentation (spec LG-013, R1-R8).
+*@
+
+@if (BusinessResultDetailsState.Offers(Business))
+{
+    var expanded = State.IsExpanded(Business.Rank);
+    <div class="px-4 pb-3">
+        <button type="button" @ref="toggle" id="@BusinessResultDetailsState.ToggleId(Business.Rank)"
+                aria-expanded="@(expanded ? "true" : "false")"
+                aria-controls="@BusinessResultDetailsState.SectionId(Business.Rank)"
+                @onclick="ToggleAsync"
+                class="rounded border border-line px-3 py-2 text-sm text-ink">
+            @(expanded ? SearchMessages.HideBusinessLabel : SearchMessages.ViewBusinessLabel)<span class="sr-only">, result @Business.Rank</span>
+        </button>
+
+        @if (expanded && BusinessResultDetailsPresentation.For(Business, Live.SearchId, Metadata, SaveEntry) is { } view)
+        {
+            <section id="@BusinessResultDetailsState.SectionId(view.Rank)"
+                     aria-labelledby="@BusinessResultDetailsState.HeadingId(view.Rank)"
+                     class="mt-3 min-w-0 space-y-3 rounded border border-line p-4">
+                <h4 id="@BusinessResultDetailsState.HeadingId(view.Rank)" class="break-words font-semibold text-ink">
+                    <span class="text-muted">@view.Rank.</span> @view.Heading
+                </h4>
+
+                <dl aria-label="@SearchMessages.BusinessDetailsLabel"
+                    class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
+                    @foreach (var field in view.Fields)
+                    {
+                        <dt class="font-medium text-muted">@field.Label</dt>
+                        <dd class="min-w-0 break-words @(field.Supplied ? "text-ink" : "text-muted")">
+                            @if (field.Value.Href is { } href)
+                            {
+                                <a href="@href" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                                   aria-label="@field.Value.AccessibleName" class="underline">@field.Value.Text</a>
+                            }
+                            else
+                            {
+                                <span>@field.Value.Text</span>
+                            }
+                            @if (field.Note is { } note)
+                            {
+                                <span class="block text-xs text-muted">@note</span>
+                            }
+                        </dd>
+                    }
+                    <dt class="font-medium text-muted">@view.Provider.Label</dt>
+                    <dd class="text-ink">@view.Provider.Text</dd>
+                    <dt class="font-medium text-muted">@view.RunCompletion.Label</dt>
+                    <dd class="text-ink">
+                        @view.RunCompletion.Text
+                        <span class="block text-xs text-muted">@SearchMessages.RunCompletedNote</span>
+                    </dd>
+                    @if (Discovery is null)
+                    {
+                        <dt class="font-medium text-muted">@view.Discovery.Label</dt>
+                        <dd class="text-ink">
+                            @view.Discovery.Text
+                            @if (view.Discovery.Text == SearchMessages.NotChecked)
+                            {
+                                <span class="block text-xs text-muted">@SearchMessages.NotCheckedNote</span>
+                            }
+                        </dd>
+                    }
+                </dl>
+
+                @if (Discovery is not null)
+                {
+                    <SocialDiscoveryPanel State="Discovery" Request="DiscoveryRequest" OnChanged="OnChanged" OnRecovery="OnRecovery" />
+                }
+
+                <div class="flex flex-wrap items-center gap-2">
+                    @if (view.SavePath is { } savePath)
+                    {
+                        <a href="@savePath" aria-label="@view.SaveLabel" class="rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.SaveLabel</a>
+                    }
+                    <button type="button" @onclick="CloseAsync"
+                            class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.CloseBusinessLabel</button>
+                </div>
+                @if (view.SavePath is not null)
+                {
+                    <p class="text-xs text-muted">@SearchMessages.LeadPageDepartureNote</p>
+                }
+
+                <ProviderCreditView Credit="view.Credit" />
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private ElementReference toggle;
+
+    [Parameter, EditorRequired]
+    public FoundBusinessDto Business { get; set; } = null!;
+
+    /// <summary>The live response the business belongs to.</summary>
+    [Parameter, EditorRequired]
+    public LiveSearchRun Live { get; set; } = null!;
+
+    /// <summary>The page's details state: one open section at a time.</summary>
+    [Parameter, EditorRequired]
+    public BusinessResultDetailsState State { get; set; } = null!;
+
+    /// <summary>The stored search as the caller may read it, or <c>null</c> when it is not available.</summary>
+    [Parameter]
+    public SearchDto? Metadata { get; set; }
+
+    /// <summary>What the page offers for saving its results as leads.</summary>
+    [Parameter]
+    public LeadSaveEntry SaveEntry { get; set; } = LeadSaveEntry.None;
+
+    /// <summary>Raised after the section opened or closed, or its discovery changed, so the page redraws.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    /// <summary>The Search view's social link discoveries, or <c>null</c> where none are offered (spec LG-015).</summary>
+    [Parameter]
+    public SocialDiscoveryState? Discovery { get; set; }
+
+    /// <summary>The organization the caller stands in now.</summary>
+    [Parameter]
+    public Guid? ActiveOrganizationId { get; set; }
+
+    /// <summary>The caller's grants now.</summary>
+    [Parameter]
+    public ProductGrants Grants { get; set; } = ProductGrants.None;
+
+    /// <summary>Whether the source offers social link discovery here now.</summary>
+    [Parameter]
+    public bool CanDiscover { get; set; }
+
+    /// <summary>Raised with the auth refresh a discovery answer asks for.</summary>
+    [Parameter]
+    public EventCallback<SearchRecovery> OnRecovery { get; set; }
+
+    private SocialDiscoveryRequest DiscoveryRequest =>
+        new(Live, Metadata, ActiveOrganizationId, Grants, CanDiscover, Business.Rank);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Close from inside the section returns focus to this row's toggle; opening moves none.
+        if (State.TakeFocus(Business.Rank))
+        {
+            await toggle.FocusAsync();
+        }
+    }
+
+    private Task ToggleAsync()
+    {
+        State.Toggle(Live, Business.Rank);
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task CloseAsync()
+    {
+        State.Close(focusInside: true);
+        return OnChanged.InvokeAsync();
+    }
+}

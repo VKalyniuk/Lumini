@@ -1,0 +1,1473 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* LAB10's charts as inline SVG (spec Q-035, Stage module: layout v11, kinds 10 and 11, The Price
+   chart, The Monte Carlo charts), drawn from a Lab10ChartModel built once per model (Q-012): the
+   active tab's charts. It matches the stage module's option value and Monte Carlo pricing kinds
+   (lab-stage/kinds/option-value.js and monte-carlo-pricing.js, layout v11 kinds 10 and 11), which
+   take over on the canvas, and mirrors their drawing constants.
+
+   Price (800 x 400): the heading "Option value" with FIN-03's Q pill after it (LabMeasurePillSvg;
+   the Price tab is always under Q), the caption row (always reserved: the Price chart's caption),
+   the dot grid (ChartDotGrid, spec Q-056, as every full-form plot here; faded under the
+   histograms' bars); the payoff at expiry dashed text-muted and the value curve solid theory
+   over it, both at the model's 241 spots in two decimals; a vertical 1px strike line labelled "K"
+   at its top and a short tick on the x axis at K e^(-rT) labelled just above it, each only where it
+   falls on the axis; the highlight marker at (S0, price) labelled with the price in two decimals.
+   NoData draws no curve and no marker. Compact (the catalogue card, spec Q-036) draws the plot's
+   payoff, curve and marker only, as the option value kind's compact stage.
+
+   Monte Carlo: the convergence chart (800 x 400) - its heading "Monte Carlo estimate" with the
+   measure's pill, the caption row (the P caption and the DEC-54 caption), the band (theory fill,
+   1px edges) on its log grid, the price line dashed theory labelled with a Q pill, under P the
+   Expected line dashed measure-p, the trace in the highlight role at the stand-in's indices
+   (DEC-173), on the log x axis from 1 to max(N, 10) with decade ticks; then, full width (800 x
+   200), the distribution of S_T - its heading with the same pill, the caption row (the
+   no-diffusion caption), the in-the-money tint (positive at 0.08) and the strike line "K" only
+   where K lies in the range (DEC-275), the 40 bars, the lognormal density dashed theory and the
+   counters at the bottom corners. NoData and no paths draw no trace, no bars and no counters.
+
+   Hedging (spec Q-036, layout v12 kind 12, lab-stage/kinds/hedge.js): three rows sharing the time
+   axis [0, T] (800 x 300, 300, 200) - the price row (heading with the P pill, the DEC-54 caption
+   row, path 1's S in the highlight role, the strike line "K" across it, the rebalancing dates up to
+   the prefix as short ticks on its time axis, one path), the value row (the hedge value in the
+   empirical role and the model value dashed theory, each with its pill at its end; at k = n the gap
+   at T labelled "e") and the delta row (the delta as a step line in the empirical role over [0, 1]
+   or [-1, 0], the only row with time labels and title) - all on the model's GridFor points; then,
+   unless compact, the small pair (800 x 400 each, side by side from 768 px): the hedge error
+   histogram (P pill, caption by state, the 40 bars, a 1px line at 0, the counters) and the spread
+   against rebalances on log-log axes (caption by state, the reference c / sqrt(n) dashed theory
+   labelled, the four markers, the selected one in the highlight role, one beyond the y axis on the
+   nearest edge with an open chevron). NoData draws no series, dates, gap, bars, counters or markers;
+   Disabled draws no chart, only the disabled text.
+
+   As LAB09's (Lab09StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback. Chart
+   text is never in a viewBox (DEC-40), each tick label placed by a percentage and thinned without
+   script by container queries (ChartTickBands). Each chart's wrapper is an image (role img) named
+   by the parameters the island passes and described by the readouts' summary (DescribedBy). *@
+
+@if (Model.Price is { } price)
+{
+    @if (Compact)
+    {
+        @CompactPriceChart(price)
+    }
+    else
+    {
+        @PriceChart(price)
+    }
+}
+else if (Model.MonteCarlo is { } monteCarlo)
+{
+    <div class="flex flex-col gap-6">
+        @ConvergenceChart(monteCarlo)
+        @if (!monteCarlo.IsCompact)
+        {
+            @DistributionChart(monteCarlo)
+        }
+    </div>
+}
+else if (Model.Hedge is { } hedge)
+{
+    @HedgeCharts(hedge)
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab10PriceChartModel.ViewBoxWidth;
+    private const double Height = Lab10PriceChartModel.ViewBoxHeight;
+    private const double HistogramHeight = Lab10MonteCarloChartModel.HistogramViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The marker's radius and outline (option-value.js OptionValueMarkerPx 8, OptionValueMarkerOutlinePx
+    // 1.5), the parity tick's length (OptionValueParityTickPx), the value label's decimals.
+    private const string MarkerRadius = "4";
+    private const string MarkerOutline = "1.5";
+    private const double ParityTick = 8;
+    private const int ValueDecimals = 2;
+
+    // The in-the-money tint's alpha (DEC-275).
+    private const string TintAlpha = "0.08";
+
+    // The pill's box as text (LabMeasurePillSvg).
+    private static readonly string PillSize = F(LabMeasurePillSvg.SizePx);
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string HistogramHeightText = F(HistogramHeight);
+
+    // Hedging: the small plots' height, a date tick's length, the spread markers' radii (hedge.js
+    // HedgeMarkerSelectedPx, HedgeMarkerPx) and how far an off-scale marker sits inside the edge.
+    private const double SmallHeight = Lab10HedgeChartModel.SmallPlotViewBoxHeight;
+    private const double DateTick = 8;
+    private const string MarkerSelectedRadius = "5";
+    private const string MarkerOtherRadius = "3.5";
+    private const double MarkerEdge = 6;
+    private const double ChevronArm = 5;
+    private static readonly string SmallHeightText = F(SmallHeight);
+    private static readonly string PriceRowHeightText = F(Lab10HedgeChartModel.PriceViewBoxHeight);
+    private static readonly string ValueRowHeightText = F(Lab10HedgeChartModel.ValueViewBoxHeight);
+    private static readonly string DeltaRowHeightText = F(Lab10HedgeChartModel.DeltaViewBoxHeight);
+
+    private Lab10ChartModel? _builtFor;
+    private int _chars;
+    private string _yTitleLines = string.Empty;
+    private string _distributionTitleLines = string.Empty;
+    private AxisText _x = AxisText.Empty;
+    private AxisText _y = AxisText.Empty;
+    private AxisText _distributionX = AxisText.Empty;
+    private AxisText _distributionY = AxisText.Empty;
+    private IReadOnlyList<double> _xGrid = [];
+    private IReadOnlyList<double> _yGrid = [];
+    private IReadOnlyList<double> _distributionXGrid = [];
+    private IReadOnlyList<double> _distributionYGrid = [];
+
+    // Price.
+    private string _curve = string.Empty;
+    private string _payoff = string.Empty;
+    private string? _strikeX;
+    private string? _strikeLeft;
+    private string? _parityX;
+    private string? _parityLeft;
+    private SvgDot? _marker;
+    private (string Left, string Top, string Text)? _valueLabel;
+
+    // Monte Carlo.
+    private string _bandPolygon = string.Empty;
+    private string _bandUpper = string.Empty;
+    private string _bandLower = string.Empty;
+    private string _trace = string.Empty;
+    private string _priceY = string.Empty;
+    private string _priceTop = string.Empty;
+    private string? _expectedY;
+    private string? _expectedTop;
+    private BarRect[] _bars = [];
+    private string _fade = string.Empty;
+    private string _density = string.Empty;
+    private BarRect? _tint;
+
+    // Hedging: the rows' shared label column and axes, path 1's series, the small pair's.
+    private int _rowChars;
+    private int _errorChars;
+    private int _spreadChars;
+    private string _hPriceTitleLines = string.Empty;
+    private string _hValueTitleLines = string.Empty;
+    private string _hDeltaTitleLines = string.Empty;
+    private string _hErrorTitleLines = string.Empty;
+    private string _hSpreadTitleLines = string.Empty;
+    private AxisText _hTime = AxisText.Empty;
+    private AxisText _hPriceY = AxisText.Empty;
+    private AxisText _hValueY = AxisText.Empty;
+    private AxisText _hDeltaY = AxisText.Empty;
+    private AxisText _hErrorX = AxisText.Empty;
+    private AxisText _hErrorY = AxisText.Empty;
+    private AxisText _hSpreadX = AxisText.Empty;
+    private AxisText _hSpreadY = AxisText.Empty;
+    private IReadOnlyList<double> _hTimeGrid = [];
+    private IReadOnlyList<double> _hPriceGrid = [];
+    private IReadOnlyList<double> _hValueGrid = [];
+    private IReadOnlyList<double> _hDeltaGrid = [];
+    private IReadOnlyList<double> _hErrorXGrid = [];
+    private IReadOnlyList<double> _hErrorYGrid = [];
+    private IReadOnlyList<double> _hSpreadXGrid = [];
+    private IReadOnlyList<double> _hSpreadYGrid = [];
+    private string _hPrice = string.Empty;
+    private string _hModelValue = string.Empty;
+    private string _hPortfolio = string.Empty;
+    private string _hDelta = string.Empty;
+    private string _hDates = string.Empty;
+    private string? _hStrikeY;
+    private string? _hStrikeTop;
+    private (string Left, string ModelTop, string PortfolioTop)? _hEnds;
+    private (string X, string Y1, string Y2, string Left, string Top)? _hGap;
+    private BarRect[] _hBars = [];
+    private string _hFade = string.Empty;
+    private string? _hZeroX;
+    private string _hReference = string.Empty;
+    private string? _hReferenceTop;
+    private HedgeMarker[] _hMarkers = [];
+
+    /// <summary>The charts to draw: the active tab's.</summary>
+    [Parameter, EditorRequired]
+    public Lab10ChartModel Model { get; set; } = null!;
+
+    /// <summary>
+    /// The catalogue card's Price chart (spec Q-036, *Catalogue, shell, Methodology*), as the
+    /// option value kind's compact stage: the curve, the payoff and the marker only - no grid,
+    /// axes, heading, pill or text.
+    /// </summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab10</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab10";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    /// <summary>The Price chart's accessible name (it begins with the measure's lead, rule 9).</summary>
+    [Parameter]
+    public string? PriceChartLabel { get; set; }
+
+    /// <summary>The convergence chart's accessible name (it begins with the measure's lead, rule 9).</summary>
+    [Parameter]
+    public string? ConvergenceChartLabel { get; set; }
+
+    /// <summary>The distribution of S_T's accessible name (it begins with the measure's lead, rule 9).</summary>
+    [Parameter]
+    public string? DistributionChartLabel { get; set; }
+
+    /// <summary>The Hedging price row's accessible name.</summary>
+    [Parameter]
+    public string? HedgePriceChartLabel { get => _hedgePriceChartLabel ?? Text.Lab10.HedgePriceChartLabel; set => _hedgePriceChartLabel = value; }
+
+    private string? _hedgePriceChartLabel;
+
+    /// <summary>The Hedging value row's accessible name.</summary>
+    [Parameter]
+    public string? HedgeValueChartLabel { get => _hedgeValueChartLabel ?? Text.Lab10.HedgeValueChartLabel; set => _hedgeValueChartLabel = value; }
+
+    private string? _hedgeValueChartLabel;
+
+    /// <summary>The Hedging delta row's accessible name.</summary>
+    [Parameter]
+    public string? HedgeDeltaChartLabel { get => _hedgeDeltaChartLabel ?? Text.Lab10.HedgeDeltaChartLabel; set => _hedgeDeltaChartLabel = value; }
+
+    private string? _hedgeDeltaChartLabel;
+
+    /// <summary>The hedge error histogram's accessible name.</summary>
+    [Parameter]
+    public string? HedgeErrorChartLabel { get => _hedgeErrorChartLabel ?? Text.Lab10.HedgeErrorChartLabel; set => _hedgeErrorChartLabel = value; }
+
+    private string? _hedgeErrorChartLabel;
+
+    /// <summary>The spread chart's accessible name.</summary>
+    [Parameter]
+    public string? SpreadChartLabel { get => _spreadChartLabel ?? Text.Lab10.SpreadChartLabel; set => _spreadChartLabel = value; }
+
+    private string? _spreadChartLabel;
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        if (Model.Price is { } price)
+        {
+            BuildPrice(price);
+        }
+        else if (Model.MonteCarlo is { } monteCarlo)
+        {
+            BuildMonteCarlo(monteCarlo);
+        }
+        else if (Model.Hedge is { } hedge && !hedge.IsDisabled)
+        {
+            BuildHedge(hedge);
+        }
+    }
+
+    /// <summary>
+    /// The Price chart's curve and payoff as SVG points lists in viewBox units with two decimals,
+    /// at every one of the model's spots; the curve is empty under NoData.
+    /// </summary>
+    public static (string Curve, string Payoff) CurveAndPayoff(Lab10PriceChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var spots = Enumerable.Range(0, Lab10PriceChartModel.CurvePointCount).Select(model.CurveX).ToArray();
+        var curve = model.NoData
+            ? string.Empty
+            : Points(spots.Select((x, j) => new ChartPoint(x, model.Curve[j])), model.ViewX, model.ViewY);
+        var payoff = Points(spots.Select((x, j) => new ChartPoint(x, model.Payoff[j])), model.ViewX, model.ViewY);
+        return (curve, payoff);
+    }
+
+    private void BuildPrice(Lab10PriceChartModel model)
+    {
+        _xGrid = model.XTicks();
+        _yGrid = model.YTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_yGrid, model.YLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(_xGrid, model.XLabelTicks(), count: false);
+        _chars = LabelChars(y);
+        var chars = _chars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _y = AxisText.ForY(y, model.ViewY, Height, plotWidth);
+        _x = AxisText.ForX(x, model.ViewX, plotWidth);
+        _yTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab10.PriceAxisY), chars * Lab01ChartModel.CharRem, Height / Width);
+
+        (_curve, _payoff) = CurveAndPayoff(model);
+        var onX = Within(model.Strike, model.XMin, model.XMax);
+        _strikeX = onX ? F(model.ViewX(model.Strike)) : null;
+        _strikeLeft = onX ? F(model.ViewX(model.Strike) / Width * 100) : null;
+        var parityOnX = Within(model.DiscountedStrike, model.XMin, model.XMax);
+        _parityX = parityOnX ? F(model.ViewX(model.DiscountedStrike)) : null;
+        _parityLeft = parityOnX ? F(model.ViewX(model.DiscountedStrike) / Width * 100) : null;
+        if (model.HasMarker)
+        {
+            var cx = model.ViewX(model.Spot);
+            var cy = model.ViewY(model.Value);
+            _marker = new SvgDot(F(cx), F(cy));
+            _valueLabel = (F(cx / Width * 100), F(Math.Clamp(cy / Height, 0, 1) * 100),
+                NumberFormat.Plain(Math.Round(model.Value, ValueDecimals, MidpointRounding.AwayFromZero)));
+        }
+        else
+        {
+            _marker = null;
+            _valueLabel = null;
+        }
+    }
+
+    private void BuildMonteCarlo(Lab10MonteCarloChartModel model)
+    {
+        _xGrid = model.XTicks();
+        _yGrid = model.YTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_yGrid, model.YLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(_xGrid, model.XLabelTicks(), count: true);
+        _distributionXGrid = model.DistributionXTicks();
+        _distributionYGrid = model.DistributionYTicks();
+        var distributionY = Lab02StageSvg.AxisLabels.Of(_distributionYGrid, model.DistributionYLabelTicks(), count: false);
+        var distributionX = Lab02StageSvg.AxisLabels.Of(_distributionXGrid, model.DistributionXLabelTicks(), count: false);
+
+        // Both plots share one y label column, the widest label of either and at least
+        // DensityLabelChars's floor (as the canvas's gutter, B9).
+        _chars = model.IsCompact ? LabelChars(y) : Lab10MonteCarloChartModel.DensityLabelChars(LabelChars(y, distributionY));
+        var chars = _chars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _y = AxisText.ForY(y, model.ViewY, Height, plotWidth);
+        _x = AxisText.ForX(x, model.ViewX, plotWidth);
+        _distributionY = AxisText.ForY(distributionY, model.DistributionViewY, HistogramHeight, plotWidth);
+        _distributionX = AxisText.ForX(distributionX, model.DistributionViewX, plotWidth);
+        var labelRem = chars * Lab01ChartModel.CharRem;
+        _yTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab10.ConvergenceAxisY), labelRem, Height / Width);
+        _distributionTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab10.DistributionAxisY), labelRem, HistogramHeight / Width);
+
+        var upper = new ChartPoint[Lab10MonteCarloChartModel.BandPointCount];
+        var lower = new ChartPoint[Lab10MonteCarloChartModel.BandPointCount];
+        for (var j = 0; j < upper.Length; j++)
+        {
+            upper[j] = new ChartPoint(model.BandK(j), model.BandUpper(j));
+            lower[j] = new ChartPoint(model.BandK(j), model.BandLower(j));
+        }
+
+        _bandUpper = Points(upper, model.ViewX, model.ViewY);
+        _bandLower = Points(lower, model.ViewX, model.ViewY);
+        _bandPolygon = _bandUpper + " " + Points(Enumerable.Reverse(lower), model.ViewX, model.ViewY);
+
+        var trace = model.Trace;
+        var indices = Lab07ChartModel.SvgPointIndices(trace.Count, Lab07ChartModel.SvgMaxPoints);
+        _trace = Points(indices.Select(i => trace[i]), model.ViewX, model.ViewY);
+
+        var priceY = Clamp(model.ViewY(model.Price));
+        _priceY = F(priceY);
+        _priceTop = F(Math.Clamp(priceY / Height, 0, 1) * 100);
+        if (model.IsMeasureP && double.IsFinite(model.Expected))
+        {
+            var expectedY = Clamp(model.ViewY(model.Expected));
+            _expectedY = F(expectedY);
+            _expectedTop = F(Math.Clamp(expectedY / Height, 0, 1) * 100);
+        }
+        else
+        {
+            _expectedY = null;
+            _expectedTop = null;
+        }
+
+        BuildDistribution(model);
+    }
+
+    private void BuildDistribution(Lab10MonteCarloChartModel model)
+    {
+        var bars = new List<BarRect>(Lab10MonteCarloChartModel.BarCount);
+        var fade = new List<(double X, double Y, double Width, double Height)>(Lab10MonteCarloChartModel.BarCount);
+        if (model.HasBars)
+        {
+            foreach (var bar in model.Bars)
+            {
+                if (!(bar.Height > 0) || !double.IsFinite(bar.Height))
+                {
+                    continue;
+                }
+
+                var a = Math.Max(bar.X0, model.TerminalXMin);
+                var b = Math.Min(bar.X1, model.TerminalXMax);
+                if (!(b > a))
+                {
+                    continue;
+                }
+
+                var x0 = Clamp(model.DistributionViewX(a));
+                var x1 = Clamp(model.DistributionViewX(b));
+                var top = Clamp(model.DistributionViewY(bar.Height));
+                bars.Add(new BarRect(F(x0), F(top), F(Math.Max(0, x1 - x0)), F(Math.Max(0, HistogramHeight - top))));
+                if (HistogramHeight - top > 0)
+                {
+                    fade.Add((x0, top, Math.Max(0, x1 - x0), HistogramHeight - top));
+                }
+            }
+        }
+
+        _bars = bars.ToArray();
+
+        // The grid fades under the bars the canvas fades (walksBarRects; spec Q-056, rule 7).
+        _fade = ChartDotGrid.FadePath(fade);
+        _density = model.HasDensity
+            ? Points(model.Density.Select((d, c) => new ChartPoint(model.DensityX(c), d)), model.DistributionViewX, model.DistributionViewY)
+            : string.Empty;
+
+        if (model.HasStrikeLine)
+        {
+            var strike = model.DistributionViewX(model.Strike);
+            _strikeX = F(strike);
+            _strikeLeft = F(strike / Width * 100);
+
+            // The in-the-money side: above K for a call, below K for a put.
+            var (from, to) = model.Type == OptionType.Call ? (strike, Width) : (0, strike);
+            _tint = new BarRect(F(from), "0", F(Math.Max(0, to - from)), HistogramHeightText);
+        }
+        else
+        {
+            _strikeX = null;
+            _strikeLeft = null;
+            _tint = null;
+        }
+    }
+
+    private void BuildHedge(Lab10HedgeChartModel model)
+    {
+        // The three rows share one y label column, the widest label of any (as the canvas's gutter).
+        _hTimeGrid = model.TimeTicks();
+        _hPriceGrid = model.PriceYTicks();
+        _hValueGrid = model.ValueYTicks();
+        _hDeltaGrid = model.DeltaYTicks();
+        var priceY = Lab02StageSvg.AxisLabels.Of(_hPriceGrid, model.PriceYLabelTicks(), count: false);
+        var valueY = Lab02StageSvg.AxisLabels.Of(_hValueGrid, model.ValueYLabelTicks(), count: false);
+        var deltaY = Lab02StageSvg.AxisLabels.Of(_hDeltaGrid, model.DeltaYLabelTicks(), count: false);
+        var time = Lab02StageSvg.AxisLabels.Of(_hTimeGrid, model.TimeLabelTicks(), count: false);
+        _rowChars = LabelChars(priceY, valueY, deltaY);
+        var rowChars = _rowChars;
+        Func<double, double> rowWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, rowChars);
+        _hPriceY = AxisText.ForY(priceY, model.PriceViewY, Lab10HedgeChartModel.PriceViewBoxHeight, rowWidth);
+        _hValueY = AxisText.ForY(valueY, model.ValueViewY, Lab10HedgeChartModel.ValueViewBoxHeight, rowWidth);
+        _hDeltaY = AxisText.ForY(deltaY, model.DeltaViewY, Lab10HedgeChartModel.DeltaViewBoxHeight, rowWidth);
+        _hTime = AxisText.ForX(time, model.TimeViewX, rowWidth);
+        var rowLabelRem = rowChars * Lab01ChartModel.CharRem;
+        _hPriceTitleLines = TitleLines(Text.Lab10.HedgePriceAxisY, rowLabelRem, Lab10HedgeChartModel.PriceViewBoxHeight);
+        _hValueTitleLines = TitleLines(Text.Lab10.HedgeValueAxisY, rowLabelRem, Lab10HedgeChartModel.ValueViewBoxHeight);
+        _hDeltaTitleLines = TitleLines(Text.Lab10.HedgeDeltaAxisY, rowLabelRem, Lab10HedgeChartModel.DeltaViewBoxHeight);
+
+        var at = model.TimeViewX;
+        _hPrice = Points(model.PricePoints, at, model.PriceViewY);
+        _hModelValue = Points(model.ModelValuePoints, at, model.ValueViewY);
+        _hPortfolio = Points(model.PortfolioPoints, at, model.ValueViewY);
+        _hDelta = StepPoints(model.DeltaPoints, at, model.DeltaViewY);
+
+        // The rebalancing dates as one path of short ticks rising from the time axis.
+        var bottom = Lab10HedgeChartModel.PriceViewBoxHeight;
+        _hDates = string.Join(' ', model.DateSteps.Select(step =>
+            "M" + F(Clamp(at(model.TimeOf(step)))) + "," + F(bottom) + "V" + F(bottom - DateTick)));
+
+        if (Within(model.Strike, model.PriceYMin, model.PriceYMax))
+        {
+            var strike = model.PriceViewY(model.Strike);
+            _hStrikeY = F(strike);
+            _hStrikeTop = F(strike / Lab10HedgeChartModel.PriceViewBoxHeight * 100);
+        }
+        else
+        {
+            _hStrikeY = null;
+            _hStrikeTop = null;
+        }
+
+        var portfolio = model.PortfolioPoints;
+        var modelValue = model.ModelValuePoints;
+        _hEnds = model.HasSeries
+            ? (F(Math.Clamp(at(portfolio[^1].X) / Width, 0, 1) * 100),
+                F(RowTop(model.ValueViewY(modelValue[^1].Y))),
+                F(RowTop(model.ValueViewY(portfolio[^1].Y))))
+            : null;
+        if (double.IsFinite(model.Gap))
+        {
+            var x = Clamp(at(model.TimeMax));
+            var y1 = Clamp(model.ValueViewY(portfolio[^1].Y));
+            var y2 = Clamp(model.ValueViewY(modelValue[^1].Y));
+            _hGap = (F(x), F(y1), F(y2), F(Math.Clamp(x / Width, 0, 1) * 100), F(RowTop((y1 + y2) / 2)));
+        }
+        else
+        {
+            _hGap = null;
+        }
+
+        if (!model.IsCompact)
+        {
+            BuildHedgeError(model);
+            BuildHedgeSpread(model);
+        }
+    }
+
+    // The hedge error histogram: its own label column, the 40 bars cut at the axis, the line at 0.
+    private void BuildHedgeError(Lab10HedgeChartModel model)
+    {
+        _hErrorXGrid = model.ErrorXTicks();
+        _hErrorYGrid = model.ErrorYTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_hErrorYGrid, model.ErrorYLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(_hErrorXGrid, model.ErrorXLabelTicks(), count: false);
+        _errorChars = Lab10HedgeChartModel.ErrorLabelChars(y.Texts);
+        var chars = _errorChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _hErrorY = AxisText.ForY(y, model.ErrorViewY, SmallHeight, plotWidth);
+        _hErrorX = AxisText.ForX(x, model.ErrorViewX, plotWidth);
+        _hErrorTitleLines = TitleLines(Text.Lab10.HedgeErrorAxisY, chars * Lab01ChartModel.CharRem, SmallHeight);
+
+        var bars = new List<BarRect>(Lab10HedgeChartModel.BarCount);
+        var fade = new List<(double X, double Y, double Width, double Height)>(Lab10HedgeChartModel.BarCount);
+        if (model.HasBars)
+        {
+            foreach (var bar in model.Bars)
+            {
+                var a = Math.Max(bar.X0, model.ErrorXMin);
+                var b = Math.Min(bar.X1, model.ErrorXMax);
+                if (!(bar.Height > 0) || !double.IsFinite(bar.Height) || !(b > a))
+                {
+                    continue;
+                }
+
+                var x0 = Clamp(model.ErrorViewX(a));
+                var x1 = Clamp(model.ErrorViewX(b));
+                var top = Clamp(model.ErrorViewY(bar.Height));
+                bars.Add(new BarRect(F(x0), F(top), F(Math.Max(0, x1 - x0)), F(Math.Max(0, SmallHeight - top))));
+                if (SmallHeight - top > 0)
+                {
+                    fade.Add((x0, top, Math.Max(0, x1 - x0), SmallHeight - top));
+                }
+            }
+        }
+
+        _hBars = bars.ToArray();
+        _hFade = ChartDotGrid.FadePath(fade);
+        _hZeroX = Within(0, model.ErrorXMin, model.ErrorXMax) ? F(model.ErrorViewX(0)) : null;
+    }
+
+    // The spread chart on log-log axes: the reference c / sqrt(n) over [1, n] and the four markers,
+    // one beyond the y axis on the nearest edge with its off-scale side.
+    private void BuildHedgeSpread(Lab10HedgeChartModel model)
+    {
+        if (!model.HasSpreadAxes)
+        {
+            _spreadChars = 0;
+            _hSpreadX = AxisText.Empty;
+            _hSpreadY = AxisText.Empty;
+            _hSpreadXGrid = [];
+            _hSpreadYGrid = [];
+            _hReference = string.Empty;
+            _hReferenceTop = null;
+            _hMarkers = [];
+            _hSpreadTitleLines = TitleLines(Text.Lab10.SpreadAxisY, 0, SmallHeight);
+            return;
+        }
+
+        _hSpreadXGrid = model.SpreadXTicks();
+        _hSpreadYGrid = model.SpreadYTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_hSpreadYGrid, model.SpreadYLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(_hSpreadXGrid, model.SpreadXLabelTicks(), count: true);
+        _spreadChars = LabelChars(y);
+        var chars = _spreadChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _hSpreadY = AxisText.ForY(y, model.SpreadViewY, SmallHeight, plotWidth);
+        _hSpreadX = AxisText.ForX(x, model.SpreadViewX, plotWidth);
+        _hSpreadTitleLines = TitleLines(Text.Lab10.SpreadAxisY, chars * Lab01ChartModel.CharRem, SmallHeight);
+
+        var c = model.ReferenceConstant;
+        if (c > 0)
+        {
+            ChartPoint[] ends = [new(model.SpreadXMin, c / Math.Sqrt(model.SpreadXMin)), new(model.SpreadXMax, c / Math.Sqrt(model.SpreadXMax))];
+            _hReference = Points(ends, model.SpreadViewX, model.SpreadViewY);
+            _hReferenceTop = F(Math.Clamp(model.SpreadViewY(ends[1].Y) / SmallHeight, 0, 1) * 100);
+        }
+        else
+        {
+            _hReference = string.Empty;
+            _hReferenceTop = null;
+        }
+
+        var markers = new List<HedgeMarker>(Lab10HedgeChartModel.SpreadPointCount);
+        if (model.HasMarkers)
+        {
+            var points = model.SpreadPoints;
+            var selected = (int)model.Rebalancing;
+            for (var f = 0; f < points.Count; f++)
+            {
+                var (rebalances, spread) = (points[f].X, points[f].Y);
+                if (!(rebalances > 0) || !(spread > 0) || !double.IsFinite(spread))
+                {
+                    continue;
+                }
+
+                var side = spread > model.SpreadYMax ? -1 : spread < model.SpreadYMin ? 1 : 0;
+                var cy = side == -1 ? MarkerEdge : side == 1 ? SmallHeight - MarkerEdge : model.SpreadViewY(spread);
+                var cx = model.SpreadViewX(Math.Clamp(rebalances, model.SpreadXMin, model.SpreadXMax));
+                // The off-scale cue: an open chevron beyond the marker, pointing out of the plot.
+                var tip = cy + (side * (MarkerEdge + ChevronArm));
+                var bases = cy + (side * MarkerEdge);
+                var chevron = side == 0
+                    ? null
+                    : F(cx - ChevronArm) + "," + F(bases) + " " + F(cx) + "," + F(tip) + " " + F(cx + ChevronArm) + "," + F(bases);
+                markers.Add(new HedgeMarker(F(cx), F(cy), f == selected, chevron));
+            }
+
+            // The selected marker last, on top.
+            markers.Sort((a, b) => a.Selected.CompareTo(b.Selected));
+        }
+
+        _hMarkers = markers.ToArray();
+    }
+
+    // A y title's lines for a plot of the given viewBox height at the width 800.
+    private static string TitleLines(string title, double labelRem, double height) =>
+        ChartYTitle.LinesFor(ChartTitleWidths.For(title), labelRem, height / Width);
+
+    // A value row's y as a percentage of its height, kept inside it.
+    private static double RowTop(double y) => Math.Clamp(y / Lab10HedgeChartModel.ValueViewBoxHeight, 0, 1) * 100;
+
+    // A step line through points: each value held until the next point's x.
+    private static string StepPoints(IReadOnlyList<ChartPoint> points, Func<double, double> x, Func<double, double> y)
+    {
+        var steps = new List<ChartPoint>(2 * points.Count);
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (i > 0)
+            {
+                steps.Add(new ChartPoint(points[i].X, points[i - 1].Y));
+            }
+
+            steps.Add(points[i]);
+        }
+
+        return Points(steps, x, y);
+    }
+
+    /// <summary>
+    /// The widest y label of <paramref name="model"/>'s main chart, in characters: the Price chart's,
+    /// the column the convergence plot and the distribution share, or the column of the Hedging
+    /// rows. The legend's inset reads it (DS-20).
+    /// </summary>
+    public static int YLabelChars(Lab10ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (model.Price is { } price)
+        {
+            return LabelChars(Lab02StageSvg.AxisLabels.Of(price.YTicks(), price.YLabelTicks(), count: false));
+        }
+
+        if (model.Hedge is { } hedge)
+        {
+            return hedge.IsDisabled
+                ? 0
+                : LabelChars(
+                    Lab02StageSvg.AxisLabels.Of(hedge.PriceYTicks(), hedge.PriceYLabelTicks(), count: false),
+                    Lab02StageSvg.AxisLabels.Of(hedge.ValueYTicks(), hedge.ValueYLabelTicks(), count: false),
+                    Lab02StageSvg.AxisLabels.Of(hedge.DeltaYTicks(), hedge.DeltaYLabelTicks(), count: false));
+        }
+
+        var monteCarlo = model.MonteCarlo ?? throw new ArgumentException("The model holds no chart.", nameof(model));
+        var y = Lab02StageSvg.AxisLabels.Of(monteCarlo.YTicks(), monteCarlo.YLabelTicks(), count: false);
+        return monteCarlo.IsCompact
+            ? LabelChars(y)
+            : Lab10MonteCarloChartModel.DensityLabelChars(
+                LabelChars(y, Lab02StageSvg.AxisLabels.Of(monteCarlo.DistributionYTicks(), monteCarlo.DistributionYLabelTicks(), count: false)));
+    }
+
+    private static int LabelChars(params Lab02StageSvg.AxisLabels[] axes) =>
+        axes.SelectMany(axis => axis.Texts).Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // A chart's heading with the measure's pill after it (FIN-03, Q-042 rule 7).
+    private static RenderFragment Heading(string text, LabMeasure measure) => __builder =>
+    {
+        <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 flex items-center gap-2 text-label font-strong text-text">
+            <span>@text</span>
+            <svg width="@PillSize" height="@PillSize" viewBox="0 0 @PillSize @PillSize" overflow="visible" aria-hidden="true" class="shrink-0">
+                <LabMeasurePillSvg Measure="@measure" X="0" Y="0" />
+            </svg>
+        </span>
+    };
+
+    // The card's Price chart: the plot alone, its payoff, curve and marker, decorative (the card's
+    // link names the lab).
+    private RenderFragment CompactPriceChart(Lab10PriceChartModel model) => __builder =>
+    {
+        var clipId = ClipId("price");
+        <div data-chart="price" aria-hidden="true">
+            <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="block h-auto w-full overflow-visible">
+                @Clip(clipId, Height)
+                <g clip-path="url(#@clipId)">
+                    <polyline data-payoff points="@_payoff" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                              class="stroke-text-muted [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+
+                    @if (_curve.Length > 0)
+                    {
+                        <polyline data-value-curve points="@_curve" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                  class="stroke-theory [stroke-width:var(--quant-stroke-line)]" />
+                    }
+
+                    @if (_marker is { } marker)
+                    {
+                        <circle data-marker cx="@marker.Cx" cy="@marker.Cy" r="@MarkerRadius" stroke-width="@MarkerOutline" vector-effect="non-scaling-stroke" class="fill-highlight stroke-surface" />
+                    }
+                </g>
+            </svg>
+        </div>
+    };
+
+    // The Price chart (question 9): the heading with the Q pill, the caption row, the y title, the
+    // y labels, the plot with the strike, parity and value labels over it, the x labels and title.
+    private RenderFragment PriceChart(Lab10PriceChartModel model) => __builder =>
+    {
+        var clipId = ClipId("price");
+        <div role="img"
+             aria-label="@PriceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="price"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab10.PriceHeading, LabMeasure.Q)
+                <div data-price-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @if (model.Caption(Text.Lab10) is { } caption)
+                    {
+                        <span data-price-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab10.PriceAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.PriceAxisY))" />
+
+                @YLabels(_y, "col-start-2 row-start-3")
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, Height)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_strikeX is { } strikeX)
+                            {
+                                <line data-strike x1="@strikeX" y1="0" x2="@strikeX" y2="@HeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+
+                            <polyline data-payoff points="@_payoff" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                      class="stroke-text-muted [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+
+                            @if (_curve.Length > 0)
+                            {
+                                <polyline data-value-curve points="@_curve" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-theory [stroke-width:var(--quant-stroke-line)]" />
+                            }
+
+                            @if (_marker is { } marker)
+                            {
+                                <circle data-marker cx="@marker.Cx" cy="@marker.Cy" r="@MarkerRadius" stroke-width="@MarkerOutline" vector-effect="non-scaling-stroke" class="fill-highlight stroke-surface" />
+                            }
+                        </g>
+
+                        @Axes(Height, _x.Ticks, _y.Ticks, model.ViewX, model.ViewY)
+
+                        @if (_parityX is { } parityX)
+                        {
+                            <line data-parity-tick x1="@parityX" y1="@HeightText" x2="@parityX" y2="@F(Height - ParityTick)" stroke-width="2" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                        }
+                    </svg>
+
+                    @if (_strikeLeft is { } strikeLeft)
+                    {
+                        <span data-label="strike" class="absolute top-0 ml-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted" style="left:@(strikeLeft)%">@Lab10Text.StrikeLabel</span>
+                    }
+
+                    @if (_parityLeft is { } parityLeft)
+                    {
+                        <span data-label="discounted-strike" class="absolute bottom-2 -translate-x-1/2 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory" style="left:@(parityLeft)%">@Lab10Text.DiscountedStrikeLabel</span>
+                    }
+
+                    @if (_valueLabel is { } value)
+                    {
+                        <span data-label="value" class="absolute -mt-1 ml-2 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 font-mono text-caption text-highlight" style="left:@(value.Left)%;top:@(value.Top)%">@value.Text</span>
+                    }
+                </div>
+
+                @XLabels(_x, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab10.PriceAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The convergence chart (DEC-166, DEC-277): the heading with the measure's pill, the caption
+    // row, the y title, the y labels, the plot with the line labels over it, the x labels and title.
+    private RenderFragment ConvergenceChart(Lab10MonteCarloChartModel model) => __builder =>
+    {
+        var clipId = ClipId("convergence");
+        <div role="img"
+             aria-label="@ConvergenceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="convergence"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @if (!model.IsCompact)
+                {
+                    @Heading(Text.Lab10.ConvergenceHeading, model.Measure)
+                    <div data-convergence-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                        @if (model.ConvergenceCaption(Text.Lab, Text.Lab10) is { } caption)
+                        {
+                            <span data-convergence-caption data-caption="@(model.HasCaption ? "above-level" : null)" class="col-start-1 row-start-1">@caption</span>
+                        }
+                    </div>
+
+                    <ChartYTitle Text="@Text.Lab10.ConvergenceAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.ConvergenceAxisY))" />
+
+                    @YLabels(_y, "col-start-2 row-start-3")
+                }
+
+                <div class="relative col-start-3 row-start-3">
+                    @if (!model.IsCompact)
+                    {
+                        <ChartDotGrid />
+                    }
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, Height)
+
+                        <g clip-path="url(#@clipId)">
+                            <polygon data-band points="@_bandPolygon" stroke="none" fill-opacity="0.12" class="fill-theory [fill-opacity:var(--quant-band-fill-alpha)]" />
+                            <polyline data-band-edge points="@_bandUpper" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                            <polyline data-band-edge points="@_bandLower" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+
+                            <line data-price-line x1="0" y1="@_priceY" x2="@WidthText" y2="@_priceY" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                                  class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+
+                            @if (_expectedY is { } expectedY)
+                            {
+                                <line data-expected-line x1="0" y1="@expectedY" x2="@WidthText" y2="@expectedY" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                                      class="stroke-measure-p [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+
+                            @if (_trace.Length > 0)
+                            {
+                                <polyline data-trace points="@_trace" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-highlight [stroke-width:var(--quant-stroke-line)]" />
+                            }
+                        </g>
+
+                        @if (!model.IsCompact)
+                        {
+                            @Axes(Height, _x.Ticks, _y.Ticks, model.ViewX, model.ViewY)
+                        }
+                    </svg>
+
+                    @if (!model.IsCompact)
+                    {
+                        @* The backing covers the text only (Q-022 review UI-1), as LAB07's pi label. *@
+                        <span data-curve-label="price" class="absolute right-1 -mt-0.5 flex -translate-y-full items-center gap-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory" style="top:@(_priceTop)%">
+                            <span>@Text.Lab10.PriceLineLabel</span>
+                            <svg width="@PillSize" height="@PillSize" viewBox="0 0 @PillSize @PillSize" overflow="visible" aria-hidden="true" class="shrink-0">
+                                <LabMeasurePillSvg Measure="LabMeasure.Q" X="0" Y="0" />
+                            </svg>
+                        </span>
+
+                        @if (_expectedTop is { } expectedTop)
+                        {
+                            <span data-curve-label="expected" class="absolute left-1 -mt-0.5 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-measure-p" style="top:@(expectedTop)%">@Text.Lab10.ExpectedUnderP</span>
+                        }
+                    }
+                </div>
+
+                @if (!model.IsCompact)
+                {
+                    @XLabels(_x, "row-start-4")
+
+                    <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab10.ConvergenceAxisX</span>
+                }
+            </div>
+        </div>
+    };
+
+    // The distribution of S_T (DEC-275), full width: the heading with the measure's pill, the
+    // caption row, the y title, the y labels, the plot with the strike label and the counters over
+    // it, the x labels and title.
+    private RenderFragment DistributionChart(Lab10MonteCarloChartModel model) => __builder =>
+    {
+        var clipId = ClipId("distribution");
+        <div role="img"
+             aria-label="@DistributionChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="distribution"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab10.DistributionHeading, model.Measure)
+                <div data-distribution-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @if (model.DistributionCaption(Text.Lab10) is { } caption)
+                    {
+                        <span data-distribution-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab10.DistributionAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_distributionTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.DistributionAxisY))" />
+
+                @YLabels(_distributionY, "col-start-2 row-start-3")
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HistogramHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, HistogramHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_fade.Length > 0)
+                            {
+                                <path data-grid-fade d="@_fade" class="@ChartDotGrid.FadeClass" />
+                            }
+
+                            @if (_tint is { } tint)
+                            {
+                                <rect data-in-the-money x="@tint.X" y="@tint.Y" width="@tint.Width" height="@tint.Height" stroke="none" fill-opacity="@TintAlpha" class="fill-positive" />
+                            }
+
+                            @foreach (var bar in _bars)
+                            {
+                                <rect data-bar x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                                      stroke-width="1" vector-effect="non-scaling-stroke"
+                                      class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+                            }
+
+                            @if (_density.Length > 0)
+                            {
+                                <polyline data-density points="@_density" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+
+                            @if (_strikeX is { } strikeX)
+                            {
+                                <line data-strike x1="@strikeX" y1="0" x2="@strikeX" y2="@HistogramHeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+                        </g>
+
+                        @Axes(HistogramHeight, _distributionX.Ticks, _distributionY.Ticks, model.DistributionViewX, model.DistributionViewY)
+                    </svg>
+
+                    @if (_strikeLeft is { } strikeLeft)
+                    {
+                        <span data-label="strike" class="absolute top-0 ml-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted" style="left:@(strikeLeft)%">@Lab10Text.StrikeLabel</span>
+                    }
+
+                    @if (model.BelowLabel(Text.Lab10) is { } below)
+                    {
+                        <span data-counter="below" class="absolute bottom-1 left-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@below</span>
+                    }
+
+                    @if (model.AboveLabel(Text.Lab10) is { } above)
+                    {
+                        <span data-counter="above" class="absolute right-1 bottom-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@above</span>
+                    }
+                </div>
+
+                @XLabels(_distributionX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab10.DistributionAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The Hedging charts (DEC-318): the disabled text in their place, or the three rows and, unless
+    // compact, the small pair below them (side by side from 768 px).
+    private RenderFragment HedgeCharts(Lab10HedgeChartModel model) => __builder =>
+    {
+        @if (model.DisabledText(Text.Lab10) is { } disabled)
+        {
+            <div data-hedge-disabled class="flex min-h-64 items-center justify-center px-4 text-center text-body text-text-muted">@disabled</div>
+        }
+        else
+        {
+            <div class="flex flex-col gap-6">
+                <div class="flex flex-col gap-3">
+                    @HedgePriceRow(model)
+                    @HedgeValueRow(model)
+                    @HedgeDeltaRow(model)
+                </div>
+
+                @if (!model.IsCompact)
+                {
+                    <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+                        @HedgeErrorChart(model)
+                        @HedgeSpreadChart(model)
+                    </div>
+                }
+            </div>
+        }
+    };
+
+    // A chart's heading with no pill.
+    private static RenderFragment PlainHeading(string text) => __builder =>
+    {
+        <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@text</span>
+    };
+
+    // The price row: the heading with the P pill and the caption row (unless compact), path 1's S
+    // over the strike line, the dates on its time axis.
+    // The price and value rows have no x-tick row, so their y title's box reaches 1.5rem (-mb-6)
+    // below the plot, standing for the tick row ChartYTitle's spacer assumes: the title centres
+    // on the plot, as on the rows and charts with time labels (F08).
+    private RenderFragment HedgePriceRow(Lab10HedgeChartModel model) => __builder =>
+    {
+        var clipId = ClipId("hedge-price");
+        var height = Lab10HedgeChartModel.PriceViewBoxHeight;
+        <div role="img" aria-label="@HedgePriceChartLabel" aria-describedby="@DescribedBy" data-chart="hedge-price" class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @if (!model.IsCompact)
+                {
+                    @Heading(Text.Lab10.HedgePriceHeading, LabMeasure.P)
+                    <div data-hedge-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                        @if (model.Caption(Text.Lab) is { } caption)
+                        {
+                            <span data-caption="above-level" class="col-start-1 row-start-1">@caption</span>
+                        }
+                    </div>
+
+                    <ChartYTitle Text="@Text.Lab10.HedgePriceAxisY" Placement="col-start-1 row-start-3 -mb-6" Lines="@_hPriceTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.HedgePriceAxisY))" />
+
+                    @YLabels(_hPriceY, "col-start-2 row-start-3", _rowChars)
+                }
+
+                <div class="relative col-start-3 row-start-3">
+                    @if (!model.IsCompact)
+                    {
+                        <ChartDotGrid />
+                    }
+                    <svg viewBox="0 0 @WidthText @PriceRowHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, height)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_hStrikeY is { } strikeY)
+                            {
+                                <line data-strike x1="0" y1="@strikeY" x2="@WidthText" y2="@strikeY" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+
+                            @if (_hPrice.Length > 0)
+                            {
+                                <polyline data-hedge-price points="@_hPrice" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-highlight [stroke-width:var(--quant-stroke-line)]" />
+                            }
+                        </g>
+
+                        @if (!model.IsCompact)
+                        {
+                            @if (_hDates.Length > 0)
+                            {
+                                <path data-hedge-dates d="@_hDates" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+
+                            @Axes(height, _hTime.Ticks, _hPriceY.Ticks, model.TimeViewX, model.PriceViewY)
+                        }
+                    </svg>
+
+                    @if (!model.IsCompact && _hStrikeTop is { } strikeTop)
+                    {
+                        <span data-label="strike" class="absolute right-1 -mt-0.5 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted" style="top:@(strikeTop)%">@Lab10Text.StrikeLabel</span>
+                    }
+                </div>
+            </div>
+        </div>
+    };
+
+    // The value row: the hedge value (P pill) and the model value dashed (Q pill), the gap "e" at T
+    // at maturity.
+    private RenderFragment HedgeValueRow(Lab10HedgeChartModel model) => __builder =>
+    {
+        var clipId = ClipId("hedge-value");
+        var height = Lab10HedgeChartModel.ValueViewBoxHeight;
+        <div role="img" aria-label="@HedgeValueChartLabel" aria-describedby="@DescribedBy" data-chart="hedge-value" class="@@container pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @if (!model.IsCompact)
+                {
+                    @PlainHeading(Text.Lab10.HedgeValueHeading)
+
+                    <ChartYTitle Text="@Text.Lab10.HedgeValueAxisY" Placement="col-start-1 row-start-3 -mb-6" Lines="@_hValueTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.HedgeValueAxisY))" />
+
+                    @YLabels(_hValueY, "col-start-2 row-start-3", _rowChars)
+                }
+
+                <div class="relative col-start-3 row-start-3">
+                    @if (!model.IsCompact)
+                    {
+                        <ChartDotGrid />
+                    }
+                    <svg viewBox="0 0 @WidthText @ValueRowHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, height)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_hModelValue.Length > 0)
+                            {
+                                <polyline data-hedge-model-value points="@_hModelValue" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+
+                            @if (_hPortfolio.Length > 0)
+                            {
+                                <polyline data-hedge-portfolio points="@_hPortfolio" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+                            }
+
+                            @if (_hGap is { } gap)
+                            {
+                                <line data-hedge-gap x1="@gap.X" y1="@gap.Y1" x2="@gap.X" y2="@gap.Y2" stroke-width="2" vector-effect="non-scaling-stroke" class="stroke-text" />
+                            }
+                        </g>
+
+                        @if (!model.IsCompact)
+                        {
+                            @Axes(height, _hTime.Ticks, _hValueY.Ticks, model.TimeViewX, model.ValueViewY)
+                        }
+                    </svg>
+
+                    @if (!model.IsCompact && _hEnds is { } ends)
+                    {
+                        <span data-curve-label="portfolio" class="absolute ml-1 -translate-y-1/2" style="left:@(ends.Left)%;top:@(ends.PortfolioTop)%">
+                            <svg width="@PillSize" height="@PillSize" viewBox="0 0 @PillSize @PillSize" overflow="visible" aria-hidden="true" class="block">
+                                <LabMeasurePillSvg Measure="LabMeasure.P" X="0" Y="0" />
+                            </svg>
+                        </span>
+                        <span data-curve-label="model-value" class="absolute ml-1 -translate-y-1/2" style="left:@(ends.Left)%;top:@(ends.ModelTop)%">
+                            <svg width="@PillSize" height="@PillSize" viewBox="0 0 @PillSize @PillSize" overflow="visible" aria-hidden="true" class="block">
+                                <LabMeasurePillSvg Measure="LabMeasure.Q" X="0" Y="0" />
+                            </svg>
+                        </span>
+                    }
+
+                    @if (!model.IsCompact && _hGap is { } gapLabel)
+                    {
+                        <span data-label="error" class="absolute -ml-1 -translate-x-full -translate-y-1/2 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text" style="left:@(gapLabel.Left)%;top:@(gapLabel.Top)%">@Lab10Text.HedgeErrorGapLabel</span>
+                    }
+                </div>
+            </div>
+        </div>
+    };
+
+    // The delta row: the step line over [0, 1] or [-1, 0], the time labels and title (not compact:
+    // a compact stage draws the price and value rows only).
+    private RenderFragment HedgeDeltaRow(Lab10HedgeChartModel model) => __builder =>
+    {
+        if (model.IsCompact)
+        {
+            return;
+        }
+
+        var clipId = ClipId("hedge-delta");
+        var height = Lab10HedgeChartModel.DeltaViewBoxHeight;
+        <div role="img" aria-label="@HedgeDeltaChartLabel" aria-describedby="@DescribedBy" data-chart="hedge-delta" class="@@container pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @PlainHeading(Text.Lab10.HedgeDeltaHeading)
+
+                <ChartYTitle Text="@Text.Lab10.HedgeDeltaAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_hDeltaTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.HedgeDeltaAxisY))" />
+
+                @YLabels(_hDeltaY, "col-start-2 row-start-3", _rowChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @DeltaRowHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, height)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_hDelta.Length > 0)
+                            {
+                                <polyline data-hedge-delta points="@_hDelta" fill="none" stroke-width="2" stroke-linejoin="miter" vector-effect="non-scaling-stroke"
+                                          class="stroke-empirical [stroke-width:var(--quant-stroke-line)]" />
+                            }
+                        </g>
+
+                        @Axes(height, _hTime.Ticks, _hDeltaY.Ticks, model.TimeViewX, model.DeltaViewY)
+                    </svg>
+                </div>
+
+                @XLabels(_hTime, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab10.HedgeTimeAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The hedge error histogram: the heading with the P pill, the caption by state, the 40 bars, the
+    // line at 0, the counters.
+    private RenderFragment HedgeErrorChart(Lab10HedgeChartModel model) => __builder =>
+    {
+        var clipId = ClipId("hedge-error");
+        <div role="img" aria-label="@HedgeErrorChartLabel" aria-describedby="@DescribedBy" data-chart="hedge-error" class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab10.HedgeErrorHeading, LabMeasure.P)
+                @* One cell: the caption over the invisible sizers of every caption reachable for the
+                   parameters, so the row keeps the tallest wrap's height during playback (B7). *@
+                <div data-hedge-error-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @foreach (var sizer in model.ReachableErrorCaptions(Text.Lab10))
+                    {
+                        <span data-hedge-error-sizer aria-hidden="true" class="invisible col-start-1 row-start-1">@sizer</span>
+                    }
+                    @if (model.ErrorCaption(Text.Lab10) is { } caption)
+                    {
+                        <span data-hedge-error-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab10.HedgeErrorAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_hErrorTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.HedgeErrorAxisY))" />
+
+                @YLabels(_hErrorY, "col-start-2 row-start-3", _errorChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_hFade.Length > 0)
+                            {
+                                <path data-grid-fade d="@_hFade" class="@ChartDotGrid.FadeClass" />
+                            }
+
+                            @foreach (var bar in _hBars)
+                            {
+                                <rect data-bar x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                                      stroke-width="1" vector-effect="non-scaling-stroke"
+                                      class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+                            }
+
+                            @if (_hZeroX is { } zeroX)
+                            {
+                                <line data-hedge-zero x1="@zeroX" y1="0" x2="@zeroX" y2="@SmallHeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _hErrorX.Ticks, _hErrorY.Ticks, model.ErrorViewX, model.ErrorViewY)
+                    </svg>
+
+                    @if (model.BelowLabel(Text.Lab10) is { } below)
+                    {
+                        <span data-counter="below" class="absolute bottom-1 left-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@below</span>
+                    }
+
+                    @if (model.AboveLabel(Text.Lab10) is { } above)
+                    {
+                        <span data-counter="above" class="absolute right-1 bottom-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@above</span>
+                    }
+                </div>
+
+                @XLabels(_hErrorX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab10.HedgeErrorAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The spread against rebalances (log-log): the heading, the caption by state, the reference
+    // c / sqrt(n) dashed and labelled, the four markers with the off-scale chevron.
+    private RenderFragment HedgeSpreadChart(Lab10HedgeChartModel model) => __builder =>
+    {
+        var clipId = ClipId("hedge-spread");
+        <div role="img" aria-label="@SpreadChartLabel" aria-describedby="@DescribedBy" data-chart="hedge-spread" class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @PlainHeading(Text.Lab10.SpreadHeading)
+                @* One cell: the caption over the invisible sizers of every caption reachable for the
+                   parameters, so the row keeps the tallest wrap's height during playback (B7). *@
+                <div data-hedge-spread-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @foreach (var sizer in model.ReachableSpreadCaptions(Text.Lab10))
+                    {
+                        <span data-hedge-spread-sizer aria-hidden="true" class="invisible col-start-1 row-start-1">@sizer</span>
+                    }
+                    @if (model.SpreadCaption(Text.Lab10) is { } caption)
+                    {
+                        <span data-hedge-spread-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab10.SpreadAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_hSpreadTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab10.SpreadAxisY))" />
+
+                @YLabels(_hSpreadY, "col-start-2 row-start-3", _spreadChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    @if (model.HasSpreadAxes)
+                    {
+                        <ChartDotGrid />
+                    }
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        @if (model.HasSpreadAxes)
+                        {
+                            <g clip-path="url(#@clipId)">
+                                @if (_hReference.Length > 0)
+                                {
+                                    <polyline data-hedge-reference points="@_hReference" fill="none" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                                              class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                                }
+                            </g>
+
+                            @foreach (var marker in _hMarkers)
+                            {
+                                <circle data-hedge-marker="@(marker.Selected ? "selected" : null)" cx="@marker.Cx" cy="@marker.Cy" r="@(marker.Selected ? MarkerSelectedRadius : MarkerOtherRadius)"
+                                        stroke-width="@MarkerOutline" vector-effect="non-scaling-stroke"
+                                        class="@(marker.Selected ? "fill-highlight" : "fill-empirical") stroke-surface" />
+                                @if (marker.Chevron is { } chevron)
+                                {
+                                    <polyline data-off-scale points="@chevron" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke"
+                                              class="@(marker.Selected ? "stroke-highlight" : "stroke-empirical")" />
+                                }
+                            }
+
+                            @Axes(SmallHeight, _hSpreadX.Ticks, _hSpreadY.Ticks, model.SpreadViewX, model.SpreadViewY)
+                        }
+                    </svg>
+
+                    @if (_hReferenceTop is { } referenceTop)
+                    {
+                        <span data-curve-label="reference" class="absolute right-1 -mt-0.5 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory" style="top:@(referenceTop)%">@Text.Lab10.SpreadReferenceLabel</span>
+                    }
+                </div>
+
+                @XLabels(_hSpreadX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab10.SpreadAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A y labels' column at placement, as wide as the shared label column.
+    private RenderFragment YLabels(AxisText axis, string placement) => YLabels(axis, placement, _chars);
+
+    // A y labels' column at placement, chars wide.
+    private static RenderFragment YLabels(AxisText axis, string placement, int chars) => __builder =>
+    {
+        <div class="relative @placement font-mono text-xs text-text-muted" style="width:@(chars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A plot's x labels' row at row.
+    private static RenderFragment XLabels(AxisText axis, string row) => __builder =>
+    {
+        <div class="relative col-start-3 @row mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // Points as an SVG points list in viewBox units, skipping a non-finite value (a gap), each
+    // coordinate clamped, two decimals.
+    private static string Points(IEnumerable<ChartPoint> points, Func<double, double> x, Func<double, double> y) =>
+        string.Join(' ', points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => F(Clamp(x(point.X))) + "," + F(Clamp(y(point.Y)))));
+
+    // Inside [min, max]: a NaN is outside.
+    private static bool Within(double v, double min, double max) => v >= min && v <= max;
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>One point's centre in viewBox units with two decimals, formatted invariant.</summary>
+    public readonly record struct SvgDot(string Cx, string Cy);
+
+    // One rect's attributes, formatted.
+    private readonly record struct BarRect(string X, string Y, string Width, string Height);
+
+    // One spread marker, formatted: selected in the highlight role; the off-scale chevron's points, or null on the axis.
+    private readonly record struct HedgeMarker(string Cx, string Cy, bool Selected, string? Chevron);
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the plot and their visibility classes, thinned at ChartTickBands'
+    // floors with the plot's width in rem for a container width (Lab09StageSvg's).
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

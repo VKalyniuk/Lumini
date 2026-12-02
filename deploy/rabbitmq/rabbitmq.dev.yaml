@@ -1,0 +1,73 @@
+# Dev-grade single-instance RabbitMQ for the self-hosted k3s `dev` environment (spec 022),
+# backed by k3s's default local-path storage provisioner. Single replica, node-local
+# storage - fine for one node, not HA. The message bus of Access and Customer: one topic
+# exchange and a queue per consuming service, which the services declare themselves.
+#
+# Deployed by the "Bootstrap DEV" pipeline (pipelines/bootstrap-dev.yml), which first
+# creates the `rabbitmq` Secret from the secrets-dev variable group, then applies this
+# file. The Secret is deliberately NOT in this file so no password is committed. To apply
+# manually instead, create the Secret first (see docs/Selfhosted/01-K3s-Deployment.md §3),
+# then:
+#   kubectl apply -f deploy/rabbitmq/rabbitmq.dev.yaml
+#
+# The management UI listens on 15672 inside the cluster only; reach it with
+#   kubectl -n lumini-dev port-forward svc/rabbitmq 15672:15672
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: lumini-dev
+spec:
+  clusterIP: None            # headless - stable DNS: rabbitmq.lumini-dev.svc
+  selector:
+    app: rabbitmq
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: 5672
+    - name: management
+      port: 15672
+      targetPort: 15672
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  namespace: lumini-dev
+spec:
+  serviceName: rabbitmq
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4-management
+          envFrom:
+            - secretRef:
+                name: rabbitmq     # RABBITMQ_DEFAULT_USER/PASS - created by the bootstrap pipeline
+          ports:
+            - containerPort: 5672
+            - containerPort: 15672
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

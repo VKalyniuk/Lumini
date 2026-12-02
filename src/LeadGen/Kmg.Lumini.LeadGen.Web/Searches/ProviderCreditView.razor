@@ -1,0 +1,50 @@
+@*
+    The credit a live provider-content container shows next to its content (spec LG-011, R4, R5).
+    Only live content carries it: the official Google Maps attribution asset, served from this
+    application and unmodified, then the business's own third-party credits, each as plain
+    provider text and a link only for a safe address. The decision is ProviderAttribution's;
+    this component draws it inside the container it credits, never in a global footer.
+
+    The asset fits every container the pages draw, down to a 320px viewport, so the text credit
+    (ProviderAttribution.GoogleMapsText) is only its accessible name. The logo follows the colour
+    scheme: grey on the light page, white on the dark one.
+*@
+
+@if (Credit.ShowsGoogleMaps)
+{
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        <span class="google-maps-credit">
+            <picture>
+                <source srcset="img/google-maps/GoogleMaps_Logo_White.svg" media="(prefers-color-scheme: dark)" />
+                <img src="img/google-maps/GoogleMaps_Logo_Gray.svg" alt="@ProviderAttribution.GoogleMapsText" translate="no"
+                     width="98" height="18" />
+            </picture>
+        </span>
+
+        @if (Credit.Credits.Count > 0)
+        {
+            <ul aria-label="@SearchMessages.OtherSourcesLabel" class="flex flex-wrap gap-x-3 gap-y-1">
+                @foreach (var source in Credit.Credits)
+                {
+                    <li>
+                        @if (source.Href is { } href)
+                        {
+                            <a href="@href" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                               aria-label="@source.AccessibleName" class="underline">@source.Text</a>
+                        }
+                        else
+                        {
+                            <span>@source.Text</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The credit of the container this is drawn in.</summary>
+    [Parameter, EditorRequired]
+    public ProviderCredit Credit { get; set; } = ProviderCredit.NotProviderContent;
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props, imported by the Directory.Build.props next to this file. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.LeadGen.Pilot.Checks\Kmg.Lumini.LeadGen.Pilot.Checks.csproj" />
+  </ItemGroup>
+
+</Project>

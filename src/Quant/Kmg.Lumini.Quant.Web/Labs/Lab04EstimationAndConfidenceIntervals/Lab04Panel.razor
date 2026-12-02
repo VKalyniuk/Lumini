@@ -1,0 +1,179 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB04's parameter panel (spec Q-017, rule 4; DEC-88, DEC-49), composing the lab-generic parts as
+   LAB03's (Lab03Panel), each control the kind Lab04Controls names, in definition order: a slider
+   and field (LabSlider) for Mean μ, Std. deviation σ, Observations per replicate n and Confidence
+   1 − α, all with their static ranges; Method as a segmented control (LabSegmented, Student t /
+   Naive z) with one muted helper line under it that follows the choice; Replicates R with its
+   static range and, under it, muted and never blocking, the work-warning line "n × R = <total>
+   draws" while Session.ShowsWorkWarning (over the session's level, the injected one in tests;
+   DEC-49; not announced); the presets and "Reset to defaults".
+
+   LAB04 has no constraint and no product limit (rule 4): no move stops short of the static range
+   and no slider has a boundary cue. Every parameter always applies. A typed value out of range is
+   refused by the island's OnTyped with the shared range message; the Confidence field accepts any
+   value in range and shows the link's fraction without trailing zeros (LabSlider's
+   NumberFormat.Plain).
+
+   As LAB03's: the segmented control's radios carry data-lab-param, so the stage module routes
+   their arrow keys through SliderKey; a click on an option, a preset or Reset reaches the island
+   through a plain delegate, so only this panel renders (spec Q-009, rule 22) - with it the method
+   helper line. The island refreshes the work-warning line alone (LabWorkWarning) on every change
+   that alters it (spec Q-016). Its frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab04-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab04-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var parameter in Lab04.Definition.Parameters)
+    {
+        var id = parameter.Id;
+        if (Lab04Controls.Kind(id) == Lab04ControlKind.Segmented)
+        {
+            <div @key="id" class="flex flex-col gap-control">
+                <span id="lab04-method-label" class="text-label tracking-label case-label text-text">@Text.Lab04.ParameterLabel(id)</span>
+                <LabSegmented @ref="_segmented[id]"
+                              LabelId="lab04-method-label"
+                              DescribedById="lab04-method-helper"
+                              ParameterId="@id"
+                              Choices="MethodChoices"
+                              Selected="(int)Parameters.Method"
+                              Disabled="Disabled"
+                              OnChoice="_chooseMethod" />
+                <p id="lab04-method-helper" data-method-helper class="text-caption text-text-muted">@Text.Lab04.MethodHelper(Parameters.Method)</p>
+            </div>
+        }
+        else
+        {
+            <LabSlider @key="id"
+                       @ref="_sliders[id]"
+                       IdPrefix="lab04"
+                       Values="_values"
+                       Definition="parameter"
+                       Spec="Lab04Controls.Spec(id)"
+                       Label="Text.Lab04.ParameterLabelParts(id)"
+                       Disabled="Disabled"
+                       OnDrag="OnDrag"
+                       OnDragEnd="OnDragEnd"
+                       OnTyped="OnTyped" />
+
+            @if (id == Lab04.ReplicatesId)
+            {
+                <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+            }
+        }
+    }
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab04.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab04.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // "Student t" / "Naive z", in the choice order of the method parameter (Lab04Method's values).
+    private IReadOnlyList<string> MethodChoices =>
+        Enum.GetValues<Lab04Method>().Select(Text.Lab04.MethodName).ToArray();
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LabSegmented> _segmented = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private LabWorkWarning? _workWarningLine;
+    private readonly Action<int> _chooseMethod;
+
+    public Lab04Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+        _chooseMethod = choice => Choose(Lab04.MethodId, choice);
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab04Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// An option of the method's segmented control was clicked: the parameter id and the choice.
+    /// A plain delegate: only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>); LAB04 never stops a move, so it answers false.</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>); out of range it is refused with the shared range message.</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    private Lab04Parameters Parameters => Session.Parameters;
+
+    /// <summary>Focuses the checked option of segmented control <paramref name="parameterId"/> after the next render.</summary>
+    public void FocusChoice(string parameterId)
+    {
+        if (_segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.FocusChecked();
+        }
+    }
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    // An option was clicked: the island applies it and this panel renders, and with it the control
+    // and the method helper line.
+    private void Choose(string parameterId, int choice)
+    {
+        OnChoice?.Invoke((parameterId, choice));
+        StateHasChanged();
+    }
+}

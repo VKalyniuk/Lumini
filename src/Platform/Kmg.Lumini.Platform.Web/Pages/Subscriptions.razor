@@ -1,0 +1,99 @@
+@page "/subscriptions"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Customer.Sdk
+@using Kmg.Lumini.Customer.Sdk.Subscriptions
+@using Kmg.Lumini.Customer.Sdk.Subscriptions.Queries
+@using Kmg.Lumini.Platform.Web.Subscriptions
+@inject ISubscriptionApi SubscriptionApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+@*
+    The Subscriptions list page: it only lists, and only the subscriptions of the organization
+    the caller stands in. A row opens the subscription's detail page, where it is edited; "New
+    subscription" opens the create page. See CLAUDE.md, the list page and detail page rules.
+*@
+
+<PageTitle>Subscriptions</PageTitle>
+
+<div class="max-w-3xl">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900">Subscriptions</h1>
+            <p class="mt-2 text-slate-600">The subscriptions of @(Auth.ActiveOrganizationName ?? "the organization you stand in").</p>
+        </div>
+        @if (Auth.Can(EntityType.Subscription, AccessType.Write))
+        {
+            <a href="@Routes.New"
+               class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">New subscription</a>
+        }
+    </div>
+
+    @if (loading)
+    {
+        <p class="mt-6 text-slate-500">Loading…</p>
+    }
+    else if (error is not null)
+    {
+        <p class="mt-6 text-red-600">@error</p>
+    }
+    else if (subscriptions.Count == 0)
+    {
+        <p class="mt-6 text-slate-500">No subscriptions found.</p>
+    }
+    else
+    {
+        <table class="mt-6 w-full border-collapse text-left text-sm">
+            <thead>
+                <tr class="border-b border-slate-200 text-slate-500">
+                    <th class="py-2 font-medium">Name</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var subscription in subscriptions)
+                {
+                    <tr class="cursor-pointer border-b border-slate-100 hover:bg-slate-50"
+                        @onclick="() => Navigation.NavigateTo(Routes.Detail(subscription.Id))">
+                        <td class="py-2">
+                            <a href="@Routes.Detail(subscription.Id)" class="text-slate-900 hover:underline"
+                               @onclick:stopPropagation="true">@subscription.Name</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private static readonly EntityRoutes Routes = new("subscriptions");
+
+    private bool loading = true;
+    private string? error;
+    private IReadOnlyList<SubscriptionDto> subscriptions = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await SubscriptionApi.GetListAsync(new GetSubscriptionsQuery { Take = 200 });
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                subscriptions = result.Data.Items;
+            }
+            else
+            {
+                error = SubscriptionMessages.ForList(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            error = SubscriptionMessages.ForList(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

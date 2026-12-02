@@ -1,0 +1,673 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using System.Text
+
+@* LAB13's charts as inline SVG (spec Q-064, Stage module, The joint chart, The slice chart), drawn
+   from a Lab13ChartModel built once per model (Q-012): the joint scatter, the stage, then the slice
+   histogram under it at full width. It matches the stage module's joint kind
+   (lab-stage/kinds/joint.js, layout v15 kind 15), which takes over on the canvas, and mirrors its
+   drawing constants: the dots in the empirical role at 0.5, in-slice dots in the highlight role,
+   the bars at 0.55.
+
+   The scatter (800 x 400 frame, Lab13ChartModel.StripFraction of each side for the strips): the X
+   marginal's bars along the top and the Y marginal's down the right, empirical, each bin's edges
+   on its current range mapped onto the held axis and clipped to the strip, its length its density
+   over the marginal's own maximum; on the points' plot (the frame minus the strips) the slice band
+   as a highlight fill at --quant-band-fill-alpha, no edges; the first P points as dots in two <g>,
+   out of and in the slice, a point beyond the axes not drawn, the in-slice ones ringed in the
+   surface colour so they read on the band (review round 1, V3); under flag bit 2 the 1 sigma and
+   2 sigma ellipses L (k cos t, k sin t) dashed theory. The caption row above the plot, its height
+   always reserved: Lab13ChartModel.ScatterCaption.
+
+   The slice chart (800 x 400): its heading "Y for X near {xc}", then a caption row, its height
+   always reserved, x over the held [YMin, YMax], y over [0, SliceYMax]; the slice bars over
+   [SliceBinMin, SliceBinMax] in the highlight role, not under NoData; under flag bit 3 the theory
+   density at 41 points dashed theory; without it the note in the caption row, clear of the bars
+   (review round 1, V1); under flag bit 5 the empty slice's message, centred on the plot.
+
+   As LAB09's (Lab09StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback. Chart
+   text is never in a viewBox (DEC-40), each tick label placed by a percentage and thinned without
+   script by container queries (ChartTickBands). Each chart's wrapper is an image (role img)
+   described by the readouts' summary (DescribedBy).
+
+   Compact is a card preview's stage (product-owner): the scatter's points (no slice highlight),
+   both marginal strips and the ellipses only, with no band, grid, axes, labels, caption or slice
+   chart.
+
+   The SVG stand-in's size (Q-029's rounding rule): the circles inside two <g> carrying the class and
+   opacity, each <circle> holding only cx, cy and r in whole viewBox units; the bars and paths keep
+   two decimals. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @HeightText"
+         role="img"
+         aria-label="@Text.Lab13.StageChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @ScatterPlot(ClipId("scatter"), compact: true)
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @ScatterChart()
+        @SliceChart()
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab13ChartModel.ViewBoxWidth;
+    private const double Height = Lab13ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab13ChartModel.SmallPlotViewBoxHeight;
+    private const double PlotWidth = Lab13ChartModel.PlotWidth;
+    private const double StripHeight = Lab13ChartModel.StripHeight;
+    private const double StripWidth = Lab13ChartModel.StripWidth;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The dots' radius in whole viewBox units (lab-stage/kinds/joint.js JointDotPx 3 on the
+    // 800-unit frame), the out-of-slice dots' alpha (JointDotAlpha), the bars' fill (JointBarAlpha).
+    private const string DotRadius = "2";
+    private const string DotAlpha = "0.5";
+    private const string BarAlpha = "0.55";
+
+    // The ellipses' radii in sigma and segments (JointEllipseRadii, JointEllipseSegments).
+    private static readonly int[] EllipseRadii = [1, 2];
+    private const int EllipseSegments = 96;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SmallHeightText = F(SmallHeight);
+
+    // The invariant texts of the whole numbers 0..800: every drawn dot's coordinate.
+    private static readonly string[] Units = Enumerable.Range(0, (int)Width + 1)
+        .Select(unit => unit.ToString(CultureInfo.InvariantCulture))
+        .ToArray();
+
+    private Lab13ChartModel? _builtFor;
+    private int _yChars;
+    private string _yTitleLines = string.Empty;
+    private AxisText _scatterX = AxisText.Empty;
+    private AxisText _scatterY = AxisText.Empty;
+    private AxisText _sliceX = AxisText.Empty;
+    private AxisText _sliceY = AxisText.Empty;
+    private SvgDot[] _out = [];
+    private SvgDot[] _in = [];
+    private SvgRect? _band;
+    private SvgRect[] _marginalBars = [];
+    private string[] _ellipses = [];
+    private SvgRect[] _sliceBars = [];
+    private string? _sliceTheory;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab13ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the scatter's points, strips and ellipses alone, with no text and no slice chart.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab13</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab13";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        (_out, _in) = Dots(Model, Compact);
+        _marginalBars = MarginalBars(Model);
+        _ellipses = EllipsePaths(Model);
+        if (Compact)
+        {
+            return;
+        }
+
+        _band = Band(Model);
+        _sliceBars = SliceBars(Model);
+        _sliceTheory = SliceTheoryPath(Model);
+        BuildAxes(Model);
+    }
+
+    /// <summary>
+    /// The scatter's drawn dots of a model in whole viewBox units, in point order, split by the
+    /// slice: every point within the held axes out of the slice, and in it; compact puts every dot
+    /// out of the slice (no slice highlight); none under NoData.
+    /// </summary>
+    public static (SvgDot[] Out, SvgDot[] In) Dots(Lab13ChartModel model, bool compact = false)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var count = model.NoData ? 0 : model.PointCount;
+        var outside = new List<SvgDot>(count);
+        var inside = new List<SvgDot>();
+        for (var t = 0; t < count; t++)
+        {
+            if (!model.IsPointInside(t))
+            {
+                continue;
+            }
+
+            var dot = new SvgDot(
+                Units[UnitIndex(model.ViewX(model.PointX(t)), Width)],
+                Units[UnitIndex(model.ViewY(model.PointY(t)), Height)]);
+            (!compact && model.IsPointInSlice(t) ? inside : outside).Add(dot);
+        }
+
+        return (outside.ToArray(), inside.ToArray());
+    }
+
+    /// <summary>The slice band on the points' plot, its x clipped to the plot, two decimals; null when it lies outside.</summary>
+    public static SvgRect? Band(Lab13ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var x0 = Math.Clamp(Finite(model.ViewX(model.BandLeft)), 0, PlotWidth);
+        var x1 = Math.Clamp(Finite(model.ViewX(model.BandRight)), 0, PlotWidth);
+        return x1 > x0 ? new SvgRect(F(x0), F(StripHeight), F(x1 - x0), F(Height - StripHeight)) : null;
+    }
+
+    /// <summary>
+    /// The marginals' bars in viewBox units with two decimals (not under NoData): the X bars rising
+    /// from the X strip's bottom, then the Y bars reaching right from the Y strip's left, each bin
+    /// on its current range mapped onto the held axis and clipped to its strip, its length its
+    /// density over the marginal's maximum.
+    /// </summary>
+    public static SvgRect[] MarginalBars(Lab13ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var bars = new List<SvgRect>(2 * Lab13ChartModel.MarginalBinCount);
+        if (model.NoData)
+        {
+            return [];
+        }
+
+        const int Bins = Lab13ChartModel.MarginalBinCount;
+        var xHalf = model.MarginalXHalfRange;
+        var xMax = model.MarginalXDensityMax;
+        if (xHalf > 0 && xMax > 0)
+        {
+            var width = 2 * xHalf / Bins;
+            for (var b = 0; b < Bins; b++)
+            {
+                var density = model.MarginalXDensity(b);
+                if (!(density > 0))
+                {
+                    continue;
+                }
+
+                var from = -xHalf + (b * width);
+                var x0 = Math.Clamp(Finite(model.ViewX(from)), 0, PlotWidth);
+                var x1 = Math.Clamp(Finite(model.ViewX(from + width)), 0, PlotWidth);
+                if (x1 > x0)
+                {
+                    var length = Math.Min(1, density / xMax) * StripHeight;
+                    bars.Add(new SvgRect(F(x0), F(StripHeight - length), F(x1 - x0), F(length)));
+                }
+            }
+        }
+
+        var yHalf = model.MarginalYHalfRange;
+        var yMax = model.MarginalYDensityMax;
+        if (yHalf > 0 && yMax > 0)
+        {
+            var width = 2 * yHalf / Bins;
+            for (var b = 0; b < Bins; b++)
+            {
+                var density = model.MarginalYDensity(b);
+                if (!(density > 0))
+                {
+                    continue;
+                }
+
+                var from = -yHalf + (b * width);
+                var top = Math.Clamp(Finite(model.ViewY(from + width)), StripHeight, Height);
+                var bottom = Math.Clamp(Finite(model.ViewY(from)), StripHeight, Height);
+                if (bottom > top)
+                {
+                    var length = Math.Min(1, density / yMax) * StripWidth;
+                    bars.Add(new SvgRect(F(PlotWidth), F(top), F(length), F(bottom - top)));
+                }
+            }
+        }
+
+        return bars.ToArray();
+    }
+
+    /// <summary>
+    /// The 1 sigma and 2 sigma ellipses' path data in viewBox units with two decimals, each
+    /// L (k cos t, k sin t) at <c>EllipseSegments</c> segments; none without flag bit 2.
+    /// </summary>
+    public static string[] EllipsePaths(Lab13ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (!model.HasEllipses)
+        {
+            return [];
+        }
+
+        var paths = new string[EllipseRadii.Length];
+        for (var r = 0; r < EllipseRadii.Length; r++)
+        {
+            var k = EllipseRadii[r];
+            var path = new StringBuilder();
+            for (var j = 0; j < EllipseSegments; j++)
+            {
+                var angle = 2 * Math.PI * j / EllipseSegments;
+                var u = k * Math.Cos(angle);
+                var v = k * Math.Sin(angle);
+                var x = model.L11 * u;
+                var y = (model.L21 * u) + (model.L22 * v);
+                path.Append(j == 0 ? 'M' : 'L')
+                    .Append(F(Clamp(model.ViewX(x)))).Append(' ')
+                    .Append(F(Clamp(model.ViewY(y))));
+            }
+
+            paths[r] = path.Append('Z').ToString();
+        }
+
+        return paths;
+    }
+
+    /// <summary>
+    /// The slice bars in viewBox units with two decimals (not under NoData): bin j on [SliceBinMin,
+    /// SliceBinMax] mapped onto the held [YMin, YMax] and clipped to the plot, its height its density.
+    /// </summary>
+    public static SvgRect[] SliceBars(Lab13ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (model.NoData || !(model.SliceYMax > 0) || !(model.SliceBinMax > model.SliceBinMin))
+        {
+            return [];
+        }
+
+        const int Bins = Lab13ChartModel.SliceBinCount;
+        var bars = new List<SvgRect>(Bins);
+        var width = (model.SliceBinMax - model.SliceBinMin) / Bins;
+        for (var j = 0; j < Bins; j++)
+        {
+            var density = model.SliceDensity(j);
+            if (!(density > 0))
+            {
+                continue;
+            }
+
+            var from = model.SliceBinMin + (j * width);
+            var x0 = Math.Clamp(Finite(model.SliceViewX(from)), 0, Width);
+            var x1 = Math.Clamp(Finite(model.SliceViewX(from + width)), 0, Width);
+            if (x1 > x0)
+            {
+                var top = Math.Clamp(Finite(model.SliceViewY(density)), 0, SmallHeight);
+                bars.Add(new SvgRect(F(x0), F(top), F(x1 - x0), F(SmallHeight - top)));
+            }
+        }
+
+        return bars.ToArray();
+    }
+
+    /// <summary>The slice's theory density as path data in viewBox units with two decimals; null without flag bit 3.</summary>
+    public static string? SliceTheoryPath(Lab13ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (!model.HasSliceTheory || !(model.SliceYMax > 0))
+        {
+            return null;
+        }
+
+        var path = new StringBuilder();
+        var started = false;
+        for (var i = 0; i < Lab13ChartModel.SliceTheoryPointCount; i++)
+        {
+            var density = model.SliceTheoryDensity(i);
+            if (!double.IsFinite(density))
+            {
+                started = false;
+                continue;
+            }
+
+            path.Append(started ? 'L' : 'M')
+                .Append(F(Clamp(model.SliceViewX(model.SliceTheoryAt(i))))).Append(' ')
+                .Append(F(Clamp(model.SliceViewY(density))));
+            started = true;
+        }
+
+        return path.Length == 0 ? null : path.ToString();
+    }
+
+    private void BuildAxes(Lab13ChartModel model)
+    {
+        var scatterY = Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.YLabelTicks(), count: false);
+        var scatterX = Lab02StageSvg.AxisLabels.Of(model.XTicks(), model.XLabelTicks(), count: false);
+        var sliceY = Lab02StageSvg.AxisLabels.Of(model.SliceYTicks(), model.SliceYLabelTicks(), count: false);
+        var sliceX = Lab02StageSvg.AxisLabels.Of(model.SliceXTicks(), model.SliceXLabelTicks(), count: false);
+        // One y label column and one y title column for the scatter and the slice, as the joint
+        // kind's one gutter (lab-stage/kinds/joint.js measureJoint), so both plots are as wide as
+        // on the canvas and their y labels line up.
+        _yChars = YLabelChars(scatterY, sliceY);
+        var chars = _yChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _scatterY = AxisText.ForY(scatterY, model.ViewY, StripHeight, Height, plotWidth);
+        _scatterX = AxisText.ForX(scatterX, model.ViewX, PlotWidth, plotWidth);
+        _sliceY = AxisText.ForY(sliceY, model.SliceViewY, 0, SmallHeight, plotWidth);
+        _sliceX = AxisText.ForX(sliceX, model.SliceViewX, Width, plotWidth);
+        var yLabelRem = chars * Lab01ChartModel.CharRem;
+        _yTitleLines = ChartYTitle.Widest(
+            ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab13.ScatterAxisY), yLabelRem, Height / Width),
+            ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab13.SliceAxisY), yLabelRem, SmallHeight / Width));
+    }
+
+    /// <summary>
+    /// The width in characters of the y label column the scatter and the slice share: the longest
+    /// of their y labels, added end labels included (DS-20, DEC-202); the stage's legend starts
+    /// after it.
+    /// </summary>
+    public static int YLabelChars(Lab13ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return YLabelChars(
+            Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.YLabelTicks(), count: false),
+            Lab02StageSvg.AxisLabels.Of(model.SliceYTicks(), model.SliceYLabelTicks(), count: false));
+    }
+
+    private static int YLabelChars(params Lab02StageSvg.AxisLabels[] axes) =>
+        axes.SelectMany(axis => axis.Texts).Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    private static int UnitIndex(double value, double max) =>
+        (int)Math.Clamp(Math.Round(double.IsFinite(value) ? value : 0, MidpointRounding.AwayFromZero), 0, max);
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // The scatter's full-form chart (DEC-40): the caption row, the y title, the y labels' column,
+    // the frame with the strips and the points' plot, the x labels and title.
+    private RenderFragment ScatterChart() => __builder =>
+    {
+        var yTitle = Text.Lab13.ScatterAxisY;
+        <div role="img"
+             aria-label="@Text.Lab13.StageChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="scatter"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <div data-scatter-captions class="relative col-start-3 row-start-1 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.ScatterCaption(Text.Lab, Text.Lab13) is { } caption)
+                    {
+                        <span data-scatter-caption data-caption="@(Model.HasCaption ? "above-level" : null)" class="absolute top-0 left-0 whitespace-nowrap">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-2 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                @YLabels(_scatterY, "col-start-2 row-start-2", $"width:{_yChars.ToString(CultureInfo.InvariantCulture)}ch")
+
+                <div class="relative col-start-3 row-start-2">
+                    <div class="absolute bottom-0 left-0" style="top:@(F(StripHeight / Height * 100))%;right:@(F(StripWidth / Width * 100))%">
+                        <ChartDotGrid />
+                    </div>
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @ScatterPlot(ClipId("scatter"), compact: false)
+                    </svg>
+                </div>
+
+                @XLabels(_scatterX, "row-start-3")
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text" style="padding-right:@(F(StripWidth / Width * 100))%">@Text.Lab13.ScatterAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The scatter's frame: the marginal bars in their strips, then on the points' plot the band,
+    // the dots out of and in the slice and the ellipses, and the axes; compact without the band and
+    // the axes.
+    private RenderFragment ScatterPlot(string clipId, bool compact) => @<text>
+        <defs>
+            <clipPath id="@clipId">
+                <rect x="@F(-PlotClipPx)" y="@F(StripHeight - PlotClipPx)" width="@F(PlotWidth + (2 * PlotClipPx))" height="@F(Height - StripHeight + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+
+        @if (_marginalBars.Length > 0)
+        {
+            <g data-marginals fill-opacity="@BarAlpha" stroke-width="1" class="fill-empirical stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]">
+                @foreach (var bar in _marginalBars)
+                {
+                    <rect x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" vector-effect="non-scaling-stroke" />
+                }
+            </g>
+        }
+
+        <g clip-path="url(#@clipId)">
+            @if (!compact && _band is { } band)
+            {
+                <rect data-band x="@band.X" y="@band.Y" width="@band.Width" height="@band.Height" stroke="none" fill-opacity="0.12" class="fill-highlight [fill-opacity:var(--quant-band-fill-alpha)]" />
+            }
+
+            @if (_out.Length > 0)
+            {
+                <g data-dots fill-opacity="@DotAlpha" class="fill-empirical">
+                    @foreach (var dot in _out)
+                    {
+                        <circle cx="@dot.Cx" cy="@dot.Cy" r="@DotRadius" />
+                    }
+                </g>
+            }
+
+            @if (_in.Length > 0)
+            {
+                <g data-dots-in-slice stroke-width="2" paint-order="stroke" class="fill-highlight stroke-surface *:[vector-effect:non-scaling-stroke]">
+                    @foreach (var dot in _in)
+                    {
+                        <circle cx="@dot.Cx" cy="@dot.Cy" r="@DotRadius" />
+                    }
+                </g>
+            }
+
+            @foreach (var ellipse in _ellipses)
+            {
+                <path data-ellipse d="@ellipse" fill="none" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                      class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+        </g>
+
+        @if (!compact)
+        {
+            @Axes(StripHeight, Height, PlotWidth, _scatterX.Ticks, _scatterY.Ticks, Model.ViewX, Model.ViewY)
+        }
+    </text>;
+
+    // The slice chart: the heading row, the caption row with the note, the y title, the y labels,
+    // the plot with the bars, the theory curve and the centred empty message, the x labels and title.
+    private RenderFragment SliceChart() => __builder =>
+    {
+        var clipId = ClipId("slice");
+        var yTitle = Text.Lab13.SliceAxisY;
+        <div role="img"
+             aria-label="@Text.Lab13.SliceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="slice"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab13.SliceHeading(Model.BandCentre)</span>
+
+                <div data-slice-captions class="relative col-start-3 row-start-2 mb-1 h-5 text-caption text-text-muted">
+                    @if (!Model.HasSliceTheory)
+                    {
+                        <span data-slice-note class="absolute top-0 left-0 whitespace-nowrap">@Text.Lab13.SliceTheoryUnavailable</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-3 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                @YLabels(_sliceY, "col-start-2 row-start-3", $"width:{_yChars.ToString(CultureInfo.InvariantCulture)}ch")
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        <defs>
+                            <clipPath id="@clipId">
+                                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(SmallHeight + (2 * PlotClipPx))" />
+                            </clipPath>
+                        </defs>
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_sliceBars.Length > 0)
+                            {
+                                <g data-slice-bars fill-opacity="@BarAlpha" stroke-width="1" class="fill-highlight stroke-highlight [stroke-width:var(--quant-stroke-bar-edge)]">
+                                    @foreach (var bar in _sliceBars)
+                                    {
+                                        <rect x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" vector-effect="non-scaling-stroke" />
+                                    }
+                                </g>
+                            }
+
+                            @if (_sliceTheory is { } theory)
+                            {
+                                <path data-slice-theory d="@theory" fill="none" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                                      class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+                        </g>
+
+                        @Axes(0, SmallHeight, Width, _sliceX.Ticks, _sliceY.Ticks, Model.SliceViewX, Model.SliceViewY)
+                    </svg>
+
+                    @if (!Model.NoData && Model.SliceEmpty)
+                    {
+                        <div data-slice-text class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-center text-caption text-text-muted">
+                            <span data-slice-empty>@Text.Lab13.SliceEmpty</span>
+                        </div>
+                    }
+                </div>
+
+                @XLabels(_sliceX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab13.SliceAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A y labels' column at placement, sized by style.
+    private static RenderFragment YLabels(AxisText axis, string placement, string style) => __builder =>
+    {
+        <div class="relative @placement font-mono text-xs text-text-muted" style="@style">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A plot's x labels' row at row.
+    private static RenderFragment XLabels(AxisText axis, string row) => __builder =>
+    {
+        <div class="relative col-start-3 @row mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The axes and tick marks of a plot spanning x [0, right] and y [top, bottom].
+    private static RenderFragment Axes(
+        double top,
+        double bottom,
+        double right,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottomText = F(bottom);
+        <line x1="0" y1="@bottomText" x2="@F(right)" y2="@bottomText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="@F(top)" x2="0" y2="@bottomText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottomText" x2="@x" y2="@F(bottom + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    private static double Finite(double value) => double.IsFinite(value) ? value : 0;
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>One dot's centre in whole viewBox units, formatted invariant.</summary>
+    public readonly record struct SvgDot(string Cx, string Cy);
+
+    /// <summary>One rect's attributes in viewBox units with two decimals, formatted invariant.</summary>
+    public readonly record struct SvgRect(string X, string Y, string Width, string Height);
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the frame and their visibility classes, thinned at ChartTickBands'
+    // floors with the plot's width in rem for a container width (Lab09StageSvg's). The labels are
+    // thinned along the axis's own length, as the canvas's plot.w and plot.h: the scatter's x axis
+    // ends at PlotWidth, before the right strip, and its y axis at StripHeight, under the top strip,
+    // so an added end label is kept inside the axis there (DS-20, review V9).
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        // x labels over an axis from 0 to right in viewBox units.
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, double right, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var frame = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * frame).ToArray(), widths, frame * right / Width, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels over an axis from top down to height in viewBox units: the frame's height in rem
+        // is the plot's width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double top, double height, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var frame = plotWidthRem(containerRem) * height / Width;
+                return axis.Visible(fractions.Select(f => f * frame).ToArray(), widths, frame * (height - top) / height, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

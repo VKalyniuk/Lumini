@@ -1,0 +1,120 @@
+@page "/email-templates"
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Notifications.Sdk
+@using Kmg.Lumini.Notifications.Sdk.EmailTemplates
+@using Kmg.Lumini.Platform.Web.EmailTemplates
+@inject IEmailTemplateApi EmailTemplateApi
+@inject IOrganizationApi OrganizationApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+@*
+    The Email templates list page: one row per kind of email, as the organization the caller
+    stands in sends it, each opening its detail page, where it is edited. It follows the active
+    organization, as every list page does (spec 027). The set of kinds is fixed in code, so there
+    is no "New".
+*@
+
+<PageTitle>Email templates</PageTitle>
+
+<div class="max-w-3xl">
+    <h1 class="text-3xl font-bold text-slate-900">Email templates</h1>
+    <p class="mt-2 text-slate-600">The text of every email Lumini sends for @(Auth.ActiveOrganizationName ?? "the organization you stand in") and the organizations below it that do not override it.</p>
+
+    @if (loading)
+    {
+        <p class="mt-6 text-slate-500">Loading…</p>
+    }
+    else if (error is not null)
+    {
+        <p class="mt-6 text-red-600">@error</p>
+    }
+    else
+    {
+        <table class="mt-6 w-full border-collapse text-left text-sm">
+            <thead>
+                <tr class="border-b border-slate-200 text-slate-500">
+                    <th class="py-2 font-medium">Email</th>
+                    <th class="py-2 font-medium">Text</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var template in templates)
+                {
+                    <tr class="cursor-pointer border-b border-slate-100 hover:bg-slate-50"
+                        @onclick="() => Navigation.NavigateTo(Routes.Detail(template.Kind.ToString()))">
+                        <td class="py-2">
+                            <a href="@Routes.Detail(template.Kind.ToString())" class="text-slate-900 hover:underline"
+                               @onclick:stopPropagation="true">@template.Name</a>
+                        </td>
+                        <td class="py-2 text-slate-600">@EmailTemplateForm.SourceText(template.Source, NameOf(template.SourceOrganizationId))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private static readonly EntityRoutes Routes = new("email-templates");
+
+    private bool loading = true;
+    private string? error;
+    private IReadOnlyList<EmailTemplateSummaryDto> templates = [];
+    private readonly Dictionary<Guid, string> names = [];
+
+    private string? NameOf(Guid? organization) =>
+        organization is { } id && names.TryGetValue(id, out var name) ? name : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await EmailTemplateApi.GetListAsync();
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                templates = result.Data;
+                await LoadNamesAsync();
+            }
+            else
+            {
+                error = EmailTemplateMessages.ForList(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            error = EmailTemplateMessages.ForList(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    // The ancestors whose overrides are inherited, by name when the caller may read them.
+    private async Task LoadNamesAsync()
+    {
+        var inherited = templates
+            .Where(template => template.Source == EmailTemplateSource.Inherited)
+            .Select(template => template.SourceOrganizationId)
+            .OfType<Guid>()
+            .Distinct();
+
+        foreach (var id in inherited)
+        {
+            try
+            {
+                var result = await OrganizationApi.GetByIdAsync(id);
+                if (result.IsSuccess && result.Data is { } organization)
+                {
+                    names[id] = organization.Name;
+                }
+            }
+            catch (Exception)
+            {
+                // Unnamed: the row says "an organization above".
+            }
+        }
+    }
+}

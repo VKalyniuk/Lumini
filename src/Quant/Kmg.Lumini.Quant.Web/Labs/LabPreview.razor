@@ -1,0 +1,95 @@
+@rendermode InteractiveWebAssembly
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* A lab preview island (spec Q-007, Preview island): InteractiveWebAssembly, prerendered, used
+   by the home page (the hero, Mode Hero; the "Start here" cards, Mode Card) and the catalogue
+   (Mode Card). Its parameters are JSON-serialised into the page, Mode as its number. It looks
+   the lab up in LabCatalogue (an unknown id throws) and switches to that lab's preview. The hero
+   stays LAB01 (DEC-32): LAB02's to LAB15's previews are cards only (DEC-71, DEC-91,
+   DEC-122, DEC-147, DEC-169, DEC-222, DEC-239, DEC-449). Language is the page's language code; the
+   island cascades that language's QuantText to the preview and its card (spec Q-059, R13).
+   LinkLanguage is the code of the language the lab's page is offered in, which the page decides
+   (QuantPages); the island cascades it as the language the card's or the hero's link goes to. *@
+
+<CascadingValue Value="QuantText.For(QuantLanguage.FromCode(Language))" IsFixed="true">
+<CascadingValue Name="@LinkLanguageName" Value="QuantLanguage.FromCode(LinkLanguage ?? Language)" IsFixed="true">
+    @switch (_entry.Id)
+    {
+        case Lab01.Id:
+            <Lab01Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab02.Id:
+            <Lab02Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab03.Id:
+            <Lab03Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab04.Id:
+            <Lab04Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab05.Id:
+            <Lab05Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab06.Id:
+            <Lab06Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab07.Id:
+            <Lab07Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab08.Id:
+            <Lab08Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab09.Id:
+            <Lab09Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab10.Id:
+            <Lab10Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab11.Id:
+            <Lab11Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab12.Id:
+            <Lab12Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab13.Id:
+            <Lab13Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab14.Id:
+            <Lab14Preview Entry="_entry" Mode="Mode" />
+            break;
+        case Lab15.Id:
+            <Lab15Preview Entry="_entry" Mode="Mode" />
+            break;
+        default:
+            throw new InvalidOperationException($"The lab '{_entry.Id}' has no preview.");
+    }
+</CascadingValue>
+</CascadingValue>
+
+@code {
+    /// <summary>The name of the cascading <see cref="QuantLanguage"/> a card's or the hero's link goes to.</summary>
+    public const string LinkLanguageName = "LinkLanguage";
+
+    private LabEntry _entry = null!;
+
+    /// <summary>The id of a built lab, for example <c>lab01</c>.</summary>
+    [Parameter, EditorRequired]
+    public string LabId { get; set; } = null!;
+
+    /// <summary>The hero or a catalogue card.</summary>
+    [Parameter]
+    public PreviewMode Mode { get; set; }
+
+    /// <summary>The code of the page's language, whose text the island cascades (spec Q-059, R13).</summary>
+    [Parameter]
+    public string Language { get; set; } = "en";
+
+    /// <summary>
+    /// The code of the language the lab's page is offered in, the link's target (spec Q-059, R13,
+    /// R17); <see langword="null"/> is the page's own.
+    /// </summary>
+    [Parameter]
+    public string? LinkLanguage { get; set; }
+
+    protected override void OnParametersSet() => _entry = LabCatalogue.Get(LabId);
+}

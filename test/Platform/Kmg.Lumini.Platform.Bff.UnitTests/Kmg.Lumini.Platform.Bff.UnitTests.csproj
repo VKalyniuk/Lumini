@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+
+    The exception 08-Testing-Strategy.md records: the BFF is a host project, and what is
+    tested here is the part of it that is a decision rather than wiring - session policy
+    against a passed-in instant, the minted token's claims, reading the bearer and hashing
+    the session token, the block that stands in front of everything while a password
+    change is outstanding, what the route registering a user answers, and the Content
+    Security Policy every response carries.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Platform\Kmg.Lumini.Platform.Bff\Kmg.Lumini.Platform.Bff.csproj" />
+  </ItemGroup>
+
+</Project>

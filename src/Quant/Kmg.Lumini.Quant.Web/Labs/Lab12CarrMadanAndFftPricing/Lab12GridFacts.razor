@@ -1,0 +1,51 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB12's grid facts (spec Q-040 copy, Grid facts; LAB12-5): a definition list next to the
+   comparison, in the readouts, of the method's parameters and what they make of the grid - "Grid
+   size N", "Frequency step η", "Strike spacing λ = Δk" (in log strike), "Strike gap at the money"
+   (S₀(e^λ − 1)), "Strike range" ("{low} to {high}", the grid's first and last strike), "λη =
+   2π/N", "Truncation Nη", "Grid strikes in 0.5–2 × S₀", "Quadrature" and "Interpolation". They do
+   not depend on a measure, so they carry no badge (rule 4). Numbers in tabular figures, four
+   significant digits; the counts whole and grouped. The readouts hand it the shown state's strip
+   and parameters, and it renders with them. *@
+
+<dl data-grid-facts class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-border pt-2 text-caption">
+    @Fact("grid-size", Text.Lab12.GridFactGridSize, NumberFormat.Integer(Parameters.GridSize))
+    @Fact("frequency-step", Text.Lab12.GridFactFrequencyStep, NumberFormat.Plain(Parameters.FrequencyStep))
+    @Fact("strike-spacing", Text.Lab12.GridFactStrikeSpacing, NumberFormat.Real(Strip.Lambda), Text.Lab12.GridFactStrikeSpacingNote)
+    @Fact("strike-gap", Text.Lab12.GridFactStrikeGap, NumberFormat.Real(Strip.PriceSpacingAtMoney))
+    @Fact("strike-range", Text.Lab12.GridFactStrikeRange,
+        Text.Lab12.StrikeRange(NumberFormat.Real(Strip.Strike(0)), NumberFormat.Real(Strip.Strike(Strip.Count - 1))))
+    @Fact("spacing-product", Lab12Text.GridFactSpacingProduct, NumberFormat.Real(Strip.Lambda * Strip.Eta))
+    @Fact("truncation", Text.Lab12.GridFactTruncation, NumberFormat.Real(Strip.TruncationPoint))
+    @Fact("window-strikes", Text.Lab12.GridFactWindowStrikes, NumberFormat.Integer(Strip.LastWindowNode - Strip.FirstWindowNode + 1))
+    @Fact("quadrature", Text.Lab12.GridFactQuadrature, Text.Lab12.QuadratureLabel(Parameters.Quadrature))
+    @Fact("interpolation", Text.Lab12.GridFactInterpolation, Text.Lab12.InterpolationLabel(Parameters.Interpolation))
+</dl>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>The shown state's strip.</summary>
+    [Parameter, EditorRequired]
+    public Lab12Strip Strip { get; set; } = null!;
+
+    /// <summary>The parameters the strip was computed for.</summary>
+    [Parameter, EditorRequired]
+    public Lab12Parameters Parameters { get; set; } = null!;
+
+    // One fact: its name, its value in tabular figures and, for the strike spacing, its note.
+    private static RenderFragment Fact(string key, string name, string value, string? note = null) => __builder =>
+    {
+        <dt class="text-text-muted">@name</dt>
+        <dd data-grid-fact="@key" class="min-w-0 text-text">
+            <span class="font-mono">@value</span>
+            @if (note is not null)
+            {
+                <span class="text-text-muted">@(" " + note)</span>
+            }
+        </dd>
+    };
+}

@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lumini-service.name" . }}
+  labels:
+    {{- include "lumini-service.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "lumini-service.name" . }}
+  template:
+    metadata:
+      labels:
+        {{- include "lumini-service.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ include "lumini-service.name" . }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort }}
+            {{- if .Values.managementPort }}
+            # Health only. No Service/Ingress targets this port (see values.yaml).
+            - name: management
+              containerPort: {{ .Values.managementPort }}
+            {{- end }}
+          env:
+            # Kestrel listens on both ports; ManagementPort tells ServiceDefaults
+            # which one may answer /health & /alive.
+            - name: ASPNETCORE_HTTP_PORTS
+              value: "{{ .Values.containerPort }}{{ if .Values.managementPort }};{{ .Values.managementPort }}{{ end }}"
+            {{- if .Values.managementPort }}
+            - name: ManagementPort
+              value: "{{ .Values.managementPort }}"
+            {{- end }}
+            {{- range $k, $v := .Values.env }}
+            - name: {{ $k }}
+              value: "{{ $v }}"
+            {{- end }}
+          {{- if .Values.envFromSecrets }}
+          envFrom:
+            {{- range .Values.envFromSecrets }}
+            - secretRef:
+                name: {{ . }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.probes.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.livenessPath }}
+              port: {{ .Values.managementPort | default .Values.containerPort }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readinessPath }}
+              port: {{ .Values.managementPort | default .Values.containerPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

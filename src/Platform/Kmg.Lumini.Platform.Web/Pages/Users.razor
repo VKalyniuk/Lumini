@@ -1,0 +1,102 @@
+@page "/users"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Access.Sdk.Users
+@using Kmg.Lumini.Access.Sdk.Users.Queries
+@inject IUserApi UserApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+@*
+    The Users list page: it only lists. A row opens the user's detail page, where they are
+    edited; "New user" opens the create page. See CLAUDE.md, the detail page rule.
+*@
+
+<PageTitle>Users</PageTitle>
+
+<div class="max-w-3xl">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-3xl font-bold text-slate-900">Users</h1>
+            <p class="mt-2 text-slate-600">The members of @(Auth.ActiveOrganizationName ?? "the organization you stand in").</p>
+        </div>
+        @if (Auth.Can(EntityType.User, AccessType.Write))
+        {
+            <a href="@Routes.New"
+               class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">New user</a>
+        }
+    </div>
+
+    @if (loading)
+    {
+        <p class="mt-6 text-slate-500">Loading…</p>
+    }
+    else if (error is not null)
+    {
+        <p class="mt-6 text-red-600">@error</p>
+    }
+    else if (users.Count == 0)
+    {
+        <p class="mt-6 text-slate-500">No users found.</p>
+    }
+    else
+    {
+        <table class="mt-6 w-full border-collapse text-left text-sm">
+            <thead>
+                <tr class="border-b border-slate-200 text-slate-500">
+                    <th class="py-2 pr-4 font-medium">Name</th>
+                    <th class="py-2 font-medium">Email</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in users)
+                {
+                    <tr class="cursor-pointer border-b border-slate-100 hover:bg-slate-50"
+                        @onclick="() => Navigation.NavigateTo(Routes.Detail(user.Id))">
+                        <td class="py-2 pr-4">
+                            <a href="@Routes.Detail(user.Id)" class="text-slate-900 hover:underline"
+                               @onclick:stopPropagation="true">@DisplayName(user)</a>
+                        </td>
+                        <td class="py-2 text-slate-600">@user.Email</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private static readonly EntityRoutes Routes = new("users");
+
+    private bool loading = true;
+    private string? error;
+    private IReadOnlyList<UserDto> users = [];
+
+    private static string DisplayName(UserDto user) =>
+        user.LastName is null ? user.FirstName : $"{user.FirstName} {user.LastName}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await UserApi.GetListAsync(new GetUsersQuery());
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                users = result.Data.Items;
+            }
+            else
+            {
+                error = result.ExceptionMessage ?? "Failed to load users.";
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

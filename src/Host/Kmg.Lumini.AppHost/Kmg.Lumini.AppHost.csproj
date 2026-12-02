@@ -1,0 +1,30 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.4.2">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Customer\Kmg.Lumini.Customer.Api\Kmg.Lumini.Customer.Api.csproj" />
+    <ProjectReference Include="..\..\Access\Kmg.Lumini.Access.Api\Kmg.Lumini.Access.Api.csproj" />
+    <ProjectReference Include="..\..\Platform\Kmg.Lumini.Platform.Bff\Kmg.Lumini.Platform.Bff.csproj" />
+    <ProjectReference Include="..\..\Quant\Kmg.Lumini.Quant.Bff\Kmg.Lumini.Quant.Bff.csproj" />
+    <ProjectReference Include="..\..\LeadGen\Kmg.Lumini.LeadGen.Bff\Kmg.Lumini.LeadGen.Bff.csproj" />
+    <ProjectReference Include="..\..\Notifications\Kmg.Lumini.Notifications.Api\Kmg.Lumini.Notifications.Api.csproj" />
+    <ProjectReference Include="..\..\LeadGenSearch\Kmg.Lumini.LeadGenSearch.Api\Kmg.Lumini.LeadGenSearch.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.4.2" />
+    <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="13.4.2" />
+    <PackageReference Include="Aspire.Hosting.Valkey" Version="13.4.2" />
+
+    <!-- Pin transitive MessagePack past the vulnerable 2.5.192 (GHSA-hv8m-jj95-wg3x); stay on the 2.5.x line for Aspire compatibility. -->
+    <PackageReference Include="MessagePack" Version="2.5.302" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UserSecretsId>3e695e82-b698-41be-a12e-ef855c7809a7</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

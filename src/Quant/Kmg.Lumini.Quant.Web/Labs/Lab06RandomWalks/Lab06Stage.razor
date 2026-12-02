@@ -1,0 +1,73 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB06's stage (spec Q-022, Page and island, Stage module; DEC-140): all three charts - the
+   paths chart, then "Positions at step k" and "Time above 0" under it, side by side from a 768 px
+   viewport (the position chart left) and stacked below. Until the stage module draws, they are the
+   inline SVG of Lab06StageSvg; once the module is loaded the island also renders the canvas in the
+   same box, hidden, and the module's first draw sets data-stage-live on the box (data-lab-stage),
+   which hides the SVG and shows the canvas, which draws all three (layout v9, kind 6). Either is
+   described by the readouts' summary (A11Y-05); one legend (Lab06StageLegend) after all three
+   charts names every mark in three groups, never by colour alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab06Text, so the
+   module holds no copy of its own (spec Q-022, Canvas words): the three charts' axis titles and the
+   two headings, "Showing 200 of {0} paths", the two counters, "Step {0} of {1}" (templates whose
+   {0} and {1} the module fills with plain()), "arcsine (large k)", "The arcsine curve applies only
+   at p = 0.5.", "No steps yet.", the DEC-54 caption (the paths chart only) and the stage tag's
+   templates (preview wide and narrow, updating). The legend starts under the paths chart's left
+   edge: its y title's line, its y labels' column and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab06StageSvg Model="Model" DescribedBy="lab06-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab06.CanvasLabel"
+                aria-describedby="lab06-summary"
+                data-axis-x="@Text.Lab06.StageAxisX"
+                data-axis-y="@Text.Lab06.StageAxisY"
+                data-positions-axis-x="@Text.Lab06.PositionsAxisX"
+                data-positions-axis-y="@Text.Lab06.PositionsAxisY"
+                data-time-axis-x="@Text.Lab06.TimeAxisX"
+                data-time-axis-y="@Text.Lab06.TimeAxisY"
+                data-positions-heading="@Text.Lab06.PositionsHeading"
+                data-time-heading="@Text.Lab06.TimeHeading"
+                data-showing="@Text.Lab06.ShowingPathsTemplate"
+                data-counter-below="@Text.Lab06.BelowTemplate"
+                data-counter-above="@Text.Lab06.AboveTemplate"
+                data-step-of="@Text.Lab06.StepOfTemplate"
+                data-label-arcsine="@Text.Lab06.ArcsineLabel"
+                data-arcsine-only="@Text.Lab06.ArcsineOnlyAtHalf"
+                data-no-steps="@Text.Lab06.NoStepsYet"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-tag-preview-wide="@Text.Lab06.PreviewTagWide"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab06StageLegend Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab06ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The legend's left padding in rem, invariant: the paths chart's inset - its y title's line,
+    // its y labels' column (the prerendered model's widest label) and two gaps.
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Model.YTicks().Select(NumberFormat.Plain).Select(label => label.Length).DefaultIfEmpty(0).Max())
+            .ToString("0.###", CultureInfo.InvariantCulture);
+}

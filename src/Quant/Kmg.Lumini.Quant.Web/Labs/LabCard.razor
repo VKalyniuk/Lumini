@@ -1,0 +1,90 @@
+@* A catalogue card (spec Q-007, catalogue /labs; DEC-33), shared by the catalogue and the home
+   page's "Start here": one link to the lab, with a visible focus ring, holding the preview
+   (decorative, hidden from assistive technology), the h3 title, the question and the meta line
+   "Prerequisites: high-school algebra · About 10 min" as a definition list, the time's label
+   visually hidden. A preview island in Card mode renders the whole card, so the card's link
+   is inside the island and its pointer and focus events reach the preview: pointerenter and
+   pointerleave (pointer events, not mouse events) and focusin and focusout on the link go to
+   OnHover and OnFocus, plain delegates that only record the intent (spec Q-007, task 6). The
+   card renders nothing new on them (IHandleEvent below). The preview box is the stage box
+   (data-lab-stage), so a live preview's canvas replaces the SVG in it.
+   In the page's language (spec Q-059, R13): the link goes to the lab's page in the cascaded link
+   language; when that is English on an es/uk page, the link carries hreflang="en" and is no
+   enhanced navigation, and the meta line ends with the English tag (R17). The preview is
+   decorative, not page copy (DEC-442): on an es/uk page its English text is marked lang="en" (R18). *@
+@implements IHandleEvent
+
+<a href="@SitePaths.For(LinkLanguage, Entry.Path)"
+   hreflang="@(EnglishOnly ? QuantLanguage.En.Code : null)"
+   data-enhance-nav="@(EnglishOnly ? "false" : null)"
+   @onpointerenter="() => OnHover?.Invoke(true)"
+   @onpointerleave="() => OnHover?.Invoke(false)"
+   @onfocusin="() => OnFocus?.Invoke(true)"
+   @onfocusout="() => OnFocus?.Invoke(false)"
+   class="flex h-full flex-col overflow-hidden rounded-panel border border-border bg-surface text-text
+          hover:border-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory">
+    <div aria-hidden="true" data-lab-stage lang="@(Text.Language == QuantLanguage.En ? null : QuantLanguage.En.Code)" class="border-b border-border bg-bg px-panel pt-panel pb-3">
+        @* English inside the box whatever the page's language (DEC-442, R17). *@
+        <CascadingValue Value="QuantText.For(QuantLanguage.En)" IsFixed="true">
+            @Preview
+        </CascadingValue>
+    </div>
+    <div class="flex flex-1 flex-col gap-2 px-panel pt-3 pb-panel">
+        <h3 class="text-lead font-strong tracking-heading">@Text.Catalogue.Title(Entry.Id)</h3>
+        <p class="text-body text-text-muted">@Text.Catalogue.Question(Entry.Id)</p>
+        <dl class="mt-auto text-label text-text-muted">
+            <div class="inline">
+                <dt class="inline">@(Text.Catalogue.PrerequisitesLabel + ": ")</dt>
+                <dd class="inline">@Text.Catalogue.Prerequisites(Entry.Id)</dd>
+            </div>
+            <div class="inline">
+                <dt class="sr-only">@Text.Catalogue.EstimatedTimeLabel</dt>
+                <dd class="inline"><span aria-hidden="true">@SiteText.Separator</span>@Text.Catalogue.Time(Entry.Minutes)</dd>
+            </div>
+            @if (EnglishOnly)
+            {
+                <div class="inline">
+                    <dt class="sr-only">@Text.Site.Language</dt>
+                    <dd class="inline"><span aria-hidden="true">@SiteText.Separator</span>@Text.Site.EnglishTag</dd>
+                </div>
+            }
+        </dl>
+    </div>
+</a>
+
+@code {
+    /// <summary>The lab the card links to and describes.</summary>
+    [Parameter, EditorRequired]
+    public LabEntry Entry { get; set; } = null!;
+
+    /// <summary>The island's text, cascaded by <c>LabPreview</c> (spec Q-059, R13).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>
+    /// The language the card's link goes to, cascaded by <c>LabPreview</c>: the language the lab's
+    /// page is offered in (spec Q-059, R13); the page's own when none is cascaded.
+    /// </summary>
+    [CascadingParameter(Name = LabPreview.LinkLanguageName)]
+    public QuantLanguage? LinkLanguageValue { get; set; }
+
+    /// <summary>The lab's preview, drawn above the title.</summary>
+    [Parameter]
+    public RenderFragment? Preview { get; set; }
+
+    /// <summary>The pointer entered (true) or left (false) the card.</summary>
+    [Parameter]
+    public Action<bool>? OnHover { get; set; }
+
+    /// <summary>The card's link received (true) or lost (false) focus.</summary>
+    [Parameter]
+    public Action<bool>? OnFocus { get; set; }
+
+    private QuantLanguage LinkLanguage => LinkLanguageValue ?? Text.Language;
+
+    // The link leaves the page's language when the lab's page is not offered in it (R17).
+    private bool EnglishOnly => LinkLanguage != Text.Language;
+
+    // An event only records the intent; nothing on the card changes, so it does not render.
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg) => callback.InvokeAsync(arg);
+}

@@ -1,0 +1,89 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB08's stage (spec Q-029, Page and island, Stage module; DEC-218..220): the paths chart, then
+   the distribution of Sₜ under it at full width, then - with the increments on - "Shocks Z" and
+   "Moments of Wₜ" side by side from a 768 px viewport (the shocks left) and stacked below. Until
+   the stage module draws, they are the inline SVG of Lab08StageSvg; once the module is loaded the
+   island also renders the canvas in the same box, hidden, and the module's first draw sets
+   data-stage-live on the box (data-lab-stage), which hides the SVG and shows the canvas, which
+   draws them all (layout v9, kind 8). Either is described by the readouts' summary (A11Y-05); one
+   legend (Lab08StageLegend) after every chart names every mark in groups, never by colour alone;
+   its twins entry and its increments group follow the drawn model (ShowLegend), refreshed alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab08Text, so the
+   module holds no copy of its own - exactly the list above measureBrownian in lab-stage/kinds/brownian.js: the
+   axis titles of the four charts and the three headings, the distribution's caption, "Showing 200
+   of {0} paths" (templates whose {0}, {1} and {2} the module fills), the GBM caption, the DEC-54
+   caption, the two counters, "No steps yet.", the labels "N(0, 1)", "Var(Wₜ)", "t" and "mean of
+   Wₜ", and the stage tag's templates (preview wide and narrow, updating). The legend starts under
+   the paths chart's left edge: its y title's line, the y labels' column the paths and the
+   distribution share and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab08StageSvg Model="Model" DescribedBy="lab08-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab08.CanvasLabel"
+                aria-describedby="lab08-summary"
+                data-axis-x="@Text.Lab08.PathsAxisX"
+                data-axis-y="@Text.Lab08.PathsAxisY"
+                data-distribution-axis-x="@Text.Lab08.DistributionAxisX"
+                data-distribution-axis-y="@Text.Lab08.DistributionAxisY"
+                data-distribution-heading="@Text.Lab08.DistributionHeading"
+                data-distribution-caption="@Text.Lab08.DistributionCaptionTemplate"
+                data-increments-axis-x="@Text.Lab08.IncrementsAxisX"
+                data-increments-axis-y="@Text.Lab08.IncrementsAxisY"
+                data-increments-heading="@Text.Lab08.IncrementsHeading"
+                data-moments-axis-x="@Text.Lab08.MomentsAxisX"
+                data-moments-axis-y="@Text.Lab08.MomentsAxisY"
+                data-moments-heading="@Text.Lab08.MomentsHeading"
+                data-showing="@Text.Lab08.ShowingPathsTemplate"
+                data-gbm-undefined="@Text.Lab08.GbmUndefinedCaption"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-counter-below="@Text.Lab08.BelowTemplate"
+                data-counter-above="@Text.Lab08.AboveTemplate"
+                data-no-steps="@Text.Lab08.NoStepsYet"
+                data-label-normal="@Lab08Text.StandardNormalLabel"
+                data-label-variance="@Lab08Text.VarianceLineLabel"
+                data-label-t="@Lab08Text.VarianceTheoryLabel"
+                data-label-mean="@Text.Lab08.MeanLineLabel"
+                data-tag-preview-wide="@Text.Lab08.PreviewTagWide"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab08StageLegend @ref="_legend" Inset="@LegendInset" ShowsGbm="Model.HasGbmTwins" ShowsIncrements="Model.HasIncrements" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab08StageLegend? _legend;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab08ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The legend's left padding in rem, invariant: the paths chart's inset - its y title's line,
+    // the y labels' column it shares with the distribution (the prerendered model's widest label)
+    // and two gaps, added end labels included (DS-20).
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab08StageSvg.YLabelChars(Model)).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Shows or hides the legend's twins entry and increments group as the drawn model has them, by
+    /// rendering the legend alone, without the island or this stage (spec Q-009, rule 22).
+    /// </summary>
+    public void ShowLegend(bool gbm, bool increments) => _legend?.Show(gbm, increments);
+}

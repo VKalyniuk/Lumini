@@ -1,0 +1,344 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@implements ILabStage
+@implements IAsyncDisposable
+
+@* LAB01's preview (spec Q-007, Preview island; DEC-32, DEC-33), inside a LabPreview island. It
+   opens a session from the entry's HeroQuery (the defaults, seed 3f9a01c2) and runs it to the
+   end: the prerender - and the page without script - shows the Completed state as inline SVG.
+
+   Hero: the full stage under the text alternative, a display only (no panel, readouts, seed
+   chip or scrubber), then the Pause/Play button - disabled until the stage is live - and the
+   "Open this in the lab" link to the shown state, live without script (t = 5 000 when
+   Completed, PreviewPolicy.HeroLinkQuery).
+   Card: the whole LabCard, with the Compact stage as its preview.
+
+   Interactive: after the first render the stage module is imported, which renders the canvas
+   in the stage box (data-lab-stage) beside the SVG, and the next render registers this preview
+   as an ILabStage and starts it - Hero WhenVisible, Card Compact | WhenVisible; never Keyboard,
+   never URL writes, never Share. Each frame asks PreviewPolicy first, then Lab01StageFrame: a
+   forced draw takes the policy's transition, and the stage runs while either asks for it. A
+   card claims CardPreviewSlot.Shared while it plays (invalidating the previous owner, which
+   then returns to its still) and releases it when it stops and on disposal. The card's
+   pointer and focus events only record the intent and invalidate; the policy decides on the
+   next frame. The hero's button and link re-render only when the playback state or the
+   button's action changes. If the module cannot load or start, the SVG stays and the button
+   stays disabled. *@
+
+@if (Mode == PreviewMode.Card)
+{
+    <LabCard Entry="Entry" OnHover="Hover" OnFocus="Focus">
+        <Preview>
+            <Lab01StageSvg Model="_model" Compact="true" HideWhenLive="true" />
+            @if (_moduleLoaded)
+            {
+                <canvas id="@_canvasId" class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+            }
+        </Preview>
+    </LabCard>
+}
+else
+{
+    <figure data-lab-preview="hero" class="m-0 flex min-w-0 flex-col gap-3">
+        @* The text alternative names the whole display; the drawing inside - the SVG, then the
+           canvas - is presentational. *@
+        <div role="img" aria-label="@Text.Home.HeroAlternative" data-lab-stage
+             class="rounded-panel border border-border bg-surface px-3 pt-4 pb-3">
+            <Lab01StageSvg Model="_model" HideWhenLive="true" />
+            @if (_moduleLoaded)
+            {
+                <canvas id="@_canvasId"
+                        data-axis-x="@Text.Lab01Chart.AxisX"
+                        data-axis-density="@Text.Lab01Chart.AxisYDensity"
+                        data-axis-frequency="@Text.Lab01Chart.AxisYFrequency"
+                        data-axis-mass="@Text.Lab01Chart.AxisYProbabilityMass"
+                        class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+            }
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <button type="button" disabled="@(!_stageLive)" @onclick="Toggle" class="@ButtonClass">@Text.Home.HeroControlLabel(_control)</button>
+            @* To the lab's page in the cascaded link language: on an es/uk page with the lab offered in
+               English only, the English URL with hreflang="en", no enhanced navigation and the
+               English tag (spec Q-059, R13, R17). *@
+            <a href="@_href"
+               hreflang="@(EnglishOnly ? QuantLanguage.En.Code : null)"
+               data-enhance-nav="@(EnglishOnly ? "false" : null)"
+               class="rounded-control text-label font-strong text-text underline-offset-4 hover:underline
+                      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory">
+                @(Text.Home.OpenInLab)@if (EnglishOnly)
+                {
+                    <span class="font-regular text-text-muted">@(" " + Text.Site.EnglishTag)</span>
+                }<span aria-hidden="true"> &rarr;</span>
+            </a>
+        </div>
+    </figure>
+}
+
+@code {
+    private const string ButtonClass =
+        "inline-flex items-center rounded-control border border-control-boundary bg-surface px-3 py-1.5 text-label text-text "
+        + "hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // Canvas ids, unique among the previews on a page (islands share one runtime).
+    private static int _lastCanvas;
+
+    private Lab01Session _session = null!;
+    private Lab01ChartModel _model = null!;
+    private Lab01StageFrame _frame = null!;
+    private PreviewPolicy _policy = null!;
+    private string _canvasId = string.Empty;
+    private string _href = string.Empty;
+
+    private bool _moduleLoaded;
+    private bool _stageLive;
+    private bool _startFailed;
+    private int _stageId;
+
+    // The transition of the policy's forced draw in the current frame; null takes the step's own.
+    private Transition? _forcedTransition;
+
+    // What the hero's button and link show: from the playback state and the button's action.
+    private PlaybackState _shownState;
+    private HeroControl _control = HeroControl.Play;
+
+    /// <summary>LAB01's catalogue entry.</summary>
+    [Parameter, EditorRequired]
+    public LabEntry Entry { get; set; } = null!;
+
+    /// <summary>The hero or a catalogue card.</summary>
+    [Parameter]
+    public PreviewMode Mode { get; set; }
+
+    /// <summary>The island's text, cascaded by LabPreview (spec Q-059, R13).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>
+    /// The language the hero's link goes to, cascaded by LabPreview: the language LAB01's page is
+    /// offered in (spec Q-059, R13); the page's own when none is cascaded.
+    /// </summary>
+    [CascadingParameter(Name = LabPreview.LinkLanguageName)]
+    public QuantLanguage? LinkLanguage { get; set; }
+
+    private bool IsCard => Mode == PreviewMode.Card;
+
+    // The hero's link leaves the page's language when LAB01's page is not offered in it (R17).
+    private bool EnglishOnly => (LinkLanguage ?? Text.Language) != Text.Language;
+
+    protected override void OnInitialized()
+    {
+        _session = Lab01Session.Open(Text, Entry.HeroQuery);
+        _session.Playback.RunToEnd();
+        _model = Lab01ChartModel.From(_session.Snapshot, _session.Parameters.YAxis);
+        _frame = new Lab01StageFrame(_session);
+        _policy = new PreviewPolicy(Mode, _session.Playback);
+        _canvasId = "lab-preview-canvas-" + Interlocked.Increment(ref _lastCanvas).ToString(CultureInfo.InvariantCulture);
+
+        // A Completed still that has not played: "Play animation", t = 5 000.
+        _shownState = _session.Playback.State;
+        _control = _policy.HeroControl;
+        _href = HeroHref();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RendererInfo.IsInteractive || !OperatingSystem.IsBrowser() || _startFailed)
+        {
+            return;
+        }
+
+        if (!_moduleLoaded)
+        {
+            if (!firstRender)
+            {
+                return;
+            }
+
+            try
+            {
+                await LabStageInterop.ImportAsync();
+                _moduleLoaded = true;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _startFailed = true;
+            }
+
+            StateHasChanged();
+            return;
+        }
+
+        if (_stageId != 0)
+        {
+            return;
+        }
+
+        // The canvas is rendered: start the stage on it.
+        var flags = IsCard ? StageStartFlags.Compact | StageStartFlags.WhenVisible : StageStartFlags.WhenVisible;
+        _stageId = LabStageRegistry.Shared.Register(this);
+        try
+        {
+            LabStageInterop.Start(_stageId, _canvasId, (int)flags);
+            _stageLive = true;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LabStageRegistry.Shared.Unregister(_stageId);
+            _stageId = 0;
+            _startFailed = true;
+        }
+
+        if (!IsCard)
+        {
+            StateHasChanged();
+        }
+    }
+
+    /// <inheritdoc />
+    public bool Frame(double timestampMs, StageEnvironment environment)
+    {
+        try
+        {
+            var slot = CardPreviewSlot.Shared;
+            var owns = !IsCard || slot.Owns(_stageId);
+            var decision = _policy.Frame(timestampMs, environment, owns);
+            if (IsCard)
+            {
+                if (decision.NeedsSlot && !owns)
+                {
+                    if (slot.Claim(_stageId) is { } previous)
+                    {
+                        Invalidate(previous);
+                    }
+                }
+                else if (!decision.NeedsSlot)
+                {
+                    slot.Release(_stageId);
+                }
+            }
+
+            _forcedTransition = null;
+            if (decision.Draw)
+            {
+                _frame.RequestDraw();
+                _forcedTransition = decision.Transition;
+            }
+
+            var step = _frame.Step(timestampMs, environment, Draw);
+            if (!IsCard)
+            {
+                SyncHeroControls(render: true);
+            }
+
+            return decision.KeepRunning || step.KeepRunning;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The module stops this stage on the rethrown error; the button goes back to disabled.
+            CardPreviewSlot.Shared.Release(_stageId);
+            _stageLive = false;
+            _ = InvokeAsync(StateHasChanged);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool Shortcut(string key, string focusKind) => false;
+
+    /// <inheritdoc />
+    public bool SliderKey(string parameterId, string key) => false;
+
+    /// <inheritdoc />
+    public bool SliderKeyEnd(string parameterId) => false;
+
+    public ValueTask DisposeAsync()
+    {
+        if (_stageId != 0)
+        {
+            var id = _stageId;
+            _stageId = 0;
+            _stageLive = false;
+            LabStageRegistry.Shared.Unregister(id);
+            CardPreviewSlot.Shared.Release(id);
+            if (OperatingSystem.IsBrowser())
+            {
+                try
+                {
+                    LabStageInterop.Stop(id);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // The page is going away; the module may be gone with it.
+                }
+            }
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    // The hero's Pause/Play/Replay button.
+    private void Toggle()
+    {
+        if (!_stageLive)
+        {
+            return;
+        }
+
+        _policy.Toggle();
+        SyncHeroControls(render: false);
+        Invalidate(_stageId);
+    }
+
+    // A card's pointer and focus intent: recorded, and the policy decides on the next frame.
+    private void Hover(bool over)
+    {
+        _policy.Hover(over);
+        Invalidate(_stageId);
+    }
+
+    private void Focus(bool focused)
+    {
+        _policy.Focus(focused);
+        Invalidate(_stageId);
+    }
+
+    // The button's label and the link's href follow a change of the playback state or of what
+    // the button does; nothing else re-renders the hero.
+    private void SyncHeroControls(bool render)
+    {
+        var state = _session.Playback.State;
+        var control = _policy.HeroControl;
+        if (state == _shownState && control == _control)
+        {
+            return;
+        }
+
+        _shownState = state;
+        _control = control;
+        _href = HeroHref();
+        if (render)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private string HeroHref() =>
+        SitePaths.For(LinkLanguage ?? Text.Language, Entry.Path + "?" + PreviewPolicy.HeroLinkQuery(_session));
+
+    private void Draw(ReadOnlySpan<double> geometry, ReadOnlySpan<int> layout, Transition transition)
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.Draw(_stageId, geometry, layout, (int)(_forcedTransition ?? transition));
+        }
+    }
+
+    private static void Invalidate(int stageId)
+    {
+        if (stageId != 0 && OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.Invalidate(stageId);
+        }
+    }
+}

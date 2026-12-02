@@ -1,0 +1,414 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB03's two charts as inline SVG (spec Q-014, Stage module, rules 3, 6 and 7; DEC-70, DEC-72,
+   DEC-73), drawn from a Lab03ChartModel: the histogram of means, the primary stage, on an
+   800 x 400 viewBox, and 1.5rem under it the smaller Source chart on an 800 x 200 viewBox with its
+   own axes and titles. It matches the stage module's means kind (lab-stage/kinds/means.js, layout v4 kind 3),
+   which takes over on the canvas.
+
+   Each full-form plot sits on the dot grid (ChartDotGrid, spec Q-056), faded under the
+   histogram's bars; none when compact. Histogram: one filled rect per bar at the bar's explicit edges
+   (density, in the empirical role, as LAB01's) - a bar of height 0 draws nothing, so the DEC-54
+   model and prefix 0 show no bars -; the normal overlay as the dashed theory curve; axes and tick
+   marks at the model's XTicks() (every integer under Z, round ticks on the raw axis), each
+   unlabelled axis end added as a tick mark and label, never a grid line (the model's *LabelTicks,
+   spec Q-045, A1, A2, A4). The DEC-54
+   model (HasCaption) draws the caption centred over this plot only. Source chart: theory only,
+   LAB01's encoding (DEC-72) - a pdf as the dashed theory curve, a pmf as outlined markers - with
+   mu as a solid 1px theory line behind them (spec Q-014, open question 14). The data are clipped
+   to each plot inflated by 3 units (the module's PlotClipPx).
+
+   As LAB02's (Lab02StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback; strokes
+   do not scale with the drawing. Chart text is never in the viewBox (DEC-40): the y title
+   (ChartYTitle: over the plot and x-tick rows, out of the row flow, spec Q-025 DEC-190), the y
+   tick labels in a column reserved in ch, the x tick labels and the x title are HTML around the
+   plot, each label placed by a percentage and thinned without script by container queries
+   (ChartTickBands.StageBands). Both charts share one y label column, as wide as the widest y label
+   of either, end labels included (Lab03ChartModel.YLabelChars), and one y title column, the wider of the two, so their x axes
+   line up. Each chart's wrapper is an
+   image (role img) described by the readouts' summary (DescribedBy). The strings are built once
+   per model reference (spec Q-012).
+
+   Compact is a card preview's stage (as the module's compact means stage): the histogram plot
+   alone, with its bars, overlay and axes, no text, no caption and no Source chart. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @F(Height)"
+         role="img"
+         aria-label="@HistogramLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @HistogramPlot(ClipId("histogram"))
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @Chart(HistogramLabel, Text.Lab03.HistogramAxisY, Text.Lab03.HistogramAxisX(Model.Show), Height, _histogramX, _histogramY, HistogramPlot(ClipId("histogram")), Model.Caption(Text.Lab), "histogram")
+        @if (Model.HasSource)
+        {
+            @Chart(SourceLabel, Text.Lab03.SourceAxisY(Model.IsDiscrete), Text.Lab03.SourceAxisX, SourceHeight, _sourceX, _sourceY, SourcePlot(ClipId("source")), null, "source", Lab03ChartModel.SourceMinPlotRem)
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab03ChartModel.ViewBoxWidth;
+    private const double Height = Lab03ChartModel.ViewBoxHeight;
+    private const double SourceHeight = Lab03ChartModel.SourceViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // A caption centred over a plot: the DEC-54 empty state's style, as LAB02's.
+    private const string MessageClass = "max-w-md rounded-control bg-surface/85 px-2 py-1 text-label text-text-muted";
+
+    private static readonly string WidthText = F(Width);
+
+    private AxisText _histogramX = AxisText.Empty;
+    private AxisText _histogramY = AxisText.Empty;
+    private AxisText _sourceX = AxisText.Empty;
+    private AxisText _sourceY = AxisText.Empty;
+    private IReadOnlyList<double> _histogramYGrid = [];
+    private IReadOnlyList<double> _sourceYGrid = [];
+    private int _yChars;
+    private string _yTitleLines = string.Empty;
+    private BarRect[] _bars = [];
+    private string _fade = string.Empty;
+    private string _overlay = string.Empty;
+    private string _sourceCurve = string.Empty;
+    private (string X, string Y)[] _sourceMarkers = [];
+    private string? _sourceMeanX;
+    private Lab03ChartModel? _builtFor;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab03ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the histogram alone, with no text and no Source chart.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab03</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab03";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    // The accessible names (spec Q-014, Accessible names): the main chart's by the view, the
+    // Source chart's by the source's kind.
+    private string HistogramLabel => Text.Lab03.HistogramChartLabel(Model.Show);
+
+    private string SourceLabel => Text.Lab03.SourceChartLabel(Model.IsDiscrete);
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        var model = Model;
+
+        // A bar of height 0 (prefix 0, the DEC-54 model) draws nothing.
+        var bars = model.Bars
+            .Where(bar => bar.Height > 0 && double.IsFinite(bar.Height) && double.IsFinite(bar.X0) && double.IsFinite(bar.X1))
+            .Select(bar =>
+            {
+                var x0 = Clamp(model.ViewX(bar.X0));
+                var x1 = Clamp(model.ViewX(bar.X1));
+                var top = Clamp(model.ViewY(bar.Height));
+                return (X: x0, Y: top, Width: Math.Max(0, x1 - x0), Height: Math.Max(0, Height - top));
+            })
+            .ToArray();
+        _bars = bars.Select(bar => new BarRect(F(bar.X), F(bar.Y), F(bar.Width), F(bar.Height))).ToArray();
+
+        // The grid fades under the bars the canvas fades (spec Q-056, rule 7).
+        _fade = ChartDotGrid.FadePath(bars.Where(bar => bar.Height > 0));
+        _overlay = Points(model.Overlay, point => model.ViewX(point.X), point => model.ViewY(point.Y));
+
+        if (model.HasSource)
+        {
+            _sourceCurve = model.IsDiscrete
+                ? string.Empty
+                : Points(model.SourcePoints, point => model.SourceViewX(point.X), point => model.SourceViewY(point.Y));
+            _sourceMarkers = model.IsDiscrete
+                ? model.SourcePoints
+                    .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+                    .Select(point => (F(Clamp(model.SourceViewX(point.X))), F(Clamp(model.SourceViewY(point.Y)))))
+                    .ToArray()
+                : [];
+            _sourceMeanX = double.IsFinite(model.SourceMean) && model.SourceMean >= model.SourceXMin && model.SourceMean <= model.SourceXMax
+                ? F(model.SourceViewX(model.SourceMean))
+                : null;
+        }
+        else
+        {
+            _sourceCurve = string.Empty;
+            _sourceMarkers = [];
+            _sourceMeanX = null;
+        }
+
+        // Grid lines stand at the grid ticks; tick marks and labels at the label ticks, which add
+        // each unlabelled axis end (spec Q-045, A1, A2; A4's support values on a discrete axis).
+        _histogramYGrid = model.YTicks();
+        _sourceYGrid = model.SourceYTicks();
+        if (Compact)
+        {
+            _histogramX = AxisText.TicksOnly(model.XTicks());
+            _histogramY = AxisText.TicksOnly(_histogramYGrid);
+            return;
+        }
+
+        var y = Lab02StageSvg.AxisLabels.Of(_histogramYGrid, model.YLabelTicks(), count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(model.XTicks(), model.XLabelTicks(), count: false);
+        var sourceY = Lab02StageSvg.AxisLabels.Of(_sourceYGrid, model.SourceYLabelTicks(), count: false);
+        var sourceX = Lab02StageSvg.AxisLabels.Of(model.SourceXTicks(), model.SourceXLabelTicks(), count: false);
+
+        // One gutter for both charts, sized by the widest y label of either, added ends included
+        // (as the module's layout).
+        _yChars = model.YLabelChars();
+        _histogramY = AxisText.ForY(y, tick => model.ViewY(tick), Height, _yChars);
+        _histogramX = AxisText.ForX(x, tick => model.ViewX(tick), _yChars);
+        _sourceY = AxisText.ForY(sourceY, tick => model.SourceViewY(tick), SourceHeight, _yChars);
+        _sourceX = AxisText.ForX(sourceX, tick => model.SourceViewX(tick), _yChars);
+
+        // One y title column for both charts too, the wider of the two, each stepped by its own
+        // chart's span (DEC-190), so the x axes still line up.
+        var yLabelRem = _yChars * Lab01ChartModel.CharRem;
+        var histogramLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab03.HistogramAxisY), yLabelRem, Height / Width);
+        _yTitleLines = model.HasSource
+            ? ChartYTitle.Widest(
+                histogramLines,
+                ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab03.SourceAxisY(model.IsDiscrete)), yLabelRem, SourceHeight / Width, minPlotRem: Lab03ChartModel.SourceMinPlotRem))
+            : histogramLines;
+    }
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // One full-form chart (DEC-40): the image wrapper with the HTML text around the plot SVG, and a
+    // caption over the plot. chart names it in data-chart.
+    private RenderFragment Chart(
+        string label,
+        string yTitle,
+        string xTitle,
+        double height,
+        AxisText x,
+        AxisText y,
+        RenderFragment plot,
+        string? caption,
+        string chart,
+        double minPlotRem = 0) => __builder =>
+    {
+        <div role="img"
+             aria-label="@label"
+             aria-describedby="@DescribedBy"
+             data-chart="@chart"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-1 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                <div class="relative col-start-2 row-start-1 font-mono text-xs text-text-muted" style="width:@(_yChars)ch">
+                    @for (var i = 0; i < y.Labels.Count; i++)
+                    {
+                        <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @y.Classes[i]" style="top:@(F(y.Positions[i]))%">@y.Labels[i]</span>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-1">
+                    <ChartDotGrid />
+                    @if (minPlotRem > 0)
+                    {
+                        // At least SourceMinPlotRem (3rem) tall, stretched when the width alone is
+                        // too short, as LAB04's stack (spec Q-025, open question 24).
+                        <svg viewBox="0 0 @WidthText @F(height)" preserveAspectRatio="none" overflow="visible" class="relative block h-auto min-h-[3rem] w-full overflow-visible">
+                            @plot
+                        </svg>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 @WidthText @F(height)" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                            @plot
+                        </svg>
+                    }
+                    @if (caption is not null)
+                    {
+                        <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center">
+                            <p data-caption class="@MessageClass">@caption</p>
+                        </div>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-2 mt-2 h-4 font-mono text-xs text-text-muted">
+                    @for (var i = 0; i < x.Labels.Count; i++)
+                    {
+                        <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @x.Classes[i]" style="left:@(F(x.Positions[i]))%">@x.Labels[i]</span>
+                    }
+                </div>
+
+                <span class="col-start-3 row-start-3 text-center text-label text-text">@xTitle</span>
+            </div>
+        </div>
+    };
+
+    private RenderFragment HistogramPlot(string clipId) => @<text>
+        @Clip(clipId, Height)
+
+        <g clip-path="url(#@clipId)">
+            @if (!Compact && _fade.Length > 0)
+            {
+                <path data-grid-fade d="@_fade" class="@ChartDotGrid.FadeClass" />
+            }
+
+            @foreach (var bar in _bars)
+            {
+                <rect data-bar x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                      stroke-width="1" vector-effect="non-scaling-stroke"
+                      class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+            }
+
+            @if (_overlay.Length > 0)
+            {
+                <polyline data-theory points="@_overlay" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+        </g>
+
+        @Axes(Height, _histogramX.Ticks, _histogramY.Ticks, tick => Model.ViewX(tick), tick => Model.ViewY(tick))
+    </text>;
+
+    private RenderFragment SourcePlot(string clipId) => @<text>
+        @Clip(clipId, SourceHeight)
+
+        <g clip-path="url(#@clipId)">
+            @if (_sourceMeanX is { } mu)
+            {
+                <line data-source-mean x1="@mu" y1="0" x2="@mu" y2="@F(SourceHeight)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+            }
+
+            @if (_sourceCurve.Length > 0)
+            {
+                <polyline data-source points="@_sourceCurve" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+
+            @foreach (var marker in _sourceMarkers)
+            {
+                <circle data-source cx="@marker.X" cy="@marker.Y" r="5"
+                        fill="none" stroke-width="2" vector-effect="non-scaling-stroke" class="stroke-theory [stroke-width:var(--quant-stroke-theory)]" />
+            }
+        </g>
+
+        @Axes(SourceHeight, _sourceX.Ticks, _sourceY.Ticks, tick => Model.SourceViewX(tick), tick => Model.SourceViewY(tick))
+    </text>;
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(viewX(tick));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(viewY(tick));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // Points as an SVG points list, skipping a non-finite value, each coordinate clamped.
+    private static string Points(IEnumerable<ChartPoint> points, Func<ChartPoint, double> x, Func<ChartPoint, double> y) =>
+        string.Join(' ', points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => F(Clamp(x(point))) + "," + F(Clamp(y(point)))));
+
+    private static double Clamp(double value) => Math.Clamp(value, -MaxCoordinate, MaxCoordinate);
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    // One bar's rect attributes, formatted.
+    private readonly record struct BarRect(string X, string Y, string Width, string Height);
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the plot and their visibility classes, thinned (ClearEnds, then Thin)
+    // at the floors of ChartTickBands.StageBands (spec Q-045, A5) with the plot's width in rem: the
+    // container less the y title, the shared y label column of chars characters and the gaps
+    // (Lab01ChartModel's geometry table). A compact chart has no labels: ticks only.
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText TicksOnly(IReadOnlyList<double> ticks) => new(ticks, [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, int chars)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = Lab01ChartModel.PlotWidthRem(containerRem, chars);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, int chars)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = Lab01ChartModel.PlotWidthRem(containerRem, chars) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

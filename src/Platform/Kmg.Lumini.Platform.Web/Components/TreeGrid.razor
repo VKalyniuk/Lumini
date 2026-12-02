@@ -1,0 +1,258 @@
+@typeparam TItem where TItem : class
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@*
+    Renders a TreeModel as a table - an ARIA treegrid in row mode - and forwards keys and clicks
+    to it. Every rule lives in the model, as for TreeView. Two things differ from TreeView: a row
+    is a table row, so a page can add columns; and the browser's focus follows the model's cursor
+    only while focus is already inside the table, because a list page must not take focus from
+    FocusOnNavigate when it opens.
+*@
+
+<table @ref="tableElement" role="treegrid" aria-label="@Label" class="w-full border-collapse text-left text-sm"
+       @onkeydown="OnKeyDownAsync" @onfocusin="OnFocusIn" @onfocusout="OnFocusOut">
+    <thead>
+        <tr class="border-b border-slate-200 text-slate-500">
+            @Columns
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var node in Model.Visible)
+        {
+            var current = node;
+            var isFocused = current == Model.Focused;
+
+            <tr @key="current.Key" @ref="rowElements[current.Key]"
+                role="row"
+                aria-level="@(current.Depth + 1)"
+                aria-expanded="@(current.HasChildren ? (current.IsExpanded ? "true" : "false") : null)"
+                tabindex="@(isFocused ? 0 : -1)"
+                class="cursor-pointer border-b border-slate-100 hover:bg-slate-50 focus:outline-none focus-visible:bg-slate-100"
+                @onfocus="() => OnRowFocus(current)"
+                @onclick="() => ChooseAsync(current)">
+                <td role="gridcell" class="py-2 pr-4">
+                    <div class="flex items-center gap-1" style="padding-left: @(current.Depth * 1.25)rem">
+                        @if (current.HasChildren)
+                        {
+                            <button type="button" tabindex="-1" aria-hidden="true"
+                                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-slate-200"
+                                    @onclick="() => ToggleAsync(current)" @onclick:stopPropagation="true">
+                                <svg class="h-3 w-3 transition-transform @(current.IsExpanded ? "rotate-90" : "")" viewBox="0 0 12 12" fill="currentColor">
+                                    <path d="M4 2l5 4-5 4z" />
+                                </svg>
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="h-5 w-5 shrink-0"></span>
+                        }
+
+                        <span class="min-w-0 flex-1 truncate">@FirstCellTemplate(current.Item)</span>
+
+                        @if (current.IsLoading)
+                        {
+                            <span class="shrink-0 text-xs text-slate-400">Loading...</span>
+                        }
+                        else if (current.Error is not null)
+                        {
+                            <span class="shrink-0 text-xs text-red-600">Could not load.</span>
+                        }
+                    </div>
+                </td>
+                @if (RowTemplate is not null)
+                {
+                    @RowTemplate(current)
+                }
+            </tr>
+
+            @foreach (var ancestor in MoreRowsAfter(current))
+            {
+                var owner = ancestor;
+                <tr @key="@($"more:{owner.Key}")">
+                    <td colspan="@ColumnCount" class="py-1" style="padding-left: @(1.5 + (owner.Depth + 1) * 1.25)rem">
+                        <button type="button" tabindex="-1" class="text-xs text-slate-500 hover:text-slate-900 hover:underline"
+                                @onclick="() => Model.LoadMoreAsync(owner)">
+                            Show more
+                        </button>
+                    </td>
+                </tr>
+            }
+        }
+
+        @if (Model.RootsHaveMore)
+        {
+            <tr>
+                <td colspan="@ColumnCount" class="py-1 pl-6">
+                    <button type="button" tabindex="-1" class="text-xs text-slate-500 hover:text-slate-900 hover:underline"
+                            @onclick="() => Model.LoadMoreAsync(null)">
+                        Show more
+                    </button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private readonly Dictionary<string, ElementReference> rowElements = new();
+
+    private ElementReference tableElement;
+    private TreeModel<TItem>? subscribed;
+    private IJSObjectReference? module;
+    private IJSObjectReference? keys;
+    private string? focusedKey;
+    private bool focusInside;
+
+    [Parameter, EditorRequired]
+    public TreeModel<TItem> Model { get; set; } = default!;
+
+    /// <summary>The header cells, one per column.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment Columns { get; set; } = default!;
+
+    /// <summary>The first cell's content; the indent, the expander and the loading text are drawn around it.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment<TItem> FirstCellTemplate { get; set; } = default!;
+
+    /// <summary>The cells after the first, as <c>&lt;td role="gridcell"&gt;</c> elements.</summary>
+    [Parameter]
+    public RenderFragment<TreeNode<TItem>>? RowTemplate { get; set; }
+
+    /// <summary>How many columns there are, so a "Show more" row spans them all.</summary>
+    [Parameter]
+    public int ColumnCount { get; set; } = 1;
+
+    [Parameter]
+    public EventCallback<TItem> OnChoose { get; set; }
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(subscribed, Model))
+        {
+            return;
+        }
+
+        if (subscribed is not null)
+        {
+            subscribed.Changed -= OnModelChanged;
+            subscribed.Chosen -= OnModelChosen;
+        }
+
+        Model.Changed += OnModelChanged;
+        Model.Chosen += OnModelChosen;
+        subscribed = Model;
+        focusedKey = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/navigation-keys.js");
+            keys = await module.InvokeAsync<IJSObjectReference>("preventNavigationKeys", tableElement);
+        }
+
+        // Only while the reader is in the table: opening the page leaves focus on its heading.
+        if (focusInside
+            && Model.Focused is { } focused
+            && focused.Key != focusedKey
+            && rowElements.TryGetValue(focused.Key, out var element))
+        {
+            focusedKey = focused.Key;
+            await element.FocusAsync();
+        }
+    }
+
+    // A parent with more children to load gets its "Show more" row right after the last visible
+    // row of its loaded children - which is this node when it ends that parent's run, innermost
+    // parent first.
+    private static IEnumerable<TreeNode<TItem>> MoreRowsAfter(TreeNode<TItem> node)
+    {
+        if (node.IsExpanded && node.Children.Count > 0)
+        {
+            yield break;
+        }
+
+        for (var current = node; current.Parent is { } parent && ReferenceEquals(parent.Children[^1], current); current = parent)
+        {
+            if (parent.HasMore)
+            {
+                yield return parent;
+            }
+        }
+    }
+
+    private void OnFocusIn() => focusInside = true;
+
+    // Moving between rows is a focusout followed by a focusin, so the flag is set again at once.
+    private void OnFocusOut() => focusInside = false;
+
+    private void OnRowFocus(TreeNode<TItem> node)
+    {
+        focusInside = true;
+        focusedKey = node.Key;
+        Model.Focus(node);
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        focusInside = true;
+        await Model.HandleKeyAsync(e.Key);
+    }
+
+    private async Task ToggleAsync(TreeNode<TItem> node)
+    {
+        focusInside = true;
+        Model.Focus(node);
+
+        if (node.IsExpanded)
+        {
+            Model.Collapse(node);
+        }
+        else
+        {
+            await Model.ExpandAsync(node);
+        }
+    }
+
+    private Task ChooseAsync(TreeNode<TItem> node)
+    {
+        Model.Focus(node);
+        return OnChoose.InvokeAsync(node.Item);
+    }
+
+    private void OnModelChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnModelChosen(TItem item) => InvokeAsync(() => OnChoose.InvokeAsync(item));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (subscribed is not null)
+        {
+            subscribed.Changed -= OnModelChanged;
+            subscribed.Chosen -= OnModelChosen;
+        }
+
+        try
+        {
+            if (keys is not null)
+            {
+                await keys.InvokeVoidAsync("dispose");
+                await keys.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away, and its listeners with it.
+        }
+    }
+}

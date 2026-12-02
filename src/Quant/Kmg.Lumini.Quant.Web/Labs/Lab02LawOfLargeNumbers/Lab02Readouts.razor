@@ -1,0 +1,454 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB02's readouts (spec Q-011, Readouts; DEC-48, DEC-45, DEC-54) and the stage's text
+   alternative (A11Y-05): a summary sentence both charts are described by, then at the current k
+   Observations k / n; the running mean x̄ₖ of sequence 1 beside E[X]; the error |x̄ₖ − E[X]| of
+   sequence 1; the standard error σ/√k; the share of sequences inside the closed band against
+   "≈ 0.95". Four significant digits in tabular figures; an undefined value shows "—" with its
+   reason on hover and focus (Lab02ReadoutRoll.Reason) - at k = 0, under Cauchy ("Undefined - LLN
+   does not apply."), and in the DEC-54 state, where the draw-dependent readouts give "Too many
+   draws to compute in advance." (the prerender) or "Computing…" (live, until the first complete
+   frame) while Observations, E[X] and σ/√k keep their values.
+
+   As LAB01's (Lab01Readouts): the island hands each new state over with Update or UpdatePending
+   (never by rendering), the numbers roll on a discrete change (Lab02ReadoutRoll) and the island
+   ticks this component alone while they do; a rolling number is hidden from assistive technology
+   and its final value read instead. A provisional value (DEC-45) is muted after "≈"; every
+   markable readout keeps its "≈" in place, hidden while final, so nothing shifts when a mark comes
+   or goes. The polite live region holds what ReadoutAnnouncer hands out.
+
+   Below 768 px, with script, a compact strip - Observations k / n, x̄ₖ | E[X], |x̄ₖ − E[X]| | σ/√k
+   (product-owner) - stands first and the summary and the table hide behind "All readouts", as
+   LAB01's (02 §2.3); the stage's aria-describedby still names the summary while it is hidden.
+
+   A pair stands side by side only where the card is wide enough for the widest value the format
+   can produce in both columns, and stacks elsewhere - decided by the card's width, never by the
+   value shown (DEC-55; the container queries in app.css, quant-readouts), as LAB01's. *@
+
+<section aria-labelledby="lab02-readouts-heading"
+         class="quant-readouts rounded-panel border border-border bg-panel p-panel [grid-area:readouts]">
+    <div class="flex items-center justify-between gap-3">
+        <h2 id="lab02-readouts-heading" class="text-label font-strong tracking-label case-label text-text">@Text.Lab.ReadoutsHeading</h2>
+        <button type="button"
+                aria-expanded="@(_allShown ? "true" : "false")"
+                aria-controls="lab02-readouts-all"
+                disabled="@(!RendererInfo.IsInteractive)"
+                @onclick="() => _allShown = !_allShown"
+                class="hidden items-center gap-1 rounded-control px-1.5 py-0.5 text-label text-text-muted hover:text-text
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                       disabled:cursor-not-allowed disabled:opacity-60 max-md:[[data-motion]_&]:inline-flex">
+            @Text.Lab.AllReadouts
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"
+                 class="@(_allShown ? "rotate-180" : null)"
+                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6" />
+            </svg>
+        </button>
+    </div>
+
+    @* The compact strip, phones only (product-owner; 02 §2.3, as LAB01): Observations k / n,
+       x̄ₖ | E[X], |x̄ₖ − E[X]| | σ/√k - empirical then theory, as the full card; the share inside
+       the band stays in the full card. *@
+    <dl class="relative mt-2 hidden flex-wrap gap-x-5 gap-y-1 max-md:[[data-motion]_&]:flex">
+        <div class="flex items-baseline gap-2">
+            <dt class="text-caption tracking-label case-label text-text-muted">@StripName(Lab02Readout.Progress, Text.Lab02.Observations, Text.Lab02.ObservationsTooltip, caseless: false)</dt>
+            <dd class="font-mono text-label text-text">
+                @Rolled(Lab02Readout.Progress, k => NumberFormat.Progress(Whole(k), _parameters.Observations))
+            </dd>
+        </div>
+        <div class="flex items-baseline gap-2">
+            <dt class="text-caption tracking-label case-label text-text-muted">@StripName(Lab02Readout.RunningMean, Lab02Text.StripMean, Pair(Text.Lab02.RunningMeanTooltip, Text.Lab02.MeanTooltip))</dt>
+            <dd class="font-mono text-label text-text">
+                @Inline(Lab02Readout.RunningMean) <span class="text-text-muted">|</span> @Inline(Lab02Readout.Mean)
+            </dd>
+        </div>
+        <div class="flex items-baseline gap-2">
+            <dt class="text-caption tracking-label case-label text-text-muted">@StripName(Lab02Readout.Error, Lab02Text.StripError, Pair(Text.Lab02.ErrorTooltip, Text.Lab02.StandardErrorTooltip))</dt>
+            <dd class="font-mono text-label text-text">
+                @Inline(Lab02Readout.Error) <span class="text-text-muted">|</span> @Inline(Lab02Readout.StandardError)
+            </dd>
+        </div>
+    </dl>
+
+    @* The full readouts: on a phone, with script, behind "All readouts"; everywhere else shown. *@
+    <div id="lab02-readouts-all" class="@(_allShown ? null : "max-md:[[data-motion]_&]:hidden")">
+    <p id="lab02-summary" class="mt-1 text-caption text-text-muted">
+        @Text.Lab02.ChartSummary(_parameters.Distribution, _progress, _parameters.Observations, _parameters.Sequences, _parameters.ShowBand, SummarySigma(), _errorMessage)
+    </p>
+
+    <p class="mt-3 flex items-baseline justify-between gap-3">
+        @Name(Lab02Readout.Progress, Text.Lab02.Observations, Text.Lab02.ObservationsTooltip)
+        <span data-readout="progress" class="font-mono text-label text-text">
+            @Rolled(Lab02Readout.Progress, k => NumberFormat.Progress(Whole(k), _parameters.Observations))
+        </span>
+    </p>
+
+    <table class="quant-readouts-table mt-3 w-full border-collapse text-left">
+        <thead>
+            <tr class="text-caption tracking-label case-label text-text-muted">
+                <th scope="col" class="pb-1 font-regular">
+                    <span class="inline-block w-3 border-t-2 border-highlight align-middle" aria-hidden="true"></span>
+                    @Text.Lab02.LegendHighlight
+                </th>
+                <th scope="col" class="pb-1 font-regular">
+                    <span class="inline-block w-3 border-t-(length:--quant-stroke-line) border-dashed border-theory align-middle" aria-hidden="true"></span>
+                    @Text.Lab.TheoryColumn
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr class="quant-readout-pair border-t border-border">
+                <td class="min-w-0 align-top">
+                    @Name(Lab02Readout.RunningMean, Text.Lab02.RunningMean, Text.Lab02.RunningMeanTooltip)
+                    @Value(Lab02Readout.RunningMean)
+                </td>
+                <td class="min-w-0 align-top">
+                    @Name(Lab02Readout.Mean, Text.Lab02.Mean, Text.Lab02.MeanTooltip, end: true)
+                    @Value(Lab02Readout.Mean)
+                </td>
+            </tr>
+            <tr class="quant-readout-pair border-t border-border">
+                <td class="min-w-0 align-top">
+                    @Name(Lab02Readout.Error, Text.Lab02.Error, Text.Lab02.ErrorTooltip)
+                    @Value(Lab02Readout.Error)
+                </td>
+                <td class="min-w-0 align-top">
+                    @Name(Lab02Readout.StandardError, Text.Lab02.StandardError, Text.Lab02.StandardErrorTooltip, end: true)
+                    @Value(Lab02Readout.StandardError)
+                </td>
+            </tr>
+            <tr class="quant-readout-pair border-t border-border">
+                <td class="min-w-0 align-top">
+                    @Name(Lab02Readout.InsideBandShare, Text.Lab02.InsideBand, Text.Lab02.InsideBandTooltip)
+                    @Value(Lab02Readout.InsideBandShare)
+                </td>
+                <td class="min-w-0 align-top">
+                    <span class="block text-caption text-text-muted">&nbsp;</span>
+                    @* The share's reference (F16; DEC-185): "≈ 0.95", or "—" with its reason when
+                       the theory mean is undefined (Cauchy: no band). *@
+                    <span data-readout="insidebandtarget" class="block font-mono text-readout-compact font-readout text-text-muted md:text-readout">@if (_roll.InsideBandTargetReason is { } targetReason)
+                        {
+                            <LabTip Id="lab02-readout-tip-insidebandtarget" Text="@NumberFormat.Undefined" Tip="@targetReason"
+                                    TriggerClass="relative font-mono" TipClass="right-0 w-48" />
+                        }
+                        else
+                        {
+                            @Lab02Text.InsideBandTarget
+                        }</span>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    </div>
+
+    <LabLiveRegion @ref="_liveRegion" />
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab02Parameters _parameters = null!;
+    private int _progress;
+    private Lab02Snapshot? _lastSnapshotParameter;
+    private (Lab02Parameters Parameters, int Progress, bool Computing)? _lastPendingParameter;
+
+    // What Update or UpdatePending showed last: a render of the island that hands the same state
+    // over as parameters changes nothing (and cuts no roll short).
+    private Lab02Snapshot? _snapshot;
+    private (Lab02Parameters Parameters, int Progress, bool Computing)? _pending;
+    private Lab02ReadoutRoll _roll = null!;
+    private double _nowMs;
+    private bool _rolling;
+    private LabLiveRegion? _liveRegion;
+
+    // Set by Update, UpdatePending and Tick, cleared by any render of the readouts
+    // (OnAfterRender): Flush renders once per frame only what is owed (spec Q-012, rule 2).
+    private bool _dirty;
+    private bool _allShown;
+    private Lab02Parameters? _sigmaFor;
+    private double _sigma;
+
+    // The Error chart's message of the model drawn last, for the summary (DEC-397).
+    private Lab02ErrorMessage _errorMessage;
+
+    /// <summary>The snapshot shown first, and after the island re-opens from a new query; null in the DEC-54 state.</summary>
+    [Parameter]
+    public Lab02Snapshot? Snapshot { get; set; }
+
+    /// <summary>The parameters the snapshot was computed for, or of the DEC-54 state.</summary>
+    [Parameter, EditorRequired]
+    public Lab02Parameters Parameters { get; set; } = null!;
+
+    /// <summary>The progress k of the DEC-54 state (with no snapshot).</summary>
+    [Parameter]
+    public int Progress { get; set; }
+
+    /// <summary>True for the live DEC-54 state before the first complete frame ("Computing…").</summary>
+    [Parameter]
+    public bool Computing { get; set; }
+
+    /// <summary>
+    /// The Error chart's message of the island's chart model, for the summary (DEC-397); taken
+    /// with a new snapshot or DEC-54 state, as the parameters are. Live, <see cref="ShowErrorMessage"/>
+    /// hands it over from each draw.
+    /// </summary>
+    [Parameter]
+    public Lab02ErrorMessage ErrorMessage { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The parameters from the island's render are the ones Update already showed, unless the
+        // island re-opened from a new query: then show them at once.
+        if (Snapshot is { } snapshot)
+        {
+            if (ReferenceEquals(snapshot, _lastSnapshotParameter))
+            {
+                return;
+            }
+
+            _lastSnapshotParameter = snapshot;
+            _lastPendingParameter = null;
+            if (ReferenceEquals(snapshot, _snapshot))
+            {
+                return;
+            }
+
+            _snapshot = snapshot;
+            _pending = null;
+            _parameters = Parameters;
+            _progress = snapshot.Progress;
+            _errorMessage = ErrorMessage;
+            _roll = new Lab02ReadoutRoll(snapshot, Text.Lab);
+        }
+        else
+        {
+            var pending = (Parameters, Progress, Computing);
+            if (_lastPendingParameter is { } last && last.Parameters == pending.Parameters
+                && last.Progress == pending.Progress && last.Computing == pending.Computing)
+            {
+                return;
+            }
+
+            _lastPendingParameter = pending;
+            _lastSnapshotParameter = null;
+            if (_pending is { } shown && shown.Parameters == pending.Parameters
+                && shown.Progress == pending.Progress && shown.Computing == pending.Computing)
+            {
+                return;
+            }
+
+            _pending = pending;
+            _snapshot = null;
+            _parameters = Parameters;
+            _progress = Progress;
+            _errorMessage = ErrorMessage;
+            _roll = Lab02ReadoutRoll.AboveLevel(Parameters, Progress, Text.Lab, Computing);
+        }
+
+        _rolling = false;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="snapshot"/> from frame <paramref name="timestampMs"/> on, rolling as
+    /// <paramref name="change"/> and <paramref name="reducedMotion"/> allow, without rendering the
+    /// island again; the island's <see cref="Flush"/> renders it. True while the numbers roll: the
+    /// island then calls <see cref="Tick"/> each frame.
+    /// </summary>
+    public bool Update(Lab02Snapshot snapshot, Lab02Parameters parameters, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(parameters);
+        _snapshot = snapshot;
+        _pending = null;
+        _parameters = parameters;
+        _progress = snapshot.Progress;
+        _roll.Set(snapshot, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Shows the DEC-54 state of <paramref name="parameters"/> at <paramref name="progress"/>
+    /// ("Computing…" when <paramref name="computing"/>), as <see cref="Update"/>.
+    /// </summary>
+    public bool UpdatePending(Lab02Parameters parameters, int progress, bool computing, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        _snapshot = null;
+        _pending = (parameters, progress, computing);
+        _parameters = parameters;
+        _progress = progress;
+        _roll.SetAboveLevel(parameters, progress, computing, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// One frame of a roll: moves the numbers to <paramref name="timestampMs"/>, for the island's
+    /// <see cref="Flush"/> to render. True while it still rolls.
+    /// </summary>
+    public bool Tick(double timestampMs)
+    {
+        if (!_rolling || timestampMs <= _nowMs)
+        {
+            return _rolling;
+        }
+
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="text"/> into the polite live region (A11Y-06), rendering only the
+    /// region, never the readouts.
+    /// </summary>
+    public void Announce(string text) => _liveRegion?.Announce(text);
+
+    /// <summary>
+    /// Takes the Error chart's message of the model just drawn, so the summary names what the chart
+    /// shows (DEC-397); a change is rendered by the next <see cref="Flush"/>.
+    /// </summary>
+    public void ShowErrorMessage(Lab02ErrorMessage message)
+    {
+        if (message != _errorMessage)
+        {
+            _errorMessage = message;
+            _dirty = true;
+        }
+    }
+
+    /// <summary>
+    /// Renders the readouts once if an <see cref="Update"/>, <see cref="UpdatePending"/> or
+    /// <see cref="Tick"/> since their last render is owed (spec Q-012, rule 2): the island calls it
+    /// once at the end of each frame.
+    /// </summary>
+    public void Flush()
+    {
+        if (_dirty)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender) => _dirty = false;
+
+    private bool Moved(double timestampMs)
+    {
+        _nowMs = timestampMs;
+        _rolling = _roll.IsRolling(timestampMs);
+        _dirty = true;
+        return _rolling;
+    }
+
+    // A strip number: its value with an inline "≈" (its width reserved, hidden while final), or
+    // "—" with its reason on hover and focus, under an id of its own ("-strip"), its tooltip
+    // spanning the strip (positioned by the strip, not by the number).
+    private RenderFragment Inline(Lab02Readout readout) => __builder =>
+    {
+        var markable = Lab02ReadoutRoll.CanBeProvisional(readout);
+        if (_roll.Target(readout) is not null)
+        {
+            var provisional = _roll.IsProvisional(readout);
+            <span class="whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">@if (markable)
+                {
+                    <span class="@(provisional ? null : "invisible")">≈</span>
+                }@Rolled(readout, value => NumberFormat.Real(value), value => NumberFormat.RealSpoken(value, Text.Lab02.Powers))</span>
+        }
+        else
+        {
+            var id = TooltipId(readout) + "-strip";
+            if (markable)
+            {
+                <span class="invisible">≈</span>
+            }
+            <LabTip Id="@id" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                    TriggerClass="font-mono" TipClass="left-0 right-0" />
+        }
+    };
+
+    // σ of the shown parameters for the chart summary (NaN under Cauchy), once per parameters
+    // reference: the readouts render each frame of a roll (spec Q-027, DEC-205).
+    private double SummarySigma()
+    {
+        if (!ReferenceEquals(_parameters, _sigmaFor))
+        {
+            var sigma = Lab02Theory.For(_parameters).StandardDeviation;
+            _sigma = sigma.IsDefined ? sigma.Value : double.NaN;
+            _sigmaFor = _parameters;
+        }
+
+        return _sigma;
+    }
+
+    private static long Whole(double value) =>(long)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    private static string TooltipId(Lab02Readout readout) => "lab02-readout-tip-" + readout.ToString().ToLowerInvariant();
+
+    private static string NameTipId(Lab02Readout readout) => "lab02-name-tip-" + readout.ToString().ToLowerInvariant();
+
+    // A readout's name, focusable, with its tooltip on hover, focus and tap (LabTip; DEC-186);
+    // its id follows the readout it names (key). In the theory column (end) the tooltip aligns
+    // to the cell's right edge, so it stays inside the readouts in the page's right column.
+    private RenderFragment Name(Lab02Readout key, string name, string tooltip, bool end = false) => __builder =>
+    {
+        <LabTip Id="@NameTipId(key)" Text="@name" Tip="@tooltip"
+                TriggerClass="relative block text-caption text-text-muted normal-case"
+                TipClass="@(end ? "right-0 w-56" : "left-0 w-56")" />
+    };
+
+    // A phone strip name (review UX-2, DEC-186): a LabTip under the id of the name it leads with
+    // (key, a pair's sample side) and "-strip". A single value's name carries the full card's tip;
+    // a sample | theory pair's carries both, sample first, joined by a space (Pair). No
+    // "relative", so its tooltip spans the strip (positioned by the strip's dl, not by the name).
+    // A symbol name keeps its case (caseless).
+    private RenderFragment StripName(Lab02Readout key, string name, string tooltip, bool caseless = true) => __builder =>
+    {
+        <LabTip Id="@(NameTipId(key) + "-strip")" Text="@name" Tip="@tooltip"
+                TriggerClass="@(caseless ? "normal-case" : null)" TipClass="left-0 right-0" />
+    };
+
+    private static string Pair(string sampleTip, string theoryTip) => sampleTip + " " + theoryTip;
+
+    // A number as the roll shows it now; while it rolls, the shown value is hidden from
+    // assistive technology and the final value is read instead. A spoken form that differs from
+    // the shown text (E notation, DEC-57) is read the same way: the text is hidden and the
+    // spoken form is read.
+    private RenderFragment Rolled(Lab02Readout readout, Func<double, string> format, Func<double, string>? spoken = null) => __builder =>
+    {
+        var target = _roll.Target(readout) ?? double.NaN;
+        var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+        var read = (spoken ?? format)(target);
+        var text = format(shown);
+        if (shown.Equals(target) && text == read)
+        {
+            @text
+        }
+        else
+        {
+            <span aria-hidden="true">@text</span>
+            <span class="sr-only">@read</span>
+        }
+    };
+
+    // A large readout: its number, or "—" that shows its reason on hover and focus and is
+    // described by it; a markable readout's "≈" hangs left of the number (DEC-45, UX-41).
+    private RenderFragment Value(Lab02Readout readout) => __builder =>
+    {
+        var name = readout.ToString().ToLowerInvariant();
+        <span data-readout="@name" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.Target(readout) is not null)
+            {
+                var provisional = _roll.IsProvisional(readout);
+                <span class="relative whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">@if (Lab02ReadoutRoll.CanBeProvisional(readout))
+                    {
+                        <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+                    }@Rolled(readout, value => NumberFormat.Real(value), value => NumberFormat.RealSpoken(value, Text.Lab02.Powers))</span>
+            }
+            else
+            {
+                <LabTip Id="@TooltipId(readout)" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                        TriggerClass="relative font-mono" TipClass="left-0 w-48" />
+            }
+        </span>
+    };
+}

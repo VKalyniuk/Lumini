@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The sources another service's authorization gate asks on a cache miss, backed by Access
+    (spec 026). Kept out of Access.Sdk so a consumer that only calls Access gains no ASP.NET or
+    Application dependency.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.Access.Sdk\Kmg.Lumini.Access.Sdk.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Application\Kmg.Lumini.BuildingBlocks.Application.csproj" />
+  </ItemGroup>
+
+  <!-- ForwardCallerTokenHandler reads the inbound request, which is ASP.NET's. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.Access.Sdk.Gate.UnitTests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

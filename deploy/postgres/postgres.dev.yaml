@@ -1,0 +1,66 @@
+# Dev-grade single-instance PostgreSQL for the self-hosted k3s `dev` environment,
+# backed by k3s's default local-path storage provisioner. Single replica, node-
+# local storage — fine for one node, not HA.
+#
+# Deployed by the "Bootstrap dev" pipeline (pipelines/bootstrap-dev.yml), which
+# first creates the `postgres` Secret from the secrets-dev variable group, then applies
+# this file. The Secret is deliberately NOT in this file so no password is
+# committed. To apply manually instead, create the Secret first (see
+# docs/Selfhosted/01-K3s-Deployment.md §3), then:
+#   kubectl apply -f deploy/postgres/postgres.dev.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: lumini-dev
+spec:
+  clusterIP: None            # headless — stable DNS: postgres.lumini-dev.svc
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: lumini-dev
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17
+          envFrom:
+            - secretRef:
+                name: postgres     # POSTGRES_USER/PASSWORD/DB — created by the bootstrap pipeline
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "lumini"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi

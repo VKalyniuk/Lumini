@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.9" PrivateAssets="all" />
+    <ProjectReference Include="..\..\Access\Kmg.Lumini.Access.Sdk\Kmg.Lumini.Access.Sdk.csproj" />
+    <ProjectReference Include="..\..\LeadGenSearch\Kmg.Lumini.LeadGenSearch.Sdk\Kmg.Lumini.LeadGenSearch.Sdk.csproj" />
+  </ItemGroup>
+
+  <!-- Keep Node/Tailwind sources out of compilation and publish output. -->
+  <ItemGroup>
+    <Content Remove="package.json;package-lock.json;Styles/**" />
+    <None Include="package.json;Styles/**" />
+    <Compile Remove="node_modules/**" />
+    <Content Remove="node_modules/**" />
+    <None Remove="node_modules/**" />
+  </ItemGroup>
+
+  <!-- Restore npm packages only when package.json changes. -->
+  <Target Name="NpmInstall" BeforeTargets="TailwindCss" Inputs="package.json" Outputs="node_modules/.install-stamp">
+    <Exec Command="npm install" WorkingDirectory="$(MSBuildProjectDirectory)" />
+    <Touch Files="node_modules/.install-stamp" AlwaysCreate="true" />
+  </Target>
+
+  <!-- Build Tailwind CSS before static web assets are resolved. -->
+  <Target Name="TailwindCss" BeforeTargets="ResolveStaticWebAssetsInputs;Compile">
+    <Exec Command="npm run build:css" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+
+</Project>

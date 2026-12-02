@@ -1,0 +1,57 @@
+@page "/labs"
+@using Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.Web.Text
+@attribute [PageText(typeof(SiteText), typeof(CatalogueText))]
+
+@* The catalogue (spec Q-007, catalogue /labs; DEC-33). Static SSR: the heading and intro, then
+   one h2 group per group that has a built lab (LabCatalogue.Groups), each a list of cards - a
+   preview island in Card mode per lab - and after the last group the roadmap line. In the
+   request's language (spec Q-059, R12): each island gets the page's language and the language
+   its lab page is offered in, so a card to a lab offered in English only links there with the
+   English tag (R13, R17). *@
+
+<PageTitle>@Text.Catalogue.PageTitle</PageTitle>
+<HeadContent>
+    <meta name="description" content="@Text.Catalogue.Description" />
+</HeadContent>
+
+<div class="flex flex-col gap-12">
+    <header>
+        <h1 class="text-title font-title tracking-title">@Text.Catalogue.Heading</h1>
+        <p class="mt-4 max-w-prose text-lead text-text-muted">@Text.Catalogue.Intro</p>
+    </header>
+
+    @foreach (var group in LabCatalogue.Groups)
+    {
+        var headingId = "labs-group-" + group.ToString().ToLowerInvariant();
+        <section @key="group" aria-labelledby="@headingId">
+            <h2 id="@headingId" class="text-heading font-strong tracking-heading">@Text.Catalogue.GroupLabel(group)</h2>
+            <ul class="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach (var entry in LabCatalogue.InGroup(group))
+                {
+                    <li @key="entry.Id">
+                        <LabPreview LabId="@entry.Id"
+                                    Mode="PreviewMode.Card"
+                                    Language="@Page.Language.Code"
+                                    LinkLanguage="@Page.LinkLanguage(entry.Path).Code" />
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <p class="text-body">
+        <SiteLink Path="@SitePaths.RoadmapPath"
+                  Class="rounded-control text-text underline underline-offset-4 hover:text-text-muted
+                  focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory">@Text.Site.RoadmapLine</SiteLink>
+    </p>
+</div>
+
+@code {
+    // The request's language, from App (spec Q-059, R12).
+    [CascadingParameter]
+    private PageLanguage Page { get; set; } = null!;
+
+    // The page's text, in the request's language.
+    private QuantText Text => Page.Text;
+}

@@ -1,0 +1,45 @@
+# Quant BFF - dev overlay (spec Q-004). image.repository/image.tag are injected by the
+# pipeline (--set). The file name is fixed: the deploy template reads
+# deploy/values/<release>-dev.yaml, and the release is "quant".
+# See docs/Selfhosted/01-K3s-Deployment.md section 4.2.
+replicaCount: 1
+
+# The only way in. The Service keeps the chart default (ClusterIP); Traefik (k3s ships it,
+# and it already holds :80 and :443 on the node) routes by Host and terminates TLS in front
+# of the pod. Quant gets a host of its own rather than a path under Platform's, so its pages
+# sit at the root of their own origin (DEC-18).
+#
+# The host is a working name for dev only (DEC-18, O-03): it binds nothing about the public
+# product name or domain, which the launch spec decides. It needs an internal-DNS A record
+# pointing at the node's private address (the same as vkalyniukkuber.sharpminds.com),
+# created by hand outside this repository; Helm installs the Ingress without it, only a
+# browser cannot reach the host until it exists. A single-label sibling of Platform's host,
+# not a subdomain of it, so a *.sharpminds.com certificate would cover both.
+#
+# No secretName, so Traefik serves its own self-signed default certificate, at the price of
+# a browser warning on first visit. Acceptable here because Quant carries no password, no
+# bearer and no cookie; a trusted certificate comes with the public launch.
+ingress:
+  enabled: true
+  className: traefik
+  host: quant-vkalyniukkuber.sharpminds.com
+  path: /
+  tls:
+    enabled: true
+    secretName: ""
+
+# managementPort is left at the chart default (8081): /health and /alive answer only inside
+# the pod, where the kubelet probes them; through the ingress they answer 404.
+#
+# No Services__* and no CallerToken__*: Quant calls no backend service and holds no token.
+# It mounts one Secret, quant-cache (spec 030's Bootstrap DEV run creates it): the cache user
+# that may GET its application's context and nothing else (spec Q-058). The chart's secretRef
+# is not optional, so this deploys only where that Bootstrap DEV run has been done.
+envFromSecrets:
+  - quant-cache
+
+env:
+  ASPNETCORE_ENVIRONMENT: Dev   # a deployed environment, NOT ASP.NET's "Development":
+                                # keeps the Blazor WASM debugging proxy
+                                # (UseWebAssemblyDebugging in Program.cs) off a
+                                # reachable pod.

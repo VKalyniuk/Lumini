@@ -1,0 +1,108 @@
+{
+  "comment": "Copy this file out of the repository for a real report; never commit a filled report. Outcome is one of Pass, Fail, Not run, Not applicable (a reason is then required for every value but Pass). Evidence names what was observed on this commit (a link or a path), never a credential, raw provider body or personal contact. Every case here starts as Not run: this template records no result.",
+  "commit": "<full sha of the tested commit>",
+  "environment": {
+    "label": "<fixture | pilot environment name, no secrets>",
+    "scenario": "<baseline | synthetic-enabled | both | none>",
+    "containerRuntime": "<name and version>",
+    "dotnetSdk": "<version>",
+    "node": "<version>",
+    "configuration": "<non-secret switches, limits and deadlines in force>"
+  },
+  "capturedAt": "<UTC time, ISO 8601>",
+  "operator": "<who ran it>",
+  "cases": [
+    {
+      "id": "Pilot_SetupAndRevision_AreExplicitAndReproducible",
+      "tier": "unit",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_SyntheticHost_PreservesRealPipelineWithoutExternalSourceCalls",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_ActualSessionAndScope_EnforcePermissionsAcrossServices",
+      "tier": "browser",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_ExactProxyAndUnknownMethods_DoNotReturnSpaSuccess",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_SearchOutcomesAndRerun_PreserveReferencesWithoutReplay",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_LeadSaveTriageAndRemoval_RespectOwningContracts",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_ConcurrentDuplicateSaves_LeaveOneActiveLead",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_QuotaPreviewAndConcurrentReservations_PreserveAtomicLimits",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_RetentionAndOrganizationDeletion_RemoveOwnedDataOnly",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_ConditionalFeatures_RequireEvidenceOrVerifiedDisabledFallback",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_RealEnvironment_EnforcesTlsRoutingDeadlinesAndEgress",
+      "tier": "deployment",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_MissingEvidenceOrOpenCountry_DoesNotClaimLaunchReadiness",
+      "tier": "deployment",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    },
+    {
+      "id": "Pilot_Cleanup_DeletesOnlyRecordedDisposableResources",
+      "tier": "database",
+      "outcome": "Not run",
+      "evidence": "",
+      "reason": "Not executed on this commit."
+    }
+  ],
+  "cleanupOutstanding": []
+}

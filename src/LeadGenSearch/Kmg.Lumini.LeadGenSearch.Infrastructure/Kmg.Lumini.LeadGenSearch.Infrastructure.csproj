@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.LeadGenSearch.Application\Kmg.Lumini.LeadGenSearch.Application.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Infrastructure\Kmg.Lumini.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Access\Kmg.Lumini.Access.Sdk.Gate\Kmg.Lumini.Access.Sdk.Gate.csproj" />
+  </ItemGroup>
+
+  <!-- The Places client's registration takes off the resilience handler ServiceDefaults adds: a
+       retry would bill twice (spec LG-005, rule 5). The version ServiceDefaults uses. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.7.0" />
+  </ItemGroup>
+
+  <!-- Social discovery adds a metrics View that drops the looked-up host (spec LG-041, rule 2).
+       The version ServiceDefaults' OpenTelemetry.Extensions.Hosting brings. -->
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry" Version="1.16.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.LeadGenSearch.Infrastructure.UnitTests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

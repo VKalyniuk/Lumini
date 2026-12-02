@@ -1,0 +1,960 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* LAB07's three charts as inline SVG (spec Q-024, Stage module, The square, The convergence chart,
+   The spread chart, rules 3 and 7; DEC-165, DEC-166, DEC-172, DEC-173), drawn from a
+   Lab07ChartModel built once per model reference (Q-012): the unit square, the stage, then
+   "Convergence" and "Spread of replicates" under it - side by side (convergence left) at a
+   viewport of 768 px and up through Tailwind md:, stacked at full width below (flex flex-col gap-6
+   md:grid md:grid-cols-2), the viewport switch the module's wideQuery makes, never the stage width.
+   It matches the stage module's Monte Carlo kind (lab-stage/kinds/monte-carlo.js, layout v9 kind 7), which takes
+   over on the canvas.
+
+   The square (400 x 400 viewBox units; from md: half the width of the column's plot area, the 1:1
+   plot of side ViewBoxHeight · scale the module's measure gives; below it the column's full
+   width, on the small pair's shared y label column, as wide as the convergence plot under it -
+   review UI-3): the area under the quarter circle lightly
+   filled in the theory role at --quant-band-fill-alpha; under hit or miss past the dot limit the
+   density raster; the dots; the quarter circle x² + y² = 1 dashed theory (under mean value also
+   the curve √(1 − x²) the dots sit on); the frame as a border hairline, the axes and ticks at 0
+   and 1 only; the y title "U₂" or "Height √(1 − U₁²)" by the estimator. The caption row above it,
+   its height always reserved (two lines below md:, one from it): "First 20 000 of {k} points ..."
+   past the dot limit. Every caption row runs from the chart's left edge across its full width and
+   its caption wraps in it (review UI-1), so nothing scrolls sideways at 320 px. The DEC-54
+   model (HasCaption) draws the frame and the curve with the caption centred.
+
+   Each full-form plot sits on the dot grid (ChartDotGrid, spec Q-056), the spread's faded under
+   its bars; the square's frame stays. Convergence (800 x 400): the log x axis from 1 to ConvergenceXMax with decade ticks, y [0, 4]
+   (the estimate's bound, DEC-405) with the fixed ticks; the band
+   π ± 1.96·√(v/k) as a filled polygon in the theory role at --quant-band-fill-alpha with 1px
+   full-colour theory edges (DEC-51), unclamped inside the exact plot's clip (BandClip, spec Q-045
+   L7a), so where it passes 0 or 4 its fill ends at the plot edge with no edge stroke along it; the
+   line π dashed theory, labelled "π" at its right end on the surface backing (Q-022 review UI-1:
+   text over data has a backing); the trace in the highlight role, 2px. The other data are
+   clipped to the plot inflated by 3 units (the module's PlotClipPx), so a trace value beyond the
+   axis stops at its edge. Spread (800 x 400): the 40 bars filled empirical and outlined
+   (HasSpread), the normal curve N(π, v/k) dashed theory ending at the axis, which stays inside
+   [0, 4] (L7b), the packed round x ticks, the main run's highlight triangle under the baseline
+   (clamped to the edge with a chevron), the
+   counters "◂ {n} below" / "above {n} ▸" at the bottom corners on the surface backing. Each
+   small chart has a heading row and a caption row above its plot: none for the convergence, the
+   spread's "{R} replicates at {k} points each", "No points yet." or "One replicate: the spread
+   needs at least 2.".
+
+   As LAB06's (Lab06StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and
+   the dash come from the token utilities, the presentation attributes are the plain fallback;
+   every coordinate is clamped (±1e5) so a far value stays finite. Chart text is never in a viewBox
+   (DEC-40), each tick label placed by a percentage and thinned without script by container
+   queries (ChartTickBands.StageBands, spec Q-045 A5). Every numeric axis of the small pair labels
+   both its ends (spec Q-045, A1-A3: the model's *LabelTicks through Lab02StageSvg.AxisLabels); an
+   added end gets a tick mark and its end label, never a grid line, and the spread's y labels its
+   0. Narrow, the two small plots share one y label column (the wider of
+   theirs), so their x axes line up; wide, each has its own. Each chart's wrapper is an image (role
+   img) described by the readouts' summary (DescribedBy).
+
+   Compact is a card preview's stage (DEC-169): the card's 800 x 400 box with the unit square of
+   side 400 centred in it (Lab07ChartModel.CompactSquare) - its frame, the quarter circle with its
+   fill and the dots only, with no raster, axes, labels, captions, small plots or legend.
+
+   The SVG stand-in's size (DEC-172, DEC-173): the first min(k, SvgMaxDots) dots as two paths
+   (data-dots-hit positive and data-dots-miss negative; one data-dots path, empirical, under mean
+   value) of zero-length round-cap subpaths "M{x} {y}h0" in whole thousandths of the square's side,
+   written from a static table of the 1 001 invariant texts "0".."1000" under one matrix transform
+   onto the square, a non-scaling stroke as wide as the canvas dot (MonteCarloDotPx); the raster as
+   at most 625 unit rects (the 100 x 100 cells summed into 25 x 25) with whole cell coordinates
+   from the same table under one transform, in one group per role with crisp edges, each opacity
+   0.5 x total / the largest total rounded to 0.01 from a static 101-entry table; the trace and the
+   band at Lab07ChartModel.SvgPointIndices(count, SvgMaxPoints), the spread curve at 101 of its
+   points. No dot or cell formats a number of its own, and nothing uses the current culture. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @HeightText"
+         role="img"
+         aria-label="@Text.Lab07.StageChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @SquarePlot(CompactBox, compact: true)
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @SquareChart()
+        <div class="flex flex-col gap-6 md:grid md:grid-cols-2">
+            @ConvergenceChart()
+            @SpreadChart()
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab07ChartModel.ViewBoxWidth;
+    private const double Height = Lab07ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab07ChartModel.SmallPlotViewBoxHeight;
+
+    // The square's side in viewBox units: the main plot's height, half its width (Stage module).
+    private const double Side = Lab07ChartModel.ViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The canvas dot's diameter in px (lab-stage/kinds/monte-carlo.js MonteCarloDotPx): the dots' round-cap stroke,
+    // written as text so no number is formatted.
+    private const string DotPx = "3";
+
+    // The raster's cells in the stand-in: the 100 x 100 grid summed into 25 x 25 blocks of 4 x 4.
+    private const int SvgRasterSide = 25;
+    private const int RasterBlock = Lab07ChartModel.RasterSide / SvgRasterSide;
+
+    // A cell's opacity at the fullest one (DEC-165).
+    private const double RasterOpacity = 0.5;
+
+    // The spread curve's points in the stand-in.
+    private const int SvgCurvePoints = 101;
+
+    // A caption centred over a plot: the DEC-54 empty state's style, as LAB06's.
+    private const string MessageClass = "max-w-md rounded-control bg-surface/85 px-2 py-1 text-label text-text-muted";
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SideText = F(Side);
+    private static readonly string SmallHeightText = F(SmallHeight);
+
+    // The invariant texts of the whole numbers 0..SvgDotScale: every dot and cell coordinate.
+    private static readonly string[] Units = Enumerable.Range(0, Lab07ChartModel.SvgDotScale + 1)
+        .Select(i => i.ToString(CultureInfo.InvariantCulture))
+        .ToArray();
+
+    // The invariant texts of the opacities 0, 0.01, ..., 1.
+    private static readonly string[] Opacities = Enumerable.Range(0, 101)
+        .Select(i => (i / 100.0).ToString("0.##", CultureInfo.InvariantCulture))
+        .ToArray();
+
+    // The square in the card's box (DEC-169), and on the full form's own 400 x 400 viewBox.
+    private static readonly SquareBox CompactBox = BoxOf(Lab07ChartModel.CompactSquare(Width));
+    private static readonly SquareBox FullBox = BoxOf((0, 0, Side));
+
+    private Lab07ChartModel? _builtFor;
+    private string? _dotsHit;
+    private string? _dotsMiss;
+    private string? _dotsAll;
+    private CellRect[] _cellsPositive = [];
+    private CellRect[] _cellsNegative = [];
+    private int _convergenceChars;
+    private int _spreadChars;
+    private int _smallChars;
+    private string _squareTitleLines = string.Empty;
+    private string _convergenceTitleLines = string.Empty;
+    private string _spreadTitleLines = string.Empty;
+    private string[] _squareSizers = [];
+    private string[] _spreadSizers = [];
+    private AxisText _convergenceX = AxisText.Empty;
+    private AxisText _convergenceY = AxisText.Empty;
+    private AxisText _spreadX = AxisText.Empty;
+    private AxisText _spreadY = AxisText.Empty;
+    private string _bandPolygon = string.Empty;
+    private string _bandUpper = string.Empty;
+    private string _bandLower = string.Empty;
+    private string _trace = string.Empty;
+    private string _piY = string.Empty;
+    private string _piTop = string.Empty;
+    private BarRect[] _bars = [];
+    private string _fade = string.Empty;
+    private string _curve = string.Empty;
+    private string? _markerLeft;
+    private int _markerBeyond;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab07ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the square's frame, the quarter circle and the dots alone, with no text and no small plots.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab07</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab07";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        BuildDots(Model);
+        BuildRaster(Model);
+        if (Compact)
+        {
+            return;
+        }
+
+        _squareSizers = SquareSizers(Model);
+        _spreadSizers = SpreadSizers(Model);
+        if (Model.HasSmallPlots)
+        {
+            BuildConvergence(Model);
+            BuildSpread(Model);
+            _smallChars = Math.Max(_convergenceChars, _spreadChars);
+        }
+
+        // The title columns (DEC-190), stepped at the narrow, shared y-label column, the wider, so a
+        // column widens early, never late. The square is half the wrapper's width from 768 px and
+        // full below: its span is taken at the half (Side / Width), the shorter.
+        var smallLabelRem = Math.Max(1, _smallChars) * Lab01ChartModel.CharRem;
+        _squareTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab07.SquareAxisY(Model.Estimator)), smallLabelRem, Side / Width);
+        _convergenceTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Lab07Text.ConvergenceAxisY), smallLabelRem, SmallHeight / Width);
+        _spreadTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab07.SpreadAxisY), smallLabelRem, SmallHeight / Width);
+    }
+
+    /// <summary>
+    /// The square's captions reachable in a run of <paramref name="model"/>, filled with its final
+    /// values (DEC-55, as Q-025 F21): the dot-limit caption at k = N, when N passes the limit.
+    /// </summary>
+    public string[] SquareSizers(Lab07ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return model.Points > Lab07ChartModel.DotLimit ? [Text.Lab07.SquareCaption(model.Points, model.Estimator)] : [];
+    }
+
+    /// <summary>
+    /// The spread's captions reachable in a run of <paramref name="model"/>, filled with its final
+    /// values (DEC-55, as Q-025 F21): "No points yet." at k = 0; then the one-replicate note at
+    /// R = 1, else "{R} replicates at 1 point each" and "{R} replicates at {N} points each".
+    /// </summary>
+    public string[] SpreadSizers(Lab07ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return model.Replicates == 1
+            ? [Text.Lab07.NoPointsYet, Text.Lab07.OneReplicate]
+            : [Text.Lab07.NoPointsYet, Text.Lab07.SpreadCaption(model.Replicates, 1), Text.Lab07.SpreadCaption(model.Replicates, model.Points)];
+    }
+
+    /// <summary>
+    /// The first <c>min(DotCount, SvgMaxDots)</c> dots of <paramref name="model"/> as the stand-in's
+    /// path data (DEC-172): "M{x} {y}h0" per dot in whole thousandths of the square's side, from the
+    /// static table, never a number formatted per dot. Under hit or miss the hits and the misses (a
+    /// path is null when it has no dot); under mean value every dot in <c>All</c>.
+    /// </summary>
+    public static (string? Hit, string? Miss, string? All) DotPaths(Lab07ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var count = Math.Min(model.DotCount, Lab07ChartModel.SvgMaxDots);
+        var hit = new System.Text.StringBuilder();
+        var miss = new System.Text.StringBuilder();
+        for (var d = 0; d < count; d++)
+        {
+            var dot = model.Dot(d);
+            var text = model.IsMeanValue || dot.Hit ? hit : miss;
+            text.Append('M')
+                .Append(Units[UnitIndex(Lab07ChartModel.SvgDotX(dot.X))])
+                .Append(' ')
+                .Append(Units[UnitIndex(Lab07ChartModel.SvgDotY(dot.Y))])
+                .Append("h0");
+        }
+
+        var hitText = hit.Length > 0 ? hit.ToString() : null;
+        var missText = miss.Length > 0 ? miss.ToString() : null;
+        return model.IsMeanValue ? (null, null, hitText) : (hitText, missText, null);
+    }
+
+    /// <summary>
+    /// The convergence chart's y label ticks and texts (spec Q-045, A1): the fixed ticks, both ends
+    /// included. Public for the stage's legend inset and the unit tests.
+    /// </summary>
+    public static Lab02StageSvg.AxisLabels ConvergenceYLabels(Lab07ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return Lab02StageSvg.AxisLabels.Of(Lab07ChartModel.ConvergenceYTicks, model.ConvergenceYLabelTicks(), count: false);
+    }
+
+    /// <summary>The spread's y label ticks and texts (spec Q-045, A1, A2): its round ticks above 0, the 0 and the top added as ends.</summary>
+    public static Lab02StageSvg.AxisLabels SpreadYLabels(Lab07ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return Lab02StageSvg.AxisLabels.Of(model.SpreadYTicks(), model.SpreadYLabelTicks(), count: false);
+    }
+
+    /// <summary>
+    /// The characters of the small pair's widest y label, end labels included (spec Q-045, A1): the
+    /// shared y label column's width below 768 px; 0 in a compact model.
+    /// </summary>
+    public static int SmallLabelChars(Lab07ChartModel model) =>
+        ConvergenceYLabels(model).Texts.Concat(SpreadYLabels(model).Texts)
+            .Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// The convergence chart's x and y tick labels (spec Q-056, rule 9), thinned at the plot's width
+    /// beside the small pair's shared y label column, <see cref="SmallLabelChars"/>: the column both
+    /// views draw below 768 px, so no kept label overlaps there; from 768 px, where the plot's own
+    /// column may be narrower, a label hides early, never late. Public for the unit tests.
+    /// </summary>
+    public static (AxisText X, AxisText Y) ConvergenceAxes(Lab07ChartModel model) =>
+        ConvergenceAxes(model, SmallLabelChars(model));
+
+    /// <summary>
+    /// The convergence chart's x and y tick labels thinned at the plot's width beside a y label
+    /// column of <paramref name="labelChars"/> characters. The x axis counts points k (its added end
+    /// is N, exact); y is the fixed [0, 4] (L7a, L7c).
+    /// </summary>
+    public static (AxisText X, AxisText Y) ConvergenceAxes(Lab07ChartModel model, int labelChars)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var xAxis = Lab02StageSvg.AxisLabels.Of(model.ConvergenceXTicks(), model.ConvergenceXLabelTicks(), count: true);
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, labelChars);
+        return (
+            AxisText.ForX(xAxis, tick => ConvergenceViewX(model, tick), plotWidth),
+            AxisText.ForY(ConvergenceYLabels(model), tick => ConvergenceViewY(model, tick), SmallHeight, plotWidth));
+    }
+
+    /// <summary>
+    /// The spread's x and y tick labels (spec Q-056, rule 9), thinned at the plot's width beside the
+    /// small pair's shared y label column, <see cref="SmallLabelChars"/>, as
+    /// <see cref="ConvergenceAxes(Lab07ChartModel)"/>. Public for the unit tests.
+    /// </summary>
+    public static (AxisText X, AxisText Y) SpreadAxes(Lab07ChartModel model) =>
+        SpreadAxes(model, SmallLabelChars(model));
+
+    /// <summary>The spread's x and y tick labels thinned at the plot's width beside a y label column of <paramref name="labelChars"/> characters.</summary>
+    public static (AxisText X, AxisText Y) SpreadAxes(Lab07ChartModel model, int labelChars)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var xAxis = Lab02StageSvg.AxisLabels.Of(model.SpreadXTicks(), model.SpreadXLabelTicks(), count: false);
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, labelChars);
+        return (
+            AxisText.ForX(xAxis, tick => SpreadViewX(model, tick), plotWidth),
+            AxisText.ForY(SpreadYLabels(model), tick => SpreadViewY(model, tick), SmallHeight, plotWidth));
+    }
+
+    private void BuildDots(Lab07ChartModel model) => (_dotsHit, _dotsMiss, _dotsAll) = DotPaths(model);
+
+    // The raster under hit or miss past the dot limit: the 100 x 100 cells summed into 25 x 25,
+    // one unit rect per non-empty block in the role of its majority, at 0.5 x total / the largest
+    // block total rounded to 0.01; a block that rounds to 0 is left out.
+    private void BuildRaster(Lab07ChartModel model)
+    {
+        _cellsPositive = [];
+        _cellsNegative = [];
+        if (Compact || model.IsMeanValue || model.NoData || model.RasterSize != Lab07ChartModel.RasterSide)
+        {
+            return;
+        }
+
+        var side = Lab07ChartModel.RasterSide;
+        var hits = new int[SvgRasterSide * SvgRasterSide];
+        var misses = new int[SvgRasterSide * SvgRasterSide];
+        var cellHits = model.CellHits;
+        var cellMisses = model.CellMisses;
+        for (var row = 0; row < side; row++)
+        {
+            for (var column = 0; column < side; column++)
+            {
+                var block = ((row / RasterBlock) * SvgRasterSide) + (column / RasterBlock);
+                hits[block] += cellHits[(row * side) + column];
+                misses[block] += cellMisses[(row * side) + column];
+            }
+        }
+
+        var max = 0;
+        for (var b = 0; b < hits.Length; b++)
+        {
+            max = Math.Max(max, hits[b] + misses[b]);
+        }
+
+        if (max == 0)
+        {
+            return;
+        }
+
+        var positive = new List<CellRect>();
+        var negative = new List<CellRect>();
+        for (var b = 0; b < hits.Length; b++)
+        {
+            var total = hits[b] + misses[b];
+            var opacity = (int)Math.Round(100 * RasterOpacity * total / max, MidpointRounding.AwayFromZero);
+            if (total == 0 || opacity == 0)
+            {
+                continue;
+            }
+
+            var cell = new CellRect(Units[b % SvgRasterSide], Units[b / SvgRasterSide], Opacities[opacity]);
+            (hits[b] >= misses[b] ? positive : negative).Add(cell);
+        }
+
+        _cellsPositive = positive.ToArray();
+        _cellsNegative = negative.ToArray();
+    }
+
+    private void BuildConvergence(Lab07ChartModel model)
+    {
+        _convergenceChars = ConvergenceYLabels(model).Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+        (_convergenceX, _convergenceY) = ConvergenceAxes(model);
+
+        // The band at the stand-in's indices of its log grid (DEC-173).
+        var band = model.Band;
+        var indices = Lab07ChartModel.SvgPointIndices(band.Count, Lab07ChartModel.SvgMaxPoints);
+        var upper = new ChartPoint[indices.Count];
+        var lower = new ChartPoint[indices.Count];
+        for (var q = 0; q < indices.Count; q++)
+        {
+            var point = band[indices[q]];
+            upper[q] = new ChartPoint(point.X, model.Pi + point.Y);
+            lower[q] = new ChartPoint(point.X, model.Pi - point.Y);
+        }
+
+        _bandUpper = Points(upper, point => ConvergenceViewX(model, point.X), point => ConvergenceViewY(model, point.Y));
+        _bandLower = Points(lower, point => ConvergenceViewX(model, point.X), point => ConvergenceViewY(model, point.Y));
+        _bandPolygon = indices.Count == 0
+            ? string.Empty
+            : _bandUpper + " " + Points(Enumerable.Reverse(lower), point => ConvergenceViewX(model, point.X), point => ConvergenceViewY(model, point.Y));
+
+        // The trace at the stand-in's indices of its points (DEC-173).
+        var trace = model.Trace;
+        var traceIndices = Lab07ChartModel.SvgPointIndices(trace.Count, Lab07ChartModel.SvgMaxPoints);
+        _trace = Points(traceIndices.Select(i => trace[i]), point => ConvergenceViewX(model, point.X), point => ConvergenceViewY(model, point.Y));
+
+        var piY = Clamp(ConvergenceViewY(model, model.Pi));
+        _piY = F(piY);
+        _piTop = F(Math.Clamp(piY / SmallHeight, 0, 1) * 100);
+    }
+
+    private void BuildSpread(Lab07ChartModel model)
+    {
+        _spreadChars = SpreadYLabels(model).Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+        (_spreadX, _spreadY) = SpreadAxes(model);
+
+        var bars = new List<BarRect>(Lab07ChartModel.BarCount);
+        var fade = new List<(double X, double Y, double Width, double Height)>(Lab07ChartModel.BarCount);
+        foreach (var bar in model.Bars)
+        {
+            if (!(bar.Height > 0) || !double.IsFinite(bar.Height) || !double.IsFinite(bar.X0) || !double.IsFinite(bar.X1))
+            {
+                continue;
+            }
+
+            var a = Math.Max(bar.X0, model.SpreadXMin);
+            var b = Math.Min(bar.X1, model.SpreadXMax);
+            if (!(b > a))
+            {
+                continue;
+            }
+
+            var x0 = Clamp(SpreadViewX(model, a));
+            var x1 = Clamp(SpreadViewX(model, b));
+            var top = Clamp(SpreadViewY(model, bar.Height));
+            bars.Add(new BarRect(F(x0), F(top), F(Math.Max(0, x1 - x0)), F(Math.Max(0, SmallHeight - top))));
+            if (SmallHeight - top > 0)
+            {
+                fade.Add((x0, top, Math.Max(0, x1 - x0), SmallHeight - top));
+            }
+        }
+
+        _bars = bars.ToArray();
+
+        // The grid fades under the bars the canvas fades (walksBarRects; spec Q-056, rule 7).
+        _fade = ChartDotGrid.FadePath(fade);
+
+        var curve = model.SpreadCurve;
+        var curveIndices = Lab07ChartModel.SvgPointIndices(curve.Count, SvgCurvePoints);
+        _curve = Points(curveIndices.Select(i => curve[i]), point => SpreadViewX(model, point.X), point => SpreadViewY(model, point.Y));
+
+        if (model.HasMainMarker && double.IsFinite(model.MainEstimate))
+        {
+            _markerLeft = F(SpreadViewX(model, model.MarkerX) / Width * 100);
+            _markerBeyond = model.MarkerBeyond;
+        }
+        else
+        {
+            _markerLeft = null;
+            _markerBeyond = 0;
+        }
+    }
+
+    // The convergence chart's viewBox mapping: log10(k) over [0, log10(ConvergenceXMax)] across
+    // 800, y over [0, 4] up 400.
+    private static double ConvergenceViewX(Lab07ChartModel model, double k) =>
+        Math.Log10(k) / Math.Log10(model.ConvergenceXMax) * Width;
+
+    private static double ConvergenceViewY(Lab07ChartModel model, double value) =>
+        SmallHeight - ((value - model.ConvergenceYMin) / (model.ConvergenceYMax - model.ConvergenceYMin) * SmallHeight);
+
+    // The spread chart's viewBox mapping: π̂ over the axis across 800, density over [0, YMax] up 400.
+    private static double SpreadViewX(Lab07ChartModel model, double x) =>
+        (x - model.SpreadXMin) / (model.SpreadXMax - model.SpreadXMin) * Width;
+
+    private static double SpreadViewY(Lab07ChartModel model, double density) =>
+        SmallHeight - (density / model.SpreadYMax * SmallHeight);
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // The square's full-form chart (DEC-40, DEC-165): the caption row - from the chart's left edge
+    // across its full width, the caption wrapping in it, two lines reserved narrow and one wide
+    // (md:; review UI-1) - and under it 0.25rem and half a tick row, into which the "1" y label
+    // centred on the plot's top edge reaches (review UI-4), the y title, the y labels' column (0 and 1; narrow the small pair's
+    // shared width, so the square lines up with the plots under it), the plot - narrow the
+    // column's full width, as wide as the convergence plot under it (review UI-3), wide (md:) half
+    // of it -, as tall as wide, with the DEC-54 caption over it, the x labels and title under it.
+    private RenderFragment SquareChart() => __builder =>
+    {
+        var labelChars = Math.Max(1, _smallChars).ToString(CultureInfo.InvariantCulture);
+        <div role="img"
+             aria-label="@Text.Lab07.StageChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="square"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @* One cell: the caption over the invisible sizers of every reachable caption at the run's
+                   final values, so the row keeps the tallest wrap's height through playback (DEC-55,
+                   as Q-025 F21). *@
+                <div data-square-captions class="col-span-3 col-start-1 row-start-1 mb-3 grid min-h-5 text-caption text-text-muted">
+                    @foreach (var sizer in _squareSizers)
+                    {
+                        <span data-square-sizer aria-hidden="true" class="invisible col-start-1 row-start-1">@sizer</span>
+                    }
+                    @if (Model.SquareCaption(Text.Lab07) is { } shown)
+                    {
+                        <span data-square-caption class="col-start-1 row-start-1">@shown</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab07.SquareAxisY(Model.Estimator)" Placement="col-start-1 row-start-2 row-span-2" Lines="@_squareTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab07.SquareAxisY(Model.Estimator)))" />
+
+                <div class="relative col-start-2 row-start-2 w-(--quant-ylabels) font-mono text-xs text-text-muted md:w-[1ch]"
+                     style="--quant-ylabels:@(labelChars)ch">
+                    <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs" style="top:100%">@NumberFormat.Plain(0)</span>
+                    <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs" style="top:0%">@NumberFormat.Plain(1)</span>
+                </div>
+
+                <div data-square-plot class="relative col-start-3 row-start-2 w-full md:w-1/2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @SideText @SideText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @SquarePlot(FullBox, compact: false)
+                    </svg>
+
+                    @if (Model.Caption(Text.Lab) is { } caption)
+                    {
+                        <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center">
+                            <p data-caption class="@MessageClass">@caption</p>
+                        </div>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-3 mt-2 h-4 w-full font-mono text-xs text-text-muted md:w-1/2">
+                    <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs" style="left:0%">@NumberFormat.Plain(0)</span>
+                    <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs" style="left:100%">@NumberFormat.Plain(1)</span>
+                </div>
+
+                <span class="col-start-3 row-start-4 w-full text-center text-label text-text md:w-1/2">@Lab07Text.SquareAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The square's plot in box: the area under the quarter circle, the raster, the dots, the
+    // quarter circle, the frame and - not compact - the axes with their ticks at 0 and 1.
+    private RenderFragment SquarePlot(SquareBox box, bool compact) => @<text>
+        <path data-quarter-area d="@box.Area" stroke="none" fill-opacity="0.12" class="fill-theory [fill-opacity:var(--quant-band-fill-alpha)]" />
+
+        @if (!compact && (_cellsPositive.Length > 0 || _cellsNegative.Length > 0))
+        {
+            <g data-raster transform="@box.CellTransform">
+                @if (_cellsPositive.Length > 0)
+                {
+                    <g data-raster-role="positive" shape-rendering="crispEdges" class="fill-positive">
+                        @foreach (var cell in _cellsPositive)
+                        {
+                            <rect x="@cell.X" y="@cell.Y" width="1" height="1" fill-opacity="@cell.Opacity" />
+                        }
+                    </g>
+                }
+                @if (_cellsNegative.Length > 0)
+                {
+                    <g data-raster-role="negative" shape-rendering="crispEdges" class="fill-negative">
+                        @foreach (var cell in _cellsNegative)
+                        {
+                            <rect x="@cell.X" y="@cell.Y" width="1" height="1" fill-opacity="@cell.Opacity" />
+                        }
+                    </g>
+                }
+            </g>
+        }
+
+        @if (_dotsHit is not null || _dotsMiss is not null || _dotsAll is not null)
+        {
+            <g transform="@box.DotTransform">
+                @if (_dotsAll is { } all)
+                {
+                    <path data-dots d="@all" fill="none" stroke-width="@DotPx" stroke-linecap="round" vector-effect="non-scaling-stroke" class="stroke-empirical" />
+                }
+                @if (_dotsHit is { } hit)
+                {
+                    <path data-dots-hit d="@hit" fill="none" stroke-width="@DotPx" stroke-linecap="round" vector-effect="non-scaling-stroke" class="stroke-positive" />
+                }
+                @if (_dotsMiss is { } miss)
+                {
+                    <path data-dots-miss d="@miss" fill="none" stroke-width="@DotPx" stroke-linecap="round" vector-effect="non-scaling-stroke" class="stroke-negative" />
+                }
+            </g>
+        }
+
+        <path data-quarter-circle d="@box.Circle" fill="none" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+              class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+        <rect data-square-frame x="@box.X" y="@box.Y" width="@box.SideText" height="@box.SideText" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-border" />
+
+        @if (!compact)
+        {
+            var bottom = box.Bottom;
+            <line x1="@box.X" y1="@bottom" x2="@box.Right" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+            <line x1="@box.X" y1="@box.Y" x2="@box.X" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+            @foreach (var x in new[] { box.X, box.Right })
+            {
+                <line x1="@x" y1="@bottom" x2="@x" y2="@F(Side + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+            }
+            @foreach (var y in new[] { box.Y, bottom })
+            {
+                <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="@box.X" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+            }
+        }
+    </text>;
+
+    // The convergence chart (DEC-166): the heading and the empty caption row, the y title, the y
+    // labels - narrow the shared column, wide its own (md:) -, the plot with the π label over it,
+    // the x labels and title.
+    private RenderFragment ConvergenceChart() => __builder =>
+    {
+        var clipId = ClipId("convergence");
+        <div role="img"
+             aria-label="@Text.Lab07.ConvergenceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="convergence"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab07.ConvergenceHeading</span>
+                @* Empty; from 768 px, beside the spread, it carries the spread's sizers, so the two
+                   caption rows are as tall and the plots line up. *@
+                <div data-convergence-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted" aria-hidden="true">
+                    @foreach (var sizer in _spreadSizers)
+                    {
+                        <span data-spread-sizer class="invisible col-start-1 row-start-1 hidden md:block">@sizer</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Lab07Text.ConvergenceAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_convergenceTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Lab07Text.ConvergenceAxisY))" />
+
+                @YLabels(_convergenceY, _convergenceChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+                        @BandClip(clipId + "-band", SmallHeight)
+
+                        @if (_bandPolygon.Length > 0)
+                        {
+                            <g clip-path="url(#@(clipId)-band)">
+                                <polygon data-band points="@_bandPolygon" stroke="none" fill-opacity="0.12" class="fill-theory [fill-opacity:var(--quant-band-fill-alpha)]" />
+                                <polyline data-band-edge points="@_bandUpper" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                                <polyline data-band-edge points="@_bandLower" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                            </g>
+                        }
+
+                        <g clip-path="url(#@clipId)">
+                            <line data-pi x1="0" y1="@_piY" x2="@WidthText" y2="@_piY" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                                  class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+
+                            @if (_trace.Length > 0)
+                            {
+                                <polyline data-trace points="@_trace" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-highlight [stroke-width:var(--quant-stroke-line)]" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _convergenceX.Ticks, _convergenceY.Ticks, tick => ConvergenceViewX(Model, tick), tick => ConvergenceViewY(Model, tick))
+                    </svg>
+
+                    @* The backing covers the text only (Q-022 review UI-1), as LAB06's arcsine label. *@
+                    <span data-curve-label="pi" class="absolute right-1 -mt-0.5 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory" style="top:@(_piTop)%">@Lab07Text.PiLabel</span>
+                </div>
+
+                @XLabels(_convergenceX)
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab07.ConvergenceAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The spread chart (DEC-166, DEC-171): the heading and caption rows, the y title, the y labels,
+    // the plot with the counters and the main run's triangle over it, the x labels and title.
+    private RenderFragment SpreadChart() => __builder =>
+    {
+        var clipId = ClipId("spread");
+        <div role="img"
+             aria-label="@Text.Lab07.SpreadChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="spread"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab07.SpreadHeading</span>
+                <div data-spread-captions class="col-span-3 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @foreach (var sizer in _spreadSizers)
+                    {
+                        <span data-spread-sizer aria-hidden="true" class="invisible col-start-1 row-start-1">@sizer</span>
+                    }
+                    @if (Model.SpreadCaption(Text.Lab07) is { } note)
+                    {
+                        <span data-spread-caption class="col-start-1 row-start-1">@note</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab07.SpreadAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_spreadTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab07.SpreadAxisY))" />
+
+                @YLabels(_spreadY, _spreadChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_fade.Length > 0)
+                            {
+                                <path data-grid-fade d="@_fade" class="@ChartDotGrid.FadeClass" />
+                            }
+
+                            @foreach (var bar in _bars)
+                            {
+                                <rect data-bar x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                                      stroke-width="1" vector-effect="non-scaling-stroke"
+                                      class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+                            }
+
+                            @if (_curve.Length > 0)
+                            {
+                                <polyline data-spread-curve points="@_curve" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _spreadX.Ticks, _spreadY.Ticks, tick => SpreadViewX(Model, tick), tick => SpreadViewY(Model, tick))
+                    </svg>
+
+                    @if (Model.BelowLabel(Text.Lab07) is { } below)
+                    {
+                        <span data-counter="below" class="absolute bottom-1 left-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@below</span>
+                    }
+                    @if (Model.AboveLabel(Text.Lab07) is { } above)
+                    {
+                        <span data-counter="above" class="absolute right-1 bottom-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@above</span>
+                    }
+
+                    @if (_markerLeft is { } marker)
+                    {
+                        <svg data-main-marker aria-hidden="true" focusable="false"
+                             viewBox="0 0 10 7" width="10" height="7" overflow="visible"
+                             class="absolute top-full -translate-x-1/2" style="left:@(marker)%">
+                            <polygon points="5,0 10,7 0,7" class="fill-highlight" />
+                            @if (_markerBeyond < 0)
+                            {
+                                <polyline data-marker-chevron points="-4,0.5 -7,3.5 -4,6.5" fill="none" stroke-width="1.5" class="stroke-highlight" />
+                            }
+                            else if (_markerBeyond > 0)
+                            {
+                                <polyline data-marker-chevron points="14,0.5 17,3.5 14,6.5" fill="none" stroke-width="1.5" class="stroke-highlight" />
+                            }
+                        </svg>
+                    }
+                </div>
+
+                @XLabels(_spreadX)
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Lab07Text.SpreadAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A small plot's y labels' column: narrow the pair's shared width (the wider of both label
+    // sets), so the two plots' x axes line up; wide (md:) its own.
+    private RenderFragment YLabels(AxisText axis, int ownChars) => __builder =>
+    {
+        <div class="relative col-start-2 row-start-3 w-(--quant-ylabels) font-mono text-xs text-text-muted md:w-(--quant-ylabels-wide)"
+             style="--quant-ylabels:@(_smallChars.ToString(CultureInfo.InvariantCulture))ch;--quant-ylabels-wide:@(ownChars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A small plot's x labels' row.
+    private static RenderFragment XLabels(AxisText axis) => __builder =>
+    {
+        <div class="relative col-start-3 row-start-4 mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The exact plot area of a chart of height, not inflated: the convergence band is clipped to
+    // it, so where it passes 0 or 4 nothing of it - fill or edge - shows outside the plot (spec
+    // Q-045 L7a, as LAB02's).
+    private static RenderFragment BandClip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="0" y="0" width="@WidthText" height="@F(height)" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height, at the label ticks (added ends included).
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // A dot or cell coordinate's index into Units, kept inside the table.
+    private static int UnitIndex(int units) => Math.Clamp(units, 0, Lab07ChartModel.SvgDotScale);
+
+    // The unit square at (x, y) with side, in viewBox units: its path data, transforms and edges,
+    // formatted once.
+    private static SquareBox BoxOf((double X, double Y, double Side) square)
+    {
+        var (x, y, side) = square;
+        var dot = side / Lab07ChartModel.SvgDotScale;
+        var cell = side / SvgRasterSide;
+        return new SquareBox(
+            F(x),
+            F(y),
+            F(x + side),
+            F(y + side),
+            F(side),
+            $"M{F(x)} {F(y + side)}L{F(x)} {F(y)}A{F(side)} {F(side)} 0 0 1 {F(x + side)} {F(y + side)}Z",
+            $"M{F(x)} {F(y)}A{F(side)} {F(side)} 0 0 1 {F(x + side)} {F(y + side)}",
+            $"matrix({G(dot)} 0 0 {G(dot)} {G(x)} {G(y)})",
+            $"matrix({G(cell)} 0 0 {G(cell)} {G(x)} {G(y)})");
+    }
+
+    // Points as an SVG points list, skipping a non-finite value, each coordinate clamped.
+    private static string Points(IEnumerable<ChartPoint> points, Func<ChartPoint, double> x, Func<ChartPoint, double> y) =>
+        string.Join(' ', points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => F(Clamp(x(point))) + "," + F(Clamp(y(point)))));
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    // A transform coefficient: full precision, invariant.
+    private static string G(double value) =>
+        value.ToString("R", CultureInfo.InvariantCulture);
+
+    // The unit square's place in a viewBox, formatted: its edges, side, the area under the quarter
+    // circle and the circle itself as path data, and the dots' and the cells' transforms.
+    private sealed record SquareBox(
+        string X,
+        string Y,
+        string Right,
+        string Bottom,
+        string SideText,
+        string Area,
+        string Circle,
+        string DotTransform,
+        string CellTransform);
+
+    // One raster cell's rect attributes: its whole column and row and its opacity, from the tables.
+    private readonly record struct CellRect(string X, string Y, string Opacity);
+
+    // One bar's rect attributes, formatted.
+    private readonly record struct BarRect(string X, string Y, string Width, string Height);
+
+    // The HTML tick labels of one axis: the label ticks (added ends included), their texts, their
+    // positions in percent of the plot and their visibility classes, thinned at the floors of
+    // ChartTickBands.StageBands with the plot's width in rem for a container width - ClearEnds then
+    // Thin, as LAB02's (Lab02StageSvg.AxisLabels.Visible; spec Q-045, A1, A5).
+    /// <summary>One axis's HTML tick labels: ticks, texts, positions in percent and visibility classes.</summary>
+    public sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

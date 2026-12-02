@@ -1,0 +1,143 @@
+# Trunk-based, multi-stage pipeline for the Platform service
+# (Kmg.Lumini.Platform.Bff, which hosts the Platform.Web Blazor WASM client).
+#
+# Created by Terraform (terraform/azure-devops/project) as a single pipeline
+# named "Platform". Commits to the default branch build the image ONCE, then it
+# is deployed to dev behind that ADO environment's approval gate. (Stg/prod
+# promotion stages are intentionally omitted for now.) Per-env registry model:
+# the compiled image is pushed to the environment's registry using credentials
+# from that environment's Key Vault-linked variable group (docker-registry-<env>).
+# Runtime deployment is a placeholder until the target infrastructure exists.
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    # Platform's own zone (the BFF and Web) and the shared code it compiles against,
+    # the services' SDKs included - not the rest of those services.
+    #   Platform.Bff -> Platform.Web + Host/ServiceDefaults
+    #   Platform.Web -> Access.Sdk + Customer.Sdk + Notifications.Sdk + BuildingBlocks
+    include:
+      - src/Platform/**
+      - src/BuildingBlocks/**
+      - src/Host/Kmg.Lumini.ServiceDefaults/**
+      - src/Access/Kmg.Lumini.Access.Sdk/**
+      - src/Customer/Kmg.Lumini.Customer.Sdk/**
+      - src/Notifications/Kmg.Lumini.Notifications.Sdk/**
+      - pipelines/platform.yml
+      - pipelines/steps/dotnet-test.yml
+      - pipelines/templates/container-deploy-stage.yml
+      # Deploy artifacts: the shared chart and this service's values overlay.
+      - deploy/charts/**
+      - deploy/values/platform-dev.yaml
+
+pr: none
+
+# Selfhosted agent on Sharpminds VM
+pool:
+  name: SH-Ubuntu
+
+variables:
+  - name: buildConfiguration
+    value: Release
+  - name: dotnetVersion
+    value: 10.0.x
+  - name: nodeVersion
+    value: 20.x
+  # The Bff is the composition root; building it pulls in the Web WASM client
+  # (and its Tailwind/npm build) and the referenced SDKs.
+  - name: bffProject
+    value: src/Platform/Kmg.Lumini.Platform.Bff/Kmg.Lumini.Platform.Bff.csproj
+  - name: containerRepository
+    value: lumini/platform
+  - name: imageArchive
+    value: platform.tar.gz
+  # One immutable tag for the build, reused across every environment so the exact
+  # same image is promoted.
+  - name: imageTag
+    value: $(Build.BuildId)
+
+stages:
+  - stage: Build
+    displayName: Build & package
+    jobs:
+      - job: build
+        displayName: Build, test, package image
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET SDK $(dotnetVersion)
+            inputs:
+              packageType: sdk
+              version: $(dotnetVersion)
+
+          # Node/npm is required by the Web project's MSBuild Tailwind targets
+          # (NpmInstall + TailwindCss), which run during build/publish.
+          - task: UseNode@1
+            displayName: Install Node $(nodeVersion)
+            inputs:
+              version: $(nodeVersion)
+
+          # Point DOCKER_CONFIG at a fresh empty dir so the SDK's container
+          # tooling ignores the hosted agent's ~/.docker/config.json. That file
+          # declares a credential store with no entry for mcr.microsoft.com, so
+          # the creds provider hard-fails (CONTAINER1008) instead of pulling the
+          # public base image anonymously. With no config.json present, the SDK
+          # takes its graceful "missing config -> anonymous pull" path.
+          #
+          # This MUST be set before the first dotnet command: the CLI leaves
+          # persistent MSBuild worker nodes running (node reuse), and the
+          # CreateNewImage task runs inside one. A node spawned by `dotnet build`
+          # captures its environment at startup, so DOCKER_CONFIG has to be in
+          # the environment from `dotnet restore` onward. Setting it as a job
+          # variable here (task.setvariable) propagates it to every later step.
+          - script: |
+              set -euo pipefail
+              mkdir -p "$(Agent.TempDirectory)/empty-docker-config"
+              echo "##vso[task.setvariable variable=DOCKER_CONFIG]$(Agent.TempDirectory)/empty-docker-config"
+            displayName: Use empty Docker config (anonymous base-image pull)
+
+          - script: dotnet restore $(bffProject)
+            displayName: dotnet restore
+
+          - script: dotnet build $(bffProject) -c $(buildConfiguration) --no-restore
+            displayName: dotnet build
+
+          # Platform's full test set - its own tests and every shared group's, as
+          # pipelines/test-zones.json maps the zone - on the commit that ships. The PR
+          # gate (pipelines/platform-ci.yml) may have run a narrower selection, so this
+          # catches a break between two PRs that each passed theirs. A bare `dotnet test`
+          # would take the solution and build every other service too; see the template's header.
+          - template: steps/dotnet-test.yml
+            parameters:
+              buildConfiguration: $(buildConfiguration)
+              zone: Platform
+
+          # Build the container image ONCE into a tarball (no registry, no
+          # credentials here). Each deploy stage loads this artifact and pushes
+          # it to its environment's registry. DOCKER_CONFIG (set above) keeps the
+          # base-image pull anonymous.
+          - script: |
+              set -euo pipefail
+              dotnet publish "$(bffProject)" \
+                -c "$(buildConfiguration)" \
+                /t:PublishContainer \
+                -p:ContainerRepository="$(containerRepository)" \
+                -p:ContainerImageTag="$(imageTag)" \
+                -p:ContainerArchiveOutputPath="$(Build.ArtifactStagingDirectory)/$(imageArchive)"
+            displayName: Package container image (archive)
+
+          - publish: $(Build.ArtifactStagingDirectory)/$(imageArchive)
+            artifact: container-image
+            displayName: Publish image archive
+
+  - template: templates/container-deploy-stage.yml
+    parameters:
+      stageName: DeployDev
+      displayName: Deploy to dev
+      environmentSlug: dev
+      variableGroup: docker-registry-dev
+      deployEnvironment: dev
+      releaseName: platform
+      namespace: lumini-dev
+      dependsOn: [Build]

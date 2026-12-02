@@ -1,0 +1,200 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* The parameter panel (spec Q-006, Parameters and controls; UX-10..16): the distribution as a
+   segmented control (a radio group), a slider and field for every numeric parameter that applies
+   under the current distribution, the y-axis as a segmented control - or "Probability mass", not
+   selectable, for a discrete distribution - the presets and "Reset to defaults".
+
+   It composes the lab-generic parts (spec Q-011): LabSegmented for the distribution and the
+   y-axis, LabSlider for each numeric parameter. A segmented control's radios carry
+   data-lab-param, so the stage module routes their arrow keys through SliderKey (Blazor cannot
+   prevent a key's default per key): an arrow checks the next or previous option and the island
+   asks this panel to focus it (FocusChoice); Home and End stay playback shortcuts, Space and Tab
+   pass through. A click checks an option.
+
+   A click on an option, a preset or Reset reaches the island through a plain delegate, so only
+   this panel renders (spec Q-009, rule 22); the stage, the readouts and the Theory block follow
+   from the island's frames once the new result is drawn. A key on a segmented control renders
+   this panel (Refresh), a key on a range slider only that slider (RefreshSlider).
+
+   Its frame - the desktop column, the tablet drawer, the phone sheet - is LabParameterSheet;
+   on a phone the sheet's handle names the panel, so the heading is there for assistive
+   technology only. *@
+
+<section aria-labelledby="lab01-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab01-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    <div class="flex flex-col gap-control">
+        <span id="lab01-dist-label" class="text-label tracking-label case-label text-text">@Text.Lab01.ParameterLabel(Lab01.DistributionId)</span>
+        <LabSegmented @ref="_segmented[Lab01.DistributionId]"
+                      LabelId="lab01-dist-label"
+                      ParameterId="@Lab01.DistributionId"
+                      Choices="DistributionChoices"
+                      Selected="(int)Parameters.Distribution"
+                      Disabled="Disabled"
+                      OnChoice="_chooseDistribution" />
+    </div>
+
+    @foreach (var parameter in NumericParameters)
+    {
+        var id = parameter.Id;
+        <LabSlider @key="id"
+                   @ref="_sliders[id]"
+                   IdPrefix="lab01"
+                   Values="_values"
+                   Definition="parameter"
+                   Spec="Lab01Controls.Spec(id)"
+                   Label="Text.Lab01.ParameterLabelParts(id)"
+                   CueMessage="@Text.Lab.GapMessage(Text.Lab01.ParameterSymbol(Lab01.AId), Text.Lab01.ParameterSymbol(Lab01.BId), Lab01.MinUniformWidth)"
+                   Disabled="Disabled"
+                   OnDrag="OnDrag"
+                   OnDragEnd="OnDragEnd"
+                   OnTyped="OnTyped" />
+    }
+
+    <div class="flex flex-col gap-control">
+        <span id="lab01-y-label" class="text-label tracking-label case-label text-text">@Text.Lab01.ParameterLabel(Lab01.YAxisId)</span>
+        @if (Lab01.Definition.Applies(Lab01.YAxisId, Session.Values))
+        {
+            <LabSegmented @ref="_segmented[Lab01.YAxisId]"
+                          LabelId="lab01-y-label"
+                          ParameterId="@Lab01.YAxisId"
+                          Choices="YAxisChoices"
+                          Selected="(int)Parameters.YAxis"
+                          Disabled="Disabled"
+                          OnChoice="_chooseYAxis" />
+        }
+        else
+        {
+            <p class="text-label text-text-muted">@Text.Lab01.YAxisProbabilityMass</p>
+        }
+    </div>
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab01.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab01.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    private IReadOnlyList<string> DistributionChoices =>
+        [.. Enum.GetValues<Lab01Distribution>().Select(Text.Lab01.DistributionName)];
+
+    private IReadOnlyList<string> YAxisChoices => [Text.Lab01.YAxisDensity, Text.Lab01.YAxisFrequency];
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LabSegmented> _segmented = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Action<int> _chooseDistribution;
+    private readonly Action<int> _chooseYAxis;
+
+    public Lab01Panel()
+    {
+        _values = () => Session.Values;
+        _chooseDistribution = choice => Choose(Lab01.DistributionId, choice);
+        _chooseYAxis = choice => Choose(Lab01.YAxisId, choice);
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab01Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// An option of a segmented control was clicked: the parameter id and the option. A plain
+    /// delegate: only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>).</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    private Lab01Parameters Parameters => Session.Parameters;
+
+    // Every numeric parameter that applies under the current values, in definition order.
+    private IEnumerable<ParameterDefinition> NumericParameters =>
+        Lab01.Definition.Parameters.Where(parameter =>
+            parameter.Kind != ParameterKind.Choice && Lab01.Definition.Applies(parameter.Id, Session.Values));
+
+    /// <summary>Focuses the checked option of segmented control <paramref name="parameterId"/> after the next render.</summary>
+    public void FocusChoice(string parameterId)
+    {
+        if (_segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.FocusChecked();
+        }
+    }
+
+    /// <summary>
+    /// Renders this panel again from the session, without the island (spec Q-009, rule 22): after
+    /// a change that did not come from the panel - Try this - or a key on a segmented control.
+    /// </summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    /// <summary>Shows the boundary cue on the slider of <paramref name="parameterId"/>.</summary>
+    public void Cue(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Cue();
+        }
+    }
+
+    // An option of a segmented control was clicked: the island applies it and this panel
+    // renders, and with it the control (LabSegmented never renders by itself; rule 22).
+    private void Choose(string parameterId, int choice)
+    {
+        OnChoice?.Invoke((parameterId, choice));
+        StateHasChanged();
+    }
+}

@@ -1,0 +1,171 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB15's parameter panel (spec Q-069, The panel; rule 6; spec Q-070, The panel and readouts),
+   composing the lab-generic parts as LAB12's (Lab12Panel). The shared section above the tabs, in
+   definition order with Q-067's ranges: a slider and field (LabSlider) with its static range for
+   "Spot S₀", "Rate r" (shown in percent over the fraction stored, Q-044's
+   ControlSpec.DisplayScale), "Initial variance v₀" and "Long-run variance θ" - the field shows and
+   reads the variance, and beside it the approximate volatility "≈ {value} % vol"
+   (LabSlider.SecondaryText, one cached delegate, DEC-452) -, "Mean reversion κ", "Vol of vol ξ",
+   "Correlation ρ" and "Longest maturity T". On Paths only (Lab15Controls.TabParameterIds, rule 4)
+   the tab section below them: "Check strike K/S₀" with the strike "K = {K}" beside it (as LAB12's
+   K*, Lab12StrikePrice), "Monte Carlo paths" on its ladder with, under it, muted and never
+   blocking, the work-warning line "{paths} paths × {n} steps = {total} path-steps" while
+   Session.ShowsWorkWarning (LabWorkWarning; DEC-49, DEC-587; not announced), and "Steps per year"
+   on its ladder with the rung name beside the value (Lab15Text.StepsRungName, one cached delegate;
+   an off-rung value shows none, DEC-585). The tab is the tab strip, not a panel control. Then the
+   presets and "Reset to defaults". LAB15 has no constraint and no product limit, so no slider stops
+   short of its static range; a field takes any value in range, out of range refused with the range
+   in display units.
+
+   As LAB12's: a preset or Reset reaches the island through a plain delegate, so only this panel
+   renders (spec Q-009, rule 22); the island renders it with a tab switch. Its frame is
+   LabParameterSheet. *@
+
+<section aria-labelledby="lab15-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab15-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var id in Lab15Controls.PanelParameterIds)
+    {
+        @Slider(id)
+    }
+
+    @if (Lab15Controls.TabParameterIds(Session.Tab) is { Count: > 0 } tabIds)
+    {
+        <div data-tab-section class="flex flex-col gap-5">
+            @foreach (var id in tabIds)
+            {
+                @Slider(id)
+                @if (id == Lab15.CheckMoneynessId)
+                {
+                    <Lab12StrikePrice @ref="_strikePrice" Id="@StrikePriceId" Text="_strikePriceText" />
+                }
+                else if (id == Lab15.PathsId)
+                {
+                    <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+                }
+            }
+        </div>
+    }
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab15.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab15.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // The line beside K/S0 the slider is described by.
+    private const string StrikePriceId = "lab15-kstar-price";
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private readonly Func<string> _strikePriceText;
+    private LabWorkWarning? _workWarningLine;
+    private Lab12StrikePrice? _strikePrice;
+
+    // The variance fields' and the steps' secondary texts, one delegate each for the panel's life
+    // (DEC-452): a render hands the sliders the same reference.
+    private readonly Func<double, string> _approximateVolatility;
+    private readonly Func<double, string> _stepsRungName;
+
+    public Lab15Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+        _strikePriceText = () => Text.Lab15.CheckStrikePrice(Text.Lab15.CheckStrike(Session.Parameters));
+        _approximateVolatility = variance => Text.Lab15.ApproximateVolatility(variance);
+        _stepsRungName = steps => Text.Lab15.StepsRungName((int)steps) ?? string.Empty;
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab15Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>): never stopped short, so always false.</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    /// <summary>Renders this panel again from the session (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the strike beside K/S₀ alone again from the session: K/S₀ or S₀ moved.</summary>
+    public void RefreshStrikePrice() => _strikePrice?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    // One slider and field: the variances with their approximate volatility, the steps with their
+    // rung name, K/S0 described by the strike beside it.
+    private RenderFragment Slider(string id) => __builder =>
+    {
+        <LabSlider @key="id"
+                   @ref="_sliders[id]"
+                   IdPrefix="lab15"
+                   Values="_values"
+                   Definition="Lab15.Definition.Parameter(id)"
+                   Spec="Lab15Controls.Spec(id)"
+                   Label="Text.Lab15.ParameterLabelParts(id)"
+                   Disabled="Disabled"
+                   OnDrag="OnDrag"
+                   OnDragEnd="OnDragEnd"
+                   OnTyped="OnTyped"
+                   SecondaryText="@SecondaryOf(id)"
+                   DescribedBy="@(id == Lab15.CheckMoneynessId ? StrikePriceId : null)" />
+    };
+
+    private Func<double, string>? SecondaryOf(string id) =>
+        Lab15Controls.VarianceParameterIds.Contains(id) ? _approximateVolatility
+        : id == Lab15.StepsId ? _stepsRungName
+        : null;
+}

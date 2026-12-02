@@ -1,0 +1,56 @@
+# Access service — dev overlay. image.repository/image.tag are injected by the
+# pipeline (--set). See docs/Selfhosted/01-K3s-Deployment.md §4.2.
+replicaCount: 1
+
+ingress:
+  enabled: false        # Access is internal-only; the BFF reaches it via cluster DNS
+                        # (http://access.lumini-dev.svc), not through Traefik.
+
+env:
+  ASPNETCORE_ENVIRONMENT: Dev   # a deployed environment, NOT ASP.NET's "Development":
+                                # no dev-only middleware. Health lives on the
+                                # management port instead (chart default, see §7).
+
+  # Any non-empty password is accepted here. The platform default is 12 characters and
+  # applies wherever this key is absent, so Stage and Prod stay strict by saying nothing -
+  # only an explicit key in their own overlay could relax them. Empty and whitespace are
+  # still refused, and the 256-character maximum is fixed in code: it guards the server
+  # against hashing arbitrary input, and is not a rule about what somebody may choose.
+  PasswordPolicy__MinimumLength: "1"
+
+  # The audience this service accepts: the BFF mints lumini:<cluster id> for the cluster a
+  # request is proxied to. Access also accepts the Customer, Notifications and LeadGenSearch
+  # services' audiences, because each forwards the token it received when it asks for the
+  # gate's facts - on the authorization resource only; every other Access route refuses them.
+  CallerToken__Audience: "lumini:access"
+  CallerToken__AdditionalAudiences__0: "lumini:customer"
+  CallerToken__AdditionalAudiences__1: "lumini:notifications"
+  CallerToken__AdditionalAudiences__2: "lumini:leadgensearch"
+  # The services Access admits calling on their own behalf, by their tokens' issuer: the Platform BFF,
+  # as the service "platform", for its startup check of Bff:ApplicationId (spec 021), and the
+  # LeadGen BFF, as the service "leadgen", for its own (spec LG-006). Deploy this before the
+  # LeadGen BFF, or its startup check is refused.
+  CallerToken__ServiceIssuers__0: "lumini:platform"
+  CallerToken__ServiceIssuers__1: "lumini:leadgen"
+  # Secrets are NOT set here. Every one of them arrives in a Secret below, created by
+  # the Bootstrap dev pipeline from the secrets-dev variable group.
+
+# Mounted as env vars, each key a .NET configuration path:
+#   access-db        ConnectionStrings__Access       -> GetConnectionString("Access")
+#   caller-token     CallerToken__Issuer, __SigningKey -> the token the BFF mints and this
+#                                                      service validates. The BFF mounts
+#                                                      the same Secret, so the two sides
+#                                                      cannot drift apart.
+#   access-admin     PlatformAdministrator__Password -> the seeded administrator's first
+#                                                      password, applied at startup only
+#                                                      while it has no usable hash.
+#   messaging        ConnectionStrings__messaging    -> the message broker Access publishes
+#                                                      to through its outbox (spec 022).
+#   access-cache     ConnectionStrings__cache        -> the shared cache, as its ACL user
+#                                                      `access` (spec 030).
+envFromSecrets:
+  - access-db
+  - caller-token
+  - access-admin
+  - messaging
+  - access-cache

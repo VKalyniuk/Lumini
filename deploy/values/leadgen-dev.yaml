@@ -1,0 +1,66 @@
+# LeadGen BFF - dev overlay (specs LG-004, LG-006). image.repository/image.tag are injected by
+# the pipeline (--set). The file name is fixed: the deploy template reads
+# deploy/values/<release>-dev.yaml, and the release is "leadgen".
+# See docs/Selfhosted/01-K3s-Deployment.md section 4.2, and section 4.4 for the pilot gate.
+replicaCount: 1
+
+# The only way in. The Service keeps the chart default (ClusterIP); Traefik (k3s ships it,
+# and it already holds :80 and :443 on the node) routes by Host and terminates TLS in front
+# of the pod. LeadGen gets a host of its own, so its pages sit at the root of their own origin.
+#
+# The host needs an internal-DNS A record pointing at the node's private address (the same as
+# vkalyniukkuber.sharpminds.com), created by hand outside this repository; Helm installs the
+# Ingress without it, only a browser cannot reach the host until it exists. A single-label
+# sibling of the other hosts, so a *.sharpminds.com certificate would cover it.
+#
+# Pilot gate (spec LG-006, rules 10 and 14): LeadGen now takes passwords and session bearers.
+# Before deployed sign-in or search is enabled for the pilot, the release operator supplies an
+# existing Kubernetes TLS Secret in ingress.tls.secretName, verifies hostname/SAN, chain and
+# browser trust, records the Secret and its provisioning/renewal owner, and verifies the
+# effective ingress deadlines - section 4.4 of the runbook. The empty value below is not that
+# verification: it makes Traefik serve its self-signed default certificate, fit for dev only.
+# No timeout is set here: the chart has no timeout input, and the controller's are deployment
+# facts the operator inspects.
+ingress:
+  enabled: true
+  className: traefik
+  host: leadgen-vkalyniukkuber.sharpminds.com
+  path: /
+  tls:
+    enabled: true
+    secretName: ""
+
+# managementPort is left at the chart default (8081): /health and /alive answer only inside
+# the pod, where the kubelet probes them; through the ingress they answer 404.
+
+env:
+  ASPNETCORE_ENVIRONMENT: Dev   # a deployed environment, NOT ASP.NET's "Development":
+                                # keeps the Blazor WASM debugging proxy
+                                # (UseWebAssemblyDebugging in Program.cs) off a
+                                # reachable pod.
+  # BFF -> Access and BFF -> LeadGenSearch. The YARP clusters and the Access SDK clients name
+  # the Aspire resources, http://accessapi and http://leadgensearchapi, resolved by service
+  # discovery. In k3s there is no AppHost to inject the mapping, so it is injected here: each
+  # discovery name to its k8s Service, named after its Helm release, in the same namespace,
+  # on the Service port 80.
+  Services__accessapi__http__0: "access:80"
+  Services__leadgensearchapi__http__0: "leadgensearch:80"
+  # The name the BFF calls under on its own behalf - its startup check of Bff:ApplicationId -
+  # minting service tokens signed as lumini:leadgen, which Access admits (spec LG-006).
+  # Bff:ApplicationId itself is in the BFF's appsettings.json.
+  CallerToken__ServiceName: "leadgen"
+
+# Mounted as env vars, each key a .NET configuration path. Created by the Bootstrap dev
+# pipeline from the secrets-dev variable group, never by the chart; the same Secrets the
+# Platform BFF mounts:
+#   bff-db         ConnectionStrings__bff -> GetConnectionString("bff"). The shared bff
+#                                            schema: sessions and Data Protection keys. The
+#                                            BFF refuses to start without this.
+#   caller-token   CallerToken__*         -> what the BFF mints tokens with. Every service
+#                                            mounts the same Secret, so they cannot drift
+#                                            apart; the audience is the destination's,
+#                                            lumini:<cluster id>.
+# Nothing here reaches the WASM client: no signing key, credential or Places key.
+envFromSecrets:
+  - bff-db
+  - caller-token

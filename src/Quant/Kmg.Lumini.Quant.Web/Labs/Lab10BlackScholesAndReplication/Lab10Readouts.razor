@@ -1,0 +1,477 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB10's readouts (spec Q-035, LAB10 copy, Readouts and the post-wave-1 block; DEC-296, DEC-315,
+   DEC-45, DEC-54) and the stage's text alternative (A11Y-04, A11Y-05): a summary sentence every
+   chart is described by (Lab10StageFrame.Summary, led by the measure), then the shown tab's
+   table, whose screen-reader caption is the tab's readout caption, led by the measure.
+
+   Price (the Q badge on "Price"): Price, Delta Δ, Gamma Γ, Vega (per 1 % of σ), Theta Θ (per
+   year) with its second line "{θ/365} per calendar day", and "Put–call parity", C − P against
+   S₀ − Ke⁻ʳᵀ with its second line "difference {d}"; an undefined Greek is "—" with "Needs T > 0
+   and σ > 0." on hover and focus. Monte Carlo (the measure's badge on the estimate): Paths
+   "k / N", then sample against theory - the estimate with its "± SE" line against the price (Q)
+   and, under P, Expected under P (P); the standard error against the theory SE; the error
+   |estimate − price| with its second line "{z} standard errors" - the empirical values at the
+   prefix, "—" with "Needs at least 1 path." / "Needs at least 2 paths."; in the DEC-54 state they
+   show "—" with "Too many draws to compute in advance." (the prerender) or "Computing…" (live,
+   until the first complete frame) while the price and the theory values keep theirs
+   (Lab10ReadoutRoll.AboveLevel). Hedging (spec Q-036 copy, Readouts; the P badge unless noted):
+   "Time" t / T with "step k of n", "Rebalances" so far / total, then sample against theory -
+   "Premium V₀" (Q, with its tooltip); the mean hedge error with its "± SE" line against "0" and
+   its note; the spread of the hedge error against the reference at maturity. The summary takes
+   path 1's values at the prefix (Lab10StageFrame.PathOne) from the island.
+
+   As LAB08's (Lab08Readouts): the island hands each new state over with Update or UpdatePending
+   (never by rendering), the numbers roll on a discrete change (Lab10ReadoutRoll) and the island
+   ticks this component alone while they do; Flush renders it once per frame only when owed (spec
+   Q-012, rule 2). The rows are the shown state's tab (rule 16): a tab switch changes them with the
+   first result of the incoming tab. A rolling number is hidden from assistive technology and its
+   final value read instead. A provisional value (DEC-45) is muted after "≈"; every markable
+   readout keeps its "≈" in place, hidden while final. The polite live region (LabLiveRegion)
+   holds what ReadoutAnnouncer hands out. *@
+
+<section aria-labelledby="lab10-readouts-heading"
+         class="quant-readouts rounded-panel border border-border bg-panel p-panel [grid-area:readouts]">
+    <div class="flex items-center gap-2">
+        <h2 id="lab10-readouts-heading" class="text-label font-strong tracking-label case-label text-text">@Text.Lab.ReadoutsHeading</h2>
+        <LabMeasureBadge Measure="_roll.Badge" />
+    </div>
+
+    <p id="lab10-summary" class="mt-1 text-caption text-text-muted">@_summary</p>
+
+    @if (_roll.Tab == Lab10Tab.Hedging)
+    {
+        <div class="mt-3 flex items-baseline justify-between gap-3">
+            @Name(Lab10Readout.Time, LabMeasure.P)
+            <span class="flex flex-col items-end">
+                <span data-readout="time" class="font-mono text-label text-text">@(_roll.TimeLine(_nowMs) ?? NumberFormat.Undefined)</span>
+                @SecondLine("step", _roll.StepLine(_nowMs), provisional: false)
+            </span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-3">
+            @Name(Lab10Readout.Rebalances, LabMeasure.P)
+            <span data-readout="rebalances" class="font-mono text-label text-text">@(_roll.RebalancesLine(_nowMs) ?? NumberFormat.Undefined)</span>
+        </div>
+
+        <table class="quant-readouts-table mt-3 w-full border-collapse text-left">
+            <caption class="sr-only">@_roll.Caption</caption>
+            <thead>
+                <tr class="text-caption tracking-label case-label text-text-muted">
+                    <th scope="col" class="pb-1 font-regular">
+                        <span class="inline-block size-2.5 rounded-small bg-empirical align-middle" aria-hidden="true"></span>
+                        @Text.Lab.SampleColumn
+                    </th>
+                    <th scope="col" class="pb-1 font-regular">
+                        <span class="inline-block w-3 border-t-(length:--quant-stroke-line) border-dashed border-theory align-middle" aria-hidden="true"></span>
+                        @Text.Lab.TheoryColumn
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top" colspan="2">
+                        @Name(Lab10Readout.Premium, LabMeasure.Q)
+                        @Value(Lab10Readout.Premium)
+                    </td>
+                </tr>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.MeanHedgeError, LabMeasure.P)
+                        @Value(Lab10Readout.MeanHedgeError)
+                        @SecondLine("plus-minus", _roll.Target(Lab10Readout.MeanHedgeErrorStandardError) is { } se
+                            ? $"{Text.Lab10.PlusMinusStandardError} {Lab10ReadoutRoll.Format(Lab10Readout.MeanHedgeErrorStandardError, _roll.ValueAt(Lab10Readout.MeanHedgeErrorStandardError, _nowMs) ?? se)}"
+                            : null, _roll.IsProvisional(Lab10Readout.MeanHedgeErrorStandardError))
+                    </td>
+                    <td class="min-w-0 align-top">
+                        <span class="block text-caption text-text-muted">&nbsp;</span>
+                        <span data-readout="meanhedgeerrortarget" class="block font-mono text-readout-compact font-readout text-text md:text-readout">@Lab10Text.MeanHedgeErrorTarget</span>
+                        <span data-readout-line="mean-note" class="block text-caption text-text-muted">@Text.Lab10.MeanHedgeErrorNote</span>
+                    </td>
+                </tr>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.HedgeErrorSpread, LabMeasure.P)
+                        @Value(Lab10Readout.HedgeErrorSpread)
+                    </td>
+                    <td class="min-w-0 align-top">
+                        <span data-readout-name="referencespread" class="block text-caption text-text-muted">@Text.Lab10.HedgeErrorSpreadTarget</span>
+                        @Value(Lab10Readout.ReferenceSpread)
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    }
+    else if (_roll.Tab == Lab10Tab.MonteCarlo)
+    {
+        <div class="mt-3 flex items-baseline justify-between gap-3">
+            @Name(Lab10Readout.Paths, null)
+            <span data-readout="paths" class="font-mono text-label text-text">@_roll.PathsLine(_nowMs)</span>
+        </div>
+
+        <table class="quant-readouts-table mt-3 w-full border-collapse text-left">
+            <caption class="sr-only">@_roll.Caption</caption>
+            <thead>
+                <tr class="text-caption tracking-label case-label text-text-muted">
+                    <th scope="col" class="pb-1 font-regular">
+                        <span class="inline-block size-2.5 rounded-small bg-empirical align-middle" aria-hidden="true"></span>
+                        @Text.Lab.SampleColumn
+                    </th>
+                    <th scope="col" class="pb-1 font-regular">
+                        <span class="inline-block w-3 border-t-(length:--quant-stroke-line) border-dashed border-theory align-middle" aria-hidden="true"></span>
+                        @Text.Lab.TheoryColumn
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.Estimate, _roll.Badge)
+                        @Value(Lab10Readout.Estimate)
+                        @SecondLine("plus-minus", _roll.Target(Lab10Readout.StandardError) is { } se
+                            ? $"{Text.Lab10.PlusMinusStandardError} {Lab10ReadoutRoll.Format(Lab10Readout.StandardError, _roll.ValueAt(Lab10Readout.StandardError, _nowMs) ?? se)}"
+                            : null, _roll.IsProvisional(Lab10Readout.StandardError))
+                    </td>
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.MonteCarloPrice, LabMeasure.Q, end: true)
+                        @Value(Lab10Readout.MonteCarloPrice)
+                        @if (_roll.Measure == Lab10Measure.P)
+                        {
+                            @Name(Lab10Readout.ExpectedUnderP, LabMeasure.P, end: true)
+                            @Value(Lab10Readout.ExpectedUnderP)
+                        }
+                    </td>
+                </tr>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.StandardError, null)
+                        @Value(Lab10Readout.StandardError)
+                    </td>
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.TheoryStandardError, null, end: true)
+                        @Value(Lab10Readout.TheoryStandardError)
+                    </td>
+                </tr>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top" colspan="2">
+                        <span class="block text-caption text-text-muted">@Text.Lab10.Error <span class="font-mono">@Text.Lab10.ErrorDefinition</span></span>
+                        @Value(Lab10Readout.Error)
+                        @SecondLine("standard-errors", _roll.StandardErrorsLine(_nowMs), _roll.IsProvisional(Lab10Readout.ErrorInStandardErrors))
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <table class="quant-readouts-table mt-3 w-full border-collapse text-left">
+            <caption class="sr-only">@_roll.Caption</caption>
+            <tbody>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.Price, LabMeasure.Q)
+                        @Value(Lab10Readout.Price)
+                    </td>
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.Delta, null, end: true)
+                        @Value(Lab10Readout.Delta)
+                    </td>
+                </tr>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.Gamma, null)
+                        @Value(Lab10Readout.Gamma)
+                    </td>
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.Vega, null, end: true)
+                        @Value(Lab10Readout.Vega)
+                    </td>
+                </tr>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top" colspan="2">
+                        @Name(Lab10Readout.Theta, null)
+                        @Value(Lab10Readout.Theta)
+                        @SecondLine("per-day", _roll.ThetaPerDayLine(_nowMs), provisional: false)
+                    </td>
+                </tr>
+                <tr class="quant-readout-pair border-t border-border">
+                    <td class="min-w-0 align-top">
+                        @Name(Lab10Readout.ParityLeft, null)
+                        <span class="block text-caption text-text-muted">@Lab10Text.ParityLeft</span>
+                        @Value(Lab10Readout.ParityLeft)
+                        @SecondLine("difference", _roll.ParityDifferenceLine(_nowMs), provisional: false)
+                    </td>
+                    <td class="min-w-0 align-top">
+                        <span class="block text-caption text-text-muted">&nbsp;</span>
+                        <span class="block text-caption text-text-muted">@Lab10Text.ParityRight</span>
+                        @Value(Lab10Readout.ParityRight)
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    }
+
+    <LabLiveRegion @ref="_liveRegion" />
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab10Parameters _parameters = null!;
+    private Lab10Snapshot? _lastSnapshotParameter;
+    private (Lab10Parameters Parameters, int Progress, bool Computing)? _lastPendingParameter;
+
+    // What Update or UpdatePending showed last: a render of the island that hands the same state
+    // over as parameters changes nothing (and cuts no roll short).
+    private Lab10Snapshot? _snapshot;
+    private (Lab10Parameters Parameters, int Progress, bool Computing)? _pending;
+    private Lab10StageFrame.PathOne? _pathOne;
+    // The summary sentence of what is shown, built when that changes, not on every roll tick.
+    private string _summary = string.Empty;
+    private Lab10ReadoutRoll _roll = null!;
+    private double _nowMs;
+    private bool _rolling;
+    private LabLiveRegion? _liveRegion;
+
+    // Set by Update, UpdatePending and Tick, cleared by any render of the readouts
+    // (OnAfterRender): Flush renders once per frame only what is owed (spec Q-012, rule 2).
+    private bool _dirty;
+
+    /// <summary>The snapshot shown first, and after the island re-opens from a new query; null in the DEC-54 state.</summary>
+    [Parameter]
+    public Lab10Snapshot? Snapshot { get; set; }
+
+    /// <summary>The parameters the snapshot was computed for, or of the DEC-54 state.</summary>
+    [Parameter, EditorRequired]
+    public Lab10Parameters Parameters { get; set; } = null!;
+
+    /// <summary>The progress k of the DEC-54 state (with no snapshot).</summary>
+    [Parameter]
+    public int Progress { get; set; }
+
+    /// <summary>True for the live DEC-54 state before the first complete frame ("Computing…").</summary>
+    [Parameter]
+    public bool Computing { get; set; }
+
+    /// <summary>Path 1's values at the snapshot's prefix on Hedging, for the summary; null on another tab.</summary>
+    [Parameter]
+    public Lab10StageFrame.PathOne? PathOne { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The parameters from the island's render are the ones Update already showed, unless the
+        // island re-opened from a new query: then show them at once.
+        if (Snapshot is { } snapshot)
+        {
+            if (ReferenceEquals(snapshot, _lastSnapshotParameter))
+            {
+                return;
+            }
+
+            _lastSnapshotParameter = snapshot;
+            _lastPendingParameter = null;
+            if (ReferenceEquals(snapshot, _snapshot))
+            {
+                return;
+            }
+
+            ShowSnapshot(snapshot, Parameters, PathOne);
+            _roll = new Lab10ReadoutRoll(snapshot, Parameters, Text.Lab10);
+        }
+        else
+        {
+            var pending = (Parameters, Progress, Computing);
+            if (_lastPendingParameter is { } last && last.Parameters == pending.Parameters
+                && last.Progress == pending.Progress && last.Computing == pending.Computing)
+            {
+                return;
+            }
+
+            _lastPendingParameter = pending;
+            _lastSnapshotParameter = null;
+            if (_pending is { } shown && shown.Parameters == pending.Parameters
+                && shown.Progress == pending.Progress && shown.Computing == pending.Computing)
+            {
+                return;
+            }
+
+            ShowPending(Parameters, Progress, Computing);
+            _roll = Lab10ReadoutRoll.AboveLevel(Parameters, Progress, Text.Lab, Text.Lab10, Computing);
+        }
+
+        _rolling = false;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="snapshot"/> of <paramref name="parameters"/> from frame
+    /// <paramref name="timestampMs"/> on, rolling as <paramref name="change"/> and
+    /// <paramref name="reducedMotion"/> allow, without rendering the island again; the island's
+    /// <see cref="Flush"/> renders it. True while the numbers roll: the island then calls
+    /// <see cref="Tick"/> each frame. On Hedging <paramref name="pathOne"/> is path 1's values at the
+    /// snapshot's prefix, for the summary.
+    /// </summary>
+    public bool Update(
+        Lab10Snapshot snapshot, Lab10Parameters parameters, double timestampMs, ReadoutChange change, bool reducedMotion,
+        Lab10StageFrame.PathOne? pathOne = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowSnapshot(snapshot, parameters, pathOne);
+        _roll.Set(snapshot, parameters, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Shows the DEC-54 state of <paramref name="parameters"/> at <paramref name="progress"/>
+    /// ("Computing…" when <paramref name="computing"/>), as <see cref="Update"/>.
+    /// </summary>
+    public bool UpdatePending(Lab10Parameters parameters, int progress, bool computing, double timestampMs, ReadoutChange change, bool reducedMotion)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ShowPending(parameters, progress, computing);
+        _roll.SetAboveLevel(parameters, progress, computing, Text.Lab, timestampMs, change, reducedMotion);
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// One frame of a roll: moves the numbers to <paramref name="timestampMs"/>, for the island's
+    /// <see cref="Flush"/> to render. True while it still rolls.
+    /// </summary>
+    public bool Tick(double timestampMs)
+    {
+        if (!_rolling || timestampMs <= _nowMs)
+        {
+            return _rolling;
+        }
+
+        return Moved(timestampMs);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="text"/> into the polite live region (A11Y-06), rendering only the
+    /// region, never the readouts.
+    /// </summary>
+    public void Announce(string text) => _liveRegion?.Announce(text);
+
+    /// <summary>
+    /// Renders the readouts once if an <see cref="Update"/>, <see cref="UpdatePending"/> or
+    /// <see cref="Tick"/> since their last render is owed (spec Q-012, rule 2): the island calls it
+    /// once at the end of each frame.
+    /// </summary>
+    public void Flush()
+    {
+        if (_dirty)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender) => _dirty = false;
+
+    private void ShowSnapshot(Lab10Snapshot snapshot, Lab10Parameters parameters, Lab10StageFrame.PathOne? pathOne)
+    {
+        _snapshot = snapshot;
+        _pending = null;
+        _parameters = parameters;
+        _pathOne = pathOne;
+        _summary = Lab10StageFrame.Summary(snapshot, parameters, Text.Lab10, pathOne);
+    }
+
+    private void ShowPending(Lab10Parameters parameters, int progress, bool computing)
+    {
+        _snapshot = null;
+        _pathOne = null;
+        _pending = (parameters, progress, computing);
+        _parameters = parameters;
+        _summary = Lab10StageFrame.Summary(null, parameters, Text.Lab10);
+    }
+
+    private bool Moved(double timestampMs)
+    {
+        _nowMs = timestampMs;
+        _rolling = _roll.IsRolling(timestampMs);
+        _dirty = true;
+        return _rolling;
+    }
+
+    private static string Key(Lab10Readout readout) => readout.ToString().ToLowerInvariant();
+
+    // A readout's name, with the measure's badge after it when it depends on one (DEC-296) and
+    // its tooltip on hover, focus and tap when the copy gives one (LabTip; DEC-186). In the theory
+    // column (end) the tooltip aligns to the cell's right edge.
+    private RenderFragment Name(Lab10Readout readout, LabMeasure? badge, bool end = false) => __builder =>
+    {
+        <span data-readout-name="@Key(readout)" class="flex items-center gap-1.5 text-caption text-text-muted">
+            @if (Lab10ReadoutRoll.Tooltip(readout, Text.Lab10) is { } tooltip)
+            {
+                <LabTip Id="@("lab10-name-tip-" + Key(readout))" Text="@Lab10ReadoutRoll.Name(readout, Text.Lab10)" Tip="@tooltip"
+                        TriggerClass="relative block text-caption text-text-muted normal-case"
+                        TipClass="@(end ? "right-0 w-56" : "left-0 w-56")" />
+            }
+            else
+            {
+                <span>@Lab10ReadoutRoll.Name(readout, Text.Lab10)</span>
+            }
+            @if (badge is { } measure)
+            {
+                <LabMeasureBadge Measure="measure" />
+            }
+        </span>
+    };
+
+    // A second line under a value ("± SE …", "… per calendar day", "difference …", "… standard
+    // errors"), muted after "≈" while provisional; nothing while it is undefined.
+    private static RenderFragment SecondLine(string key, string? text, bool provisional) => __builder =>
+    {
+        if (text is not null)
+        {
+            <span data-readout-line="@key" class="relative block whitespace-nowrap font-mono text-caption @(provisional ? "text-text-muted" : "text-text")">
+                <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+                @text
+            </span>
+        }
+    };
+
+    // A number as the roll shows it now; while it rolls, the shown value is hidden from
+    // assistive technology and the final value is read instead (DEC-57: the spoken form never has
+    // an "e").
+    private RenderFragment Rolled(Lab10Readout readout) => __builder =>
+    {
+        var target = _roll.Target(readout) ?? double.NaN;
+        var shown = _roll.ValueAt(readout, _nowMs) ?? target;
+        var read = Lab10ReadoutRoll.FormatSpoken(readout, target, Text.Lab10);
+        var text = Lab10ReadoutRoll.Format(readout, shown);
+        if (shown.Equals(target) && text == read)
+        {
+            @text
+        }
+        else
+        {
+            <span aria-hidden="true">@text</span>
+            <span class="sr-only">@read</span>
+        }
+    };
+
+    // A large readout: its number, or "—" that shows its reason on hover and focus and is
+    // described by it; a markable readout's "≈" hangs left of the number (DEC-45, UX-41).
+    private RenderFragment Value(Lab10Readout readout) => __builder =>
+    {
+        <span data-readout="@Key(readout)" class="block font-mono text-readout-compact font-readout text-text md:text-readout">
+            @if (_roll.Target(readout) is not null)
+            {
+                var provisional = _roll.IsProvisional(readout);
+                <span class="relative whitespace-nowrap font-mono @(provisional ? "text-text-muted" : null)">@if (Lab10ReadoutRoll.CanBeProvisional(readout))
+                    {
+                        <span class="absolute right-full @(provisional ? null : "invisible")">≈</span>
+                    }@Rolled(readout)</span>
+            }
+            else
+            {
+                <LabTip Id="@("lab10-readout-tip-" + Key(readout))" Text="@NumberFormat.Undefined" Tip="@(_roll.Reason(readout) ?? string.Empty)"
+                        TriggerClass="relative font-mono" TipClass="left-0 w-48" />
+            }
+        </span>
+    };
+}

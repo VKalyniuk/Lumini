@@ -1,0 +1,236 @@
+@inherits LayoutComponentBase
+@using Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.Web.Text
+@inject NavigationManager Navigation
+
+@* The default document title; a page may set its own. *@
+<PageTitle>@SiteText.Name</PageTitle>
+
+@* Header, main and footer in one column at least as tall as the viewport, so the footer sits at
+   the bottom of a short page. *@
+<div class="flex min-h-screen flex-col">
+
+@* The top bar (2.1, DEC-35): logo, the Labs menu, the Methodology link, the Display button and
+   the language switcher. The menus are native popovers (popovertarget/popover): they open, close
+   on Escape and light dismiss without script. The Display popover holds the theme and motion
+   choices at every width (DEC-433). js/motion.js closes a popover when a link in it is followed,
+   so FocusOnNavigate still moves focus to the new page's h1. Every link is in the page's
+   language (SiteLink, spec Q-059, R8, R17); one to a page offered in English only carries the
+   English tag. *@
+<header class="border-b border-border bg-surface">
+    <div class="quant-frame flex items-center justify-between gap-2 py-3 min-[25rem]:gap-4">
+        <div class="flex items-center gap-2 min-[25rem]:gap-4">
+            <SiteLink Path="@SitePaths.HomePath" Class="text-lead font-title tracking-title text-text">@SiteText.Name</SiteLink>
+
+            <button type="button"
+                    popovertarget="quant-labs-menu"
+                    class="quant-anchor-labs rounded-small px-1.5 py-1 text-nav min-[25rem]:px-2 text-text-muted hover:text-text">
+                @Text.Site.Labs
+            </button>
+            @* One registry feeds the menu, the catalogue and the home page (LabCatalogue): "All labs",
+               a divider, then the built labs under their group (DEC-26: built labs only). Below
+               640 px the bar has no room for the Methodology link in every language, so it is the
+               menu's last item; below 400 px the bar's gaps and button padding are tighter too
+               (spec Q-059, review UI-1). *@
+            <nav id="quant-labs-menu" popover aria-label="@Text.Site.Labs" class="quant-popover quant-popover-start">
+                <ul class="flex flex-col text-nav">
+                    <li>
+                        <SiteLink Path="@SitePaths.LabsPath" Current="@Current(SitePaths.LabsPath)" Class="@MenuItemClass">@Text.Site.AllLabs</SiteLink>
+                    </li>
+                    <li role="separator" class="my-1 border-t border-border"></li>
+                    @foreach (var group in LabCatalogue.Groups)
+                    {
+                        var labelId = "quant-labs-menu-" + group.ToString().ToLowerInvariant();
+                        <li>
+                            <span id="@labelId" class="block px-3 pb-1 pt-2 text-caption tracking-label case-label text-text-muted">@Text.Catalogue.GroupLabel(group)</span>
+                            <ul aria-labelledby="@labelId" class="flex flex-col">
+                                @foreach (var lab in LabCatalogue.InGroup(group))
+                                {
+                                    <li>
+                                        <SiteLink Path="@lab.Path" Current="@Current(lab.Path)" Class="@MenuItemClass">@Text.Catalogue.Title(lab.Id)</SiteLink>
+                                    </li>
+                                }
+                            </ul>
+                        </li>
+                    }
+                    <li class="mt-1 border-t border-border pt-1 sm:hidden">
+                        <SiteLink Path="@SitePaths.MethodologyPath" Current="@Current(SitePaths.MethodologyPath)" Class="@MenuItemClass">@Text.Site.Methodology</SiteLink>
+                    </li>
+                </ul>
+            </nav>
+
+            <SiteLink Path="@SitePaths.MethodologyPath"
+                      Current="@Current(SitePaths.MethodologyPath)"
+                      Class="hidden rounded-small px-2 py-1 text-nav text-text-muted hover:text-text aria-[current=page]:text-text sm:inline">@Text.Site.Methodology</SiteLink>
+        </div>
+
+        <div class="flex items-center gap-1">
+            <button type="button"
+                    popovertarget="quant-display"
+                    class="quant-anchor-display rounded-small px-1.5 py-1 text-nav min-[25rem]:px-2 text-text-muted hover:text-text">
+                @Text.Site.Display
+            </button>
+            @* Theme and motion in one dropdown at every width (DEC-433): two sections, a check on the
+               chosen item, open after a choice until Escape, a click outside or the Display button. *@
+            <div id="quant-display" popover class="quant-popover quant-popover-end flex-col text-nav open:flex">
+                @* Wired by js/theme.js (a click handler on the document), which also sets aria-pressed. *@
+                <div role="group" aria-labelledby="quant-theme-label" class="flex flex-col">
+                    <span id="quant-theme-label" class="@SectionLabelClass">@Text.Site.Theme</span>
+                    @foreach (var (choice, label) in ThemeChoices)
+                    {
+                        <button type="button"
+                                data-theme-choice="@choice"
+                                aria-pressed="@(choice == "system" ? "true" : "false")"
+                                class="@ChoiceItemClass">
+                            <svg aria-hidden="true" viewBox="0 0 16 16" class="@CheckClass"><path d="M3 8.5l3.5 3.5L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                            @label
+                        </button>
+                    }
+                </div>
+
+                <div role="separator" class="my-1 border-t border-border"></div>
+
+                @* Wired by js/motion.js the same way (A11Y-03). *@
+                <div role="group" aria-labelledby="quant-motion-label" class="flex flex-col">
+                    <span id="quant-motion-label" class="@SectionLabelClass">@Text.Site.Motion</span>
+                    @foreach (var (choice, label) in MotionChoices)
+                    {
+                        <button type="button"
+                                data-motion-choice="@choice"
+                                aria-pressed="@(choice == "system" ? "true" : "false")"
+                                class="@ChoiceItemClass">
+                            <svg aria-hidden="true" viewBox="0 0 16 16" class="@CheckClass"><path d="M3 8.5l3.5 3.5L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                            @label
+                        </button>
+                    }
+                </div>
+            </div>
+
+            @* The language switcher (spec Q-059, R15; DEC-438), after Display and only when the page
+               is offered in more than one language: a globe and the current endonym, the endonym
+               hidden below 640 px as the Methodology link; its native popover lists the offered languages as links to the
+               same path and query in each, labelled with endonyms in their own language, the
+               current one marked by aria-current and Q-057's check. A language change is a full
+               page load (data-enhance-nav="false"), so it works without script. *@
+            @if (Page.Offered.Count > 1)
+            {
+                <button type="button"
+                        popovertarget="quant-language"
+                        aria-label="@(Text.Site.Language + ": " + Page.Language.Endonym)"
+                        class="quant-anchor-language inline-flex items-center gap-1.5 rounded-small px-1.5 py-1 text-nav min-[25rem]:px-2 text-text-muted hover:text-text">
+                    <svg aria-hidden="true" viewBox="0 0 16 16" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.25" /><path d="M1.75 8h12.5M8 1.75c1.8 1.7 2.7 3.8 2.7 6.25S9.8 12.55 8 14.25C6.2 12.55 5.3 10.45 5.3 8S6.2 3.45 8 1.75z" stroke-linejoin="round" /></svg>
+                    <span class="hidden sm:inline">@Page.Language.Endonym</span>
+                </button>
+                <nav id="quant-language" popover aria-label="@Text.Site.Language" class="quant-popover quant-popover-language">
+                    <ul class="flex flex-col text-nav">
+                        @foreach (var language in Page.Offered)
+                        {
+                            <li>
+                                <a href="@Page.UrlIn(language)"
+                                   lang="@language.Code"
+                                   hreflang="@language.Code"
+                                   data-enhance-nav="false"
+                                   aria-current="@(language == Page.Language ? "true" : null)"
+                                   class="@LanguageItemClass"><svg aria-hidden="true" viewBox="0 0 16 16" class="@LanguageCheckClass"><path d="M3 8.5l3.5 3.5L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>@language.Endonym</a>
+                            </li>
+                        }
+                    </ul>
+                </nav>
+            }
+        </div>
+    </div>
+</header>
+
+@* The page frame (.quant-frame, spec Q-027, DEC-195): the header content, the page body and the
+   footer content share one centred width and left edge; no page sets its own centred width. *@
+<main class="quant-frame flex-1 py-12">
+    @Body
+</main>
+
+@* The footer on every page (DEC-35): the site's three sections and the muted line. No owner or
+   copyright line until O-11 is decided. *@
+<footer class="border-t border-border bg-surface">
+    <div class="quant-frame flex flex-col gap-2 py-6 text-nav">
+        <nav aria-label="@Text.Site.FooterNav">
+            <ul class="flex flex-wrap items-center">
+                @for (var i = 0; i < FooterLinks.Length; i++)
+                {
+                    var (path, label) = FooterLinks[i];
+                    <li>
+                        @if (i > 0)
+                        {
+                            <span aria-hidden="true" class="whitespace-pre text-text-muted">@SiteText.Separator</span>
+                        }
+                        <SiteLink Path="@path" Current="@Current(path)" Class="text-text underline-offset-4 hover:underline aria-[current=page]:font-strong">@label</SiteLink>
+                    </li>
+                }
+            </ul>
+        </nav>
+        <p class="text-text-muted">@Text.Site.FooterLine</p>
+    </div>
+</footer>
+
+</div>
+
+@code {
+    private const string MenuItemClass =
+        "block rounded-small px-3 py-2 text-text hover:bg-bg aria-[current=page]:bg-bg aria-[current=page]:font-strong";
+
+    private const string SectionLabelClass =
+        "block px-3 pb-1 pt-2 text-caption tracking-label case-label text-text-muted";
+
+    // A choice item: the menu item look, left-aligned, a fixed check column first; the chosen
+    // item (aria-pressed) shows the check and a strong label, not colour alone (A11Y-05).
+    private const string ChoiceItemClass =
+        "group block w-full rounded-small px-3 py-2 text-left text-text hover:bg-bg aria-pressed:font-strong";
+
+    private const string CheckClass = "invisible mr-2 inline-block size-4 align-text-bottom group-aria-pressed:visible";
+
+    // A switcher item: the choice item's look, the current language (aria-current="true") with
+    // the check and a strong label.
+    private const string LanguageItemClass =
+        "group block rounded-small px-3 py-2 text-text hover:bg-bg aria-[current=true]:font-strong";
+
+    private const string LanguageCheckClass =
+        "invisible mr-2 inline-block size-4 align-text-bottom group-aria-[current=true]:visible";
+
+    // The request's language, from App (spec Q-059, R12).
+    [CascadingParameter]
+    private PageLanguage Page { get; set; } = null!;
+
+    // The layout's text, in the request's language.
+    private QuantText Text => Page.Text;
+
+    private (string Path, string Label)[] FooterLinks =>
+    [
+        (SitePaths.LabsPath, Text.Site.Labs),
+        (SitePaths.MethodologyPath, Text.Site.Methodology),
+        (SitePaths.AboutPath, Text.Site.About),
+    ];
+
+    private (string Choice, string Label)[] ThemeChoices =>
+    [
+        ("system", Text.Site.ThemeSystem),
+        ("light", Text.Site.ThemeLight),
+        ("dark", Text.Site.ThemeDark),
+    ];
+
+    private (string Choice, string Label)[] MotionChoices =>
+    [
+        ("system", Text.Site.MotionSystem),
+        ("reduce", Text.Site.MotionReduced),
+        ("full", Text.Site.MotionFull),
+    ];
+
+    // "page" for a link to the page being shown, else null (no attribute). Compared on the path
+    // from NavigationManager only, relative to its base - which holds the language prefix - so it
+    // matches the unprefixed SitePaths constant on a prefixed page too (spec Q-059, R8); the query
+    // - a lab's state - and the fragment are ignored.
+    private string? Current(string path)
+    {
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var end = relative.IndexOfAny(['?', '#']);
+        var current = "/" + (end < 0 ? relative : relative[..end]);
+        return string.Equals(current, path, StringComparison.OrdinalIgnoreCase) ? "page" : null;
+    }
+}

@@ -1,0 +1,161 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@implements ILabStage
+@implements IAsyncDisposable
+
+@* LAB10's card preview (spec Q-036, Catalogue, shell, Methodology; DEC-239), inside a LabPreview
+   island, as LAB09's card (Lab09Preview) without playback: it opens a session from the entry's
+   HeroQuery (v=1&s=3f9a01c2: the defaults, the Price tab, one item computed at once), so the
+   prerender - and the page without script - shows the Price chart as the compact inline SVG
+   (Lab10StageSvg Compact: the value curve, the payoff and the marker only). The Price tab has no
+   progress and nothing to fill: the card is a still, on hover and focus too. The hero stays LAB01
+   (DEC-32): a Hero mode throws.
+
+   Interactive: after the first render the stage module is imported, which renders the canvas in
+   the card's stage box (data-lab-stage) beside the SVG, and the next render registers this
+   preview as an ILabStage and starts it Compact | WhenVisible; never Keyboard, never URL writes,
+   never Share. Its first frame draws kind 10 through a Lab10StageFrame, compact by the stage's
+   flag, and asks for no more. If the module cannot load or start, the SVG stays. *@
+
+<LabCard Entry="Entry">
+    <Preview>
+        <div class="[[data-stage-live]_&]:hidden">
+            <Lab10StageSvg Model="_model" Compact="true" IdPrefix="lab10-card" />
+        </div>
+        @if (_moduleLoaded)
+        {
+            <canvas id="@_canvasId" class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+        }
+    </Preview>
+</LabCard>
+
+@code {
+    /// <summary>The island's text, cascaded by LabPreview (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    // Canvas ids, unique among the previews on a page (islands share one runtime).
+    private static int _lastCanvas;
+
+    private Lab10ChartModel _model = null!;
+    private Lab10StageFrame _frame = null!;
+    private string _canvasId = string.Empty;
+
+    private bool _moduleLoaded;
+    private bool _startFailed;
+    private int _stageId;
+
+    /// <summary>LAB10's catalogue entry.</summary>
+    [Parameter, EditorRequired]
+    public LabEntry Entry { get; set; } = null!;
+
+    /// <summary>A catalogue card; LAB10 has no hero (DEC-32).</summary>
+    [Parameter]
+    public PreviewMode Mode { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Mode != PreviewMode.Card)
+        {
+            throw new InvalidOperationException("LAB10's preview is a catalogue card only; the hero is LAB01.");
+        }
+
+        var session = Lab10Session.Open(Text, Entry.HeroQuery);
+        var shown = session.Shown
+            ?? throw new InvalidOperationException("LAB10's preview state has no result.");
+        _model = Lab10ChartModel.From(shown.Snapshot, shown.Parameters, session.Computation);
+        _frame = new Lab10StageFrame(session);
+        _canvasId = "lab10-preview-canvas-" + Interlocked.Increment(ref _lastCanvas).ToString(CultureInfo.InvariantCulture);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RendererInfo.IsInteractive || !OperatingSystem.IsBrowser() || _startFailed)
+        {
+            return;
+        }
+
+        if (!_moduleLoaded)
+        {
+            if (!firstRender)
+            {
+                return;
+            }
+
+            try
+            {
+                await LabStageInterop.ImportAsync();
+                _moduleLoaded = true;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _startFailed = true;
+            }
+
+            StateHasChanged();
+            return;
+        }
+
+        if (_stageId != 0)
+        {
+            return;
+        }
+
+        // The canvas is rendered: start the stage on it.
+        _stageId = LabStageRegistry.Shared.Register(this);
+        try
+        {
+            LabStageInterop.Start(_stageId, _canvasId, (int)(StageStartFlags.Compact | StageStartFlags.WhenVisible));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LabStageRegistry.Shared.Unregister(_stageId);
+            _stageId = 0;
+            _startFailed = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool Frame(double timestampMs, StageEnvironment environment) =>
+        _frame.Step(timestampMs, environment, Draw).KeepRunning;
+
+    /// <inheritdoc />
+    public bool Shortcut(string key, string focusKind) => false;
+
+    /// <inheritdoc />
+    public bool SliderKey(string parameterId, string key) => false;
+
+    /// <inheritdoc />
+    public bool SliderKeyEnd(string parameterId) => false;
+
+    public ValueTask DisposeAsync()
+    {
+        if (_stageId != 0)
+        {
+            var id = _stageId;
+            _stageId = 0;
+            LabStageRegistry.Shared.Unregister(id);
+            if (OperatingSystem.IsBrowser())
+            {
+                try
+                {
+                    LabStageInterop.Stop(id);
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    // The page is going away; the module may be gone with it.
+                }
+            }
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private void Draw(ReadOnlySpan<double> geometry, ReadOnlySpan<int> layout, Transition transition)
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            LabStageInterop.Draw(_stageId, geometry, layout, (int)transition);
+        }
+    }
+}

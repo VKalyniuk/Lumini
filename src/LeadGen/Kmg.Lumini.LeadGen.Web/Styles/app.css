@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/* Neutral colours, light by default and dark under prefers-color-scheme. Every text colour
+   meets WCAG AA (4.5:1) against the page in its scheme. Tailwind reads them as
+   text-ink, text-muted, text-link and border-line; the body takes page and ink. */
+@theme {
+    --color-page: #ffffff;
+    --color-ink: #0f172a;
+    --color-muted: #475569;
+    --color-link: #1d4ed8;
+    --color-line: #e2e8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-page: #0f172a;
+        --color-ink: #f1f5f9;
+        --color-muted: #cbd5e1;
+        --color-link: #93c5fd;
+        --color-line: #334155;
+    }
+}
+
+@layer base {
+    :root {
+        color-scheme: light dark;
+    }
+
+    body {
+        background-color: var(--color-page);
+        color: var(--color-ink);
+    }
+}
+
+/* The Google Maps attribution asset (spec LG-011, R4), as the official guidance sizes it: the
+   unmodified logo 18px high (16-19 allowed), its own proportions, with 10px of clear space to
+   the left, right and top and 5px below. Plain CSS, so the numbers read as the guidance's. */
+.google-maps-credit {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding: 10px 10px 5px 10px;
+    line-height: 0;
+}
+
+    .google-maps-credit img {
+        display: block;
+        height: 18px;
+        width: auto;
+        max-width: none;
+    }
+
+/* Blazor framework UI - plain CSS, not Tailwind utilities, as Platform.Web's. */
+
+#blazor-error-ui {
+    color-scheme: light only;
+    background: lightyellow;
+    color: #0f172a;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    box-sizing: border-box;
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 0.75rem;
+        top: 0.5rem;
+    }
+
+.loading-progress {
+    position: absolute;
+    display: block;
+    width: 8rem;
+    height: 8rem;
+    inset: 20vh 0 auto 0;
+    margin: 0 auto 0 auto;
+}
+
+    .loading-progress circle {
+        fill: none;
+        stroke: #e0e0e0;
+        stroke-width: 0.6rem;
+        transform-origin: 50% 50%;
+        transform: rotate(-90deg);
+    }
+
+        .loading-progress circle:last-child {
+            stroke: #1b6ec2;
+            stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
+            transition: stroke-dasharray 0.05s ease-in-out;
+        }
+
+.loading-progress-text {
+    position: absolute;
+    text-align: center;
+    font-weight: bold;
+    inset: calc(20vh + 3.25rem) 0 auto 0.2rem;
+}
+
+    .loading-progress-text:after {
+        content: var(--blazor-load-percentage-text, "Loading");
+    }

@@ -1,0 +1,3 @@
+# Local evidence of a run (report.json, failure screenshots): never committed (spec LG-019, R8).
+out/
+node_modules/

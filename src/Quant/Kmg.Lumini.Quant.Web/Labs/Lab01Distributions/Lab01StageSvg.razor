@@ -1,0 +1,252 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* LAB01's chart as inline SVG (spec Q-006, Page and island), drawn from a Lab01ChartModel. The
+   plot is an SVG on the fixed 800 x 400 viewBox: one rect per bar (empirical, filled), the pdf as
+   one dashed polyline sampled every 2 units or the pmf as outlined markers (theory), axes and
+   tick marks over the dot grid (ChartDotGrid, faded under the bars; none when compact, spec
+   Q-056), with no <style> element (CSP style-src 'self'): colours come from the
+   token utilities, and so do the chart's stroke widths and dash (--quant-stroke-*,
+   --quant-dash-theory: CSS outranks the presentation attributes, which stay as the plain
+   fallback); strokes do not scale with the drawing.
+
+   Chart text is never in the viewBox, so it never scales with the drawing (DEC-40, spec Q-008
+   task 7): the full form sets it as HTML around the plot, in a grid (the geometry table in
+   Lab01ChartModel) - the y title (ChartYTitle: over the plot and x-tick rows, out of the row
+   flow, spec Q-025 DEC-190), the y tick labels in a column reserved in ch, the x tick
+   labels under the plot, the x title, then the sample strip: the last observations on the same x
+   scale, newest highlighted. Tick labels are text-xs (0.75rem) mono, titles text-label; each
+   label is placed by a percentage of the plot (a style attribute; CSP admits style attributes)
+   and thinned without script by container queries on the wrapper (ChartTickBands.StageBands,
+   spec Q-045, A5): first and last always, axis titles always. Both axes label their ends (spec
+   Q-045, A1, A2: the y 0 and the top; a discrete x its outermost values, A4): an added end gets a
+   tick mark and its end label, never a grid line (Lab02StageSvg.AxisLabels). The wrapper names
+   the chart in data-chart. The wrapper is the image (role img); its text is
+   presentational. Compact is the bare plot with no text and no strip, for small previews (spec
+   Q-007). HideWhenLive hides it once its stage box ([data-lab-stage]) is live, for a box whose
+   canvas is rendered beside it (spec Q-007's previews). *@
+
+@if (Compact)
+{
+    <div class="@CompactClass">
+        <svg viewBox="0 0 800 400"
+             role="img"
+             aria-label="@Text.Lab01Chart.ChartLabel"
+             aria-describedby="@DescribedBy"
+             overflow="visible"
+             class="block h-auto w-full overflow-visible">
+            @Plot
+        </svg>
+    </div>
+}
+else
+{
+    <div role="img"
+         aria-label="@Text.Lab01Chart.ChartLabel"
+         aria-describedby="@DescribedBy"
+         data-chart="histogram"
+         class="@FullClass">
+        <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+            <ChartYTitle Text="@YAxisLabel" Placement="col-start-1 row-start-1 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(YAxisLabel))" />
+
+            <div class="relative col-start-2 row-start-1 font-mono text-xs text-text-muted" style="width:@(_yLabelChars)ch">
+                @for (var i = 0; i < _y.Labels.Count; i++)
+                {
+                    <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @_y.Classes[i]" style="top:@(F(_y.Positions[i]))%">@_y.Labels[i]</span>
+                }
+            </div>
+
+            <div class="relative col-start-3 row-start-1">
+                <ChartDotGrid />
+                <svg viewBox="0 0 800 400" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                    @Plot
+                </svg>
+            </div>
+
+            <div class="relative col-start-3 row-start-2 mt-2 h-4 font-mono text-xs text-text-muted">
+                @for (var i = 0; i < _x.Labels.Count; i++)
+                {
+                    <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @_x.Classes[i]" style="left:@(F(_x.Positions[i]))%">@_x.Labels[i]</span>
+                }
+            </div>
+
+            <span class="col-start-3 row-start-3 text-center text-label text-text">@Text.Lab01Chart.AxisX</span>
+
+            @* The sample strip: the last observations on the x scale, newest highlighted (not by
+               colour alone: it is also longer and thicker). Decorative; the readouts carry the
+               numbers. *@
+            <div class="col-start-3 row-start-4 mt-1" aria-hidden="true">
+                <svg viewBox="@StripViewBox" overflow="visible" class="block h-auto w-full overflow-visible">
+                    <line x1="0" y1="12" x2="@WidthText" y2="12" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-border" />
+                    @for (var i = 0; i < Model.Recent.Count; i++)
+                    {
+                        var x = F(Math.Clamp(Model.ViewX(Model.Recent[i]), 0, Width));
+                        if (i == Model.Recent.Count - 1)
+                        {
+                            <line data-newest x1="@x" y1="0" x2="@x" y2="24" stroke-width="3" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+                        }
+                        else
+                        {
+                            <line x1="@x" y1="5" x2="@x" y2="19" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-empirical/70" />
+                        }
+                    }
+                </svg>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const double Width = Lab01ChartModel.ViewBoxWidth;
+    private const double Height = Lab01ChartModel.ViewBoxHeight;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+
+    private static readonly string StripViewBox = $"0 0 {WidthText} {F(Lab01ChartModel.StripHeight)}";
+
+    // Hides the chart once the stage box is live (data-stage-live, set by the stage module's first draw).
+    private const string HiddenWhenLive = "[[data-stage-live]_&]:hidden";
+
+    private IReadOnlyList<double> _yGrid = [];
+    private IReadOnlyList<double> _xMarks = [];
+    private IReadOnlyList<double> _yMarks = [];
+    private Lab02StageSvg.AxisText _x = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _y = Lab02StageSvg.AxisText.Empty;
+    private int _yLabelChars;
+    private string _yTitleLines = string.Empty;
+    private string _overlayPoints = string.Empty;
+    private string _fade = string.Empty;
+    private Lab01ChartModel? _builtFor;
+
+    /// <summary>The chart to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab01ChartModel Model { get; set; } = null!;
+
+    /// <summary>The island's text, cascaded by Lab01Lab or LabPreview (spec Q-059, R13).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>True for a small preview: no tick labels, no axis titles, no sample strip.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The id of the element that describes the chart (its text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    /// <summary>
+    /// True when the SVG shares its stage box (<c>[data-lab-stage]</c>) with the stage module's
+    /// canvas: it hides once the box is live. The LAB01 page wraps it itself.
+    /// </summary>
+    [Parameter]
+    public bool HideWhenLive { get; set; }
+
+    private string? CompactClass => HideWhenLive ? HiddenWhenLive : null;
+
+    // The wrapper is the container the tick bands query; its padding keeps an edge label and the
+    // top y label inside the stage box.
+    private string FullClass => HideWhenLive ? "@container pt-2 pr-3 " + HiddenWhenLive : "@container pt-2 pr-3";
+
+    private string YAxisLabel => Model.YAxis switch
+    {
+        ChartYAxis.Frequency => Text.Lab01Chart.AxisYFrequency,
+        ChartYAxis.ProbabilityMass => Text.Lab01Chart.AxisYProbabilityMass,
+        _ => Text.Lab01Chart.AxisYDensity,
+    };
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        // Keying on Model alone is correct because Compact never changes for an instance: a
+        // component is either a compact preview or the full chart for its whole lifetime.
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+
+        _yGrid = Model.YTicks();
+        _overlayPoints = Model.IsDiscrete
+            ? string.Empty
+            : string.Join(' ', Model.Overlay
+                .Where(point => double.IsFinite(point.Y))
+                .Select(point => F(Model.ViewX(point.X)) + "," + F(Model.ViewY(point.Y))));
+
+        // The grid fades under the bars the canvas fades: those taller than 0 (core.js barRects).
+        _fade = ChartDotGrid.FadePath(Model.Bars
+            .Select(bar => (X0: Model.ViewX(bar.X0), X1: Model.ViewX(bar.X1), Top: Model.ViewY(bar.Height)))
+            .Where(bar => Height - bar.Top > 0)
+            .Select(bar => (bar.X0, bar.Top, Math.Max(0, bar.X1 - bar.X0), Height - bar.Top)));
+
+        // Tick marks at the label ticks, added ends included; the compact plot keeps its grid ticks.
+        _xMarks = Compact ? Model.XTicks() : Model.XLabelTicks();
+        _yMarks = Compact ? _yGrid : Model.YLabelTicks();
+        if (Compact)
+        {
+            return;
+        }
+
+        // The y label column is as wide as the widest label, added ends included (spec Q-045, A1);
+        // the labels are thinned at each StageBands floor with the reserved widths (no script
+        // measures them), ClearEnds then Thin as LAB02's.
+        var y = Lab02StageSvg.AxisLabels.Of(_yGrid, _yMarks, count: false);
+        var x = Lab02StageSvg.AxisLabels.Of(Model.XTicks(), _xMarks, count: false);
+        _yLabelChars = y.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+        _yTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(YAxisLabel), _yLabelChars * Lab01ChartModel.CharRem, Height / Width);
+        _x = Lab02StageSvg.AxisText.ForX(x, tick => Model.ViewX(tick), _yLabelChars);
+        _y = Lab02StageSvg.AxisText.ForY(y, tick => Model.ViewY(tick), Height, _yLabelChars);
+    }
+
+    // The plot: the grid's fade under the bars (not compact), the bars, the theory, axes and tick
+    // marks; no text. The dot grid is the overlay under it (ChartDotGrid, spec Q-056).
+    private RenderFragment Plot => @<text>
+        @if (!Compact && _fade.Length > 0)
+        {
+            <path data-grid-fade d="@_fade" class="@ChartDotGrid.FadeClass" />
+        }
+
+        @foreach (var bar in Model.Bars)
+        {
+            var x0 = Model.ViewX(bar.X0);
+            var x1 = Model.ViewX(bar.X1);
+            var top = Model.ViewY(bar.Height);
+            <rect data-bar x="@F(x0)" y="@F(top)" width="@F(Math.Max(0, x1 - x0))" height="@F(Math.Max(0, Height - top))"
+                  stroke-width="1" vector-effect="non-scaling-stroke"
+                  class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+        }
+
+        @if (Model.IsDiscrete)
+        {
+            @foreach (var point in Model.Overlay)
+            {
+                <circle data-theory cx="@F(Model.ViewX(point.X))" cy="@F(Model.ViewY(point.Y))" r="5"
+                        fill="none" stroke-width="2" vector-effect="non-scaling-stroke" class="stroke-theory [stroke-width:var(--quant-stroke-theory)]" />
+            }
+        }
+        else
+        {
+            <polyline data-theory points="@_overlayPoints" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                      class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+        }
+
+        <line x1="0" y1="@HeightText" x2="@WidthText" y2="@HeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@HeightText" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in _xMarks)
+        {
+            var x = F(Model.ViewX(tick));
+            <line x1="@x" y1="@HeightText" x2="@x" y2="@F(Height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in _yMarks)
+        {
+            var y = F(Model.ViewY(tick));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    </text>;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+}

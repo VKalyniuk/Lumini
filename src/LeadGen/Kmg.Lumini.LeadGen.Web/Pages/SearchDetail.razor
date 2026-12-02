@@ -1,0 +1,1165 @@
+@page "/searches/new"
+@page "/searches/{Id:guid}"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.LeadGenSearch.Sdk
+@using Kmg.Lumini.LeadGenSearch.Sdk.Leads
+@using Kmg.Lumini.LeadGenSearch.Sdk.Searches
+@using Kmg.Lumini.LeadGenSearch.Sdk.SocialDiscovery
+@inject SearchRunState Run
+@inject SearchCapabilitiesState Capabilities
+@inject AuthState Auth
+@inject ILeadApi LeadApi
+@inject ISearchApi SearchApi
+@inject LeadState LeadContext
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    A search's New and detail page. New runs a search - it is an operation, so there is Run search
+    and Cancel and no Save - and opens the stored search's detail. The detail page is read-only: the
+    stored search's metadata and its ranked Maps links, with the live response of the run just
+    submitted from New, while it is held. The decisions live in SearchRunState, SearchResults,
+    SearchLinks and SearchPresentation; this page draws them (spec LG-007, R4-R18).
+
+    Run search is offered only while the source allows it here and the public notices are valid;
+    otherwise it is disabled with the reason, and a failed check offers Try again, a GET only.
+    While that holds, the held live response's businesses are shown, each in its own container
+    with its own Google Maps and third-party credit; a business whose credit cannot be checked is
+    listed by its reference only. Losing the capability or the notices withholds them at once.
+    The stored references below stay reference-only. The decisions live in
+    SearchCapabilitiesState and ProviderAttribution (spec LG-011, R2, R4-R7).
+
+    Where the source allows transforming them, the held live businesses with details can be
+    filtered and reordered locally, the rest listed apart by reference only; nothing is sent, and
+    the view is dropped with the response it was set on. The decisions live in SearchResultView,
+    SearchResultFilters and SearchResultSort (spec LG-012, R1-R6, R8).
+
+    A caller who may save leads here can save one stored result through the New lead page, or
+    select results and, after a confirmation, save them one at a time; the decisions live in
+    LeadPresentation, LeadSelection and LeadBatchSave (spec LG-009, R4, R10-R13, R16).
+
+    A caller who may run searches can rerun a stored one: Rerun opens New with ?fromSearch={id},
+    which reads the source and fills the form with its query and location only; the person's
+    own Run search is the only thing that runs it. The decisions live in SearchRerunPrefill
+    (spec LG-010, R1-R8).
+
+    A live business with details has a View business toggle in its row that opens its received
+    fields inline, one row at a time, keyed by original rank; nothing navigates, is stored or is
+    fetched, and the filters and the selection stay. A stored search shown without a live
+    response explains that it holds references only. The decisions live in
+    BusinessResultDetailsState and BusinessResultDetailsPresentation (spec LG-013, R1-R8).
+
+    An open live business offers an explicit social link check of its homepage, one at a time
+    across the Search. Closing its row cancels unfinished work; completed observations stay in
+    this page's memory for the live Search only and go with a leave, a new run, a switch, a
+    sign-out or a lost grant or capability. Saving never depends on it. The decisions live in
+    SocialDiscoveryState (spec LG-015, R1-R7).
+
+    Where transforms are offered, each platform's social status filters the listed rows together
+    with the other filters, from those transient checks only; a row it hides closes and cancels
+    its unfinished check. The decisions live in SocialStatusFilter (spec LG-015, R8).
+
+    New, including a rerun's prefill, shows the search allowance beside the run controls: read once
+    on entry, on Refresh allowance and once after a run returns to this same form, and dropped on a
+    switch, a sign-out, a grant change or a leave. It is a snapshot that never decides Run search,
+    never changes the inputs and never sends a run. The decisions live in SearchAllowanceState and
+    SearchAllowanceView (spec LG-017, R1-R7).
+*@
+
+<PageTitle>@View.Heading</PageTitle>
+
+<div class="max-w-3xl space-y-6">
+    <div>
+        <h1 @ref="heading" class="text-3xl font-bold text-ink" tabindex="-1">@View.Heading</h1>
+        @if (Id is null)
+        {
+            var target = Rerun;
+            <p class="mt-2 text-muted">@target.TargetText</p>
+            @if (target.SourceText is not null)
+            {
+                <p class="mt-1 text-sm text-muted">
+                    @target.SourceText
+                    <a href="@target.SourcePath" class="ml-1 text-ink underline">@SearchMessages.RerunSourceLinkLabel</a>
+                </p>
+            }
+            @if (target.OwnerNote is not null)
+            {
+                <p class="mt-1 text-sm text-muted">@target.OwnerNote</p>
+            }
+        }
+    </div>
+
+    @if (Announcement is { } announcement)
+    {
+        <p class="text-sm text-ink" role="@announcement.Role" aria-live="@announcement.Live">@announcement.Text</p>
+    }
+
+    @if (Id is null)
+    {
+        var rerun = Rerun;
+
+        if (!rerun.ShowsForm)
+        {
+            <div class="flex flex-wrap gap-2">
+                @if (rerun.OffersRetry)
+                {
+                    <button type="button" @onclick="LoadPrefillAsync"
+                            class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+                }
+                <a href="@rerun.ExitPath" class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.NewSearchLabel</a>
+                <a href="@SearchNavigation.List" class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.ViewHistoryLabel</a>
+            </div>
+        }
+        else if (Run.Phase == SearchRunPhase.OutcomeUnknown)
+        {
+            <div class="flex flex-wrap gap-2">
+                <a href="@SearchNavigation.List" class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.ViewHistoryLabel</a>
+                <button type="button" @onclick="StartOver"
+                        class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.NewSearchLabel</button>
+            </div>
+        }
+        else
+        {
+            var locked = Run.IsBusy || rerun.InputsDisabled;
+            <form class="space-y-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate
+                  aria-busy="@(rerun.InputsDisabled ? "true" : null)">
+                <div>
+                    <label for="search-query" class="block text-sm font-medium text-ink">@SearchMessages.QueryLabel</label>
+                    <input id="search-query" type="text" @bind="form.Query" disabled="@locked"
+                           aria-invalid="@(form.QueryError is not null ? "true" : null)"
+                           aria-describedby="@(form.QueryError is not null ? "search-query-error" : null)"
+                           class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-ink" />
+                    @if (form.QueryError is not null)
+                    {
+                        <p id="search-query-error" class="mt-1 text-sm text-ink">@form.QueryError</p>
+                    }
+                </div>
+
+                <div>
+                    <label for="search-location" class="block text-sm font-medium text-ink">@SearchMessages.LocationLabel</label>
+                    <input id="search-location" type="text" @bind="form.Location" disabled="@locked"
+                           aria-invalid="@(form.LocationError is not null ? "true" : null)"
+                           aria-describedby="@(form.LocationError is not null ? "search-location-error search-location-guidance" : "search-location-guidance")"
+                           class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-ink" />
+                    <p id="search-location-guidance" class="mt-1 text-sm text-muted">@rerun.LocationGuidance</p>
+                    @if (form.LocationError is not null)
+                    {
+                        <p id="search-location-error" class="mt-1 text-sm text-ink">@form.LocationError</p>
+                    }
+                </div>
+
+                @if (Run.IsBusy)
+                {
+                    <p class="text-sm text-muted">@SearchMessages.DepartureWarning</p>
+                }
+
+                @if (Capabilities.RunUnavailableReason is { } unavailable)
+                {
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p id="search-run-unavailable" class="text-sm text-muted" role="status">@unavailable</p>
+                        @if (Capabilities.LoadState == SearchCapabilitiesLoad.Failed)
+                        {
+                            <button type="button" @onclick="LoadCapabilitiesAsync"
+                                    class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+                        }
+                    </div>
+                }
+
+                @* An advisory snapshot beside the run controls; it never decides Run search (spec LG-017, R4, R7). *@
+                <SearchAllowancePanel State="allowance" OnRefresh="RefreshAllowanceAsync" />
+
+                <div class="flex flex-wrap gap-2">
+                    <button type="submit" disabled="@(Run.IsBusy || !rerun.CanSubmit || !Capabilities.CanRunSearch)" aria-busy="@(Run.IsBusy ? "true" : null)"
+                            aria-describedby="@(Capabilities.CanRunSearch ? null : "search-run-unavailable")"
+                            class="rounded bg-ink px-4 py-2 text-sm font-medium text-page disabled:opacity-50">
+                        @(Run.IsBusy ? SearchMessages.RunningLabel : SearchMessages.RunLabel)
+                    </button>
+                    <a href="@SearchForm.CancelPath" class="rounded border border-line px-4 py-2 text-sm text-ink">@SearchMessages.CancelLabel</a>
+                </div>
+            </form>
+        }
+    }
+    else
+    {
+        var detail = SearchResults.Detail(Run, Auth.ActiveOrganizationId);
+
+        if (Run.MetadataState == SearchMetadataState.Failed && Run.MetadataProblem?.Recovery == SearchRecovery.Retry)
+        {
+            <button type="button" @onclick="LoadAsync"
+                    class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+        }
+
+        if (detail.OwnerNote is not null)
+        {
+            <p class="text-sm text-muted">@detail.OwnerNote</p>
+        }
+
+        if (detail.Fields.Count > 0)
+        {
+            <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+                @foreach (var field in detail.Fields)
+                {
+                    <dt class="font-medium text-muted">@field.Label</dt>
+                    <dd class="text-ink">@field.Text</dd>
+                }
+            </dl>
+            <p class="text-xs text-muted">@SearchMessages.EnteredLocationNote</p>
+        }
+
+        if (detail.Outcome is { } outcome && (detail.HoldsLiveRun || detail.Fields.Count > 0))
+        {
+            <div class="space-y-1 text-sm">
+                @if (!detail.HoldsLiveRun)
+                {
+                    @* While the live response is held, its outcome is the page's announced status. *@
+                    <p class="text-ink">@outcome.Text</p>
+                }
+                @if (outcome.Reason is not null)
+                {
+                    <p class="text-ink">@outcome.Reason</p>
+                }
+                <p class="text-muted">@SearchMessages.CountScope</p>
+            </div>
+        }
+
+        if (detail.HoldsLiveRun)
+        {
+            <p class="text-sm text-muted">@SearchMessages.DepartureWarning</p>
+        }
+
+        var live = detail.HoldsLiveRun ? Capabilities.LiveContent(Run.Live) : null;
+
+        if (detail.HoldsLiveRun && live is null && Capabilities.LoadState == SearchCapabilitiesLoad.Failed)
+        {
+            <div class="flex flex-wrap items-center gap-2">
+                <p class="text-sm text-muted" role="status">@SearchMessages.CapabilitiesLoadFailed</p>
+                <button type="button" @onclick="LoadCapabilitiesAsync"
+                        class="rounded border border-line px-3 py-2 text-sm text-ink">Try again</button>
+            </div>
+        }
+
+        var projection = resultView.Project(live, Capabilities.CanTransformLiveResults, discovery);
+        // An open row the filters now hide closes; another response, or none, drops it (spec LG-013, R5).
+        var expandedBefore = details.ExpandedRank;
+        details.Sync(live, projection.State == SearchResultViewState.NoMatches ? [] : [.. projection.Rows.Select(business => business.Rank)]);
+        if (expandedBefore is not null && details.ExpandedRank is null && !resultView.Social.IsEmpty)
+        {
+            // Closing cancelled its unfinished check, which can move the row under the social filters (spec LG-015, R5, R8).
+            projection = resultView.Project(live, Capabilities.CanTransformLiveResults, discovery);
+        }
+
+        if (live is not null && live.Run.Results.Count > 0)
+        {
+            @* Provider content, each business in its own container with its own credit, apart from
+               the stored references, the Lead controls and anything a person entered (spec LG-011, R6).
+               Filters and ordering are a separate local view of it; nothing here is sent (spec LG-012). *@
+            <section aria-labelledby="live-results-heading" class="space-y-3">
+                <h2 id="live-results-heading" class="text-xl font-semibold text-ink">@SearchMessages.LiveResultsHeading</h2>
+                <p class="text-sm text-muted">@SearchMessages.LiveResultsNote</p>
+
+                @if (projection.TransformsUnavailable is { } unavailableTransforms)
+                {
+                    <p class="text-sm text-muted">@unavailableTransforms</p>
+                }
+
+                @if (projection.OffersTransforms)
+                {
+                    var filters = resultView.Filters;
+                    <fieldset class="space-y-3 rounded border border-line p-4">
+                        <legend class="px-1 text-sm font-medium text-ink">@SearchMessages.FiltersLabel</legend>
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label for="live-filter-name" class="block text-sm font-medium text-ink">@SearchMessages.NameFilterLabel</label>
+                                <input id="live-filter-name" type="text" autocomplete="off" @bind="filters.Name" @bind:event="oninput"
+                                       class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink" />
+                            </div>
+                            <div>
+                                <label for="live-filter-address" class="block text-sm font-medium text-ink">@SearchMessages.AddressFilterLabel</label>
+                                <input id="live-filter-address" type="text" autocomplete="off" @bind="filters.Address" @bind:event="oninput"
+                                       class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink" />
+                            </div>
+                            <div>
+                                <label for="live-filter-website" class="block text-sm font-medium text-ink">@SearchMessages.WebsiteFilterLabel</label>
+                                <select id="live-filter-website" @bind="filters.Website" aria-describedby="live-filter-contact-note"
+                                        class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink">
+                                    @foreach (var option in ContactOptions)
+                                    {
+                                        <option value="@option">@SearchMessages.ContactFilterOption(option)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div>
+                                <label for="live-filter-phone" class="block text-sm font-medium text-ink">@SearchMessages.PhoneFilterLabel</label>
+                                <select id="live-filter-phone" @bind="filters.Phone" aria-describedby="live-filter-contact-note"
+                                        class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink">
+                                    @foreach (var option in ContactOptions)
+                                    {
+                                        <option value="@option">@SearchMessages.ContactFilterOption(option)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div>
+                                <label for="live-filter-rating" class="block text-sm font-medium text-ink">@SearchMessages.MinimumRatingLabel</label>
+                                <input id="live-filter-rating" type="text" inputmode="decimal" autocomplete="off"
+                                       value="@filters.MinimumRatingText" @onchange="SetMinimumRating"
+                                       disabled="@(!projection.OffersRatingFilter)"
+                                       aria-invalid="@(filters.RatingError is not null ? "true" : null)"
+                                       aria-describedby="@(projection.OffersRatingFilter ? (filters.RatingError is not null ? "live-filter-rating-error" : null) : "live-filter-rating-unavailable")"
+                                       class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink disabled:opacity-50" />
+                                @if (!projection.OffersRatingFilter)
+                                {
+                                    <p id="live-filter-rating-unavailable" class="mt-1 text-sm text-muted">@SearchMessages.MinimumRatingUnavailable</p>
+                                }
+                                else if (filters.RatingError is { } ratingError)
+                                {
+                                    <p id="live-filter-rating-error" class="mt-1 text-sm text-ink" role="alert">@ratingError</p>
+                                }
+                            </div>
+                            <div>
+                                <label for="live-sort" class="block text-sm font-medium text-ink">@SearchMessages.SortLabel</label>
+                                <select id="live-sort" @bind="resultView.Sort"
+                                        class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink">
+                                    @foreach (var mode in projection.SortOptions)
+                                    {
+                                        <option value="@mode">@SearchResultSort.Label(mode)</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <p id="live-filter-contact-note" class="text-xs text-muted">@SearchMessages.ContactPresenceNote</p>
+                        <fieldset class="space-y-2">
+                            <legend class="text-sm font-medium text-ink">@SocialDiscoveryMessages.SocialFiltersLabel</legend>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                @foreach (var platform in SocialDiscoveryState.Platforms)
+                                {
+                                    var chosen = resultView.Social[platform];
+                                    var inputId = SocialStatusFilter.InputId(platform);
+                                    <div>
+                                        <label for="@inputId" class="block text-sm font-medium text-ink">@SocialDiscoveryMessages.PlatformName(platform)</label>
+                                        <select id="@inputId" @onchange="change => SetSocialFilter(platform, change)"
+                                                aria-describedby="live-filter-social-note"
+                                                class="mt-1 w-full rounded border border-line bg-page px-3 py-2 text-sm text-ink">
+                                            @foreach (var option in SocialStatusFilter.Options)
+                                            {
+                                                <option value="@option" selected="@(chosen == option)">@SocialDiscoveryMessages.FilterOption(option)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                            </div>
+                            <p id="live-filter-social-note" class="text-xs text-muted">@SocialDiscoveryMessages.SocialFiltersNote</p>
+                        </fieldset>
+                        <button type="button" @onclick="resultView.Reset" disabled="@resultView.IsDefault"
+                                class="rounded border border-line px-3 py-2 text-sm text-ink disabled:opacity-50">@SearchMessages.ResetFiltersLabel</button>
+                    </fieldset>
+                }
+
+                @if (projection.Status is { } status)
+                {
+                    <p class="text-sm text-ink" role="@status.Role" aria-live="@status.Live">@status.Text</p>
+                }
+                @if (projection.OrderNote is { } orderNote)
+                {
+                    <p class="text-sm text-muted">@orderNote</p>
+                }
+
+                @if (projection.State == SearchResultViewState.NoMatches)
+                {
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p class="text-sm text-ink">@SearchMessages.NoMatches</p>
+                        <button type="button" @onclick="resultView.Reset"
+                                class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.ResetFiltersLabel</button>
+                    </div>
+                }
+                else if (projection.Rows.Count > 0)
+                {
+                    <ol class="space-y-3">
+                        @foreach (var business in projection.Rows)
+                        {
+                            <LiveBusinessCard @key="business" Business="business">
+                                <BusinessResultDetails Business="business" Live="live" State="details"
+                                                       Metadata="StoredSearch" SaveEntry="SaveEntry" OnChanged="StateHasChanged"
+                                                       Discovery="discovery" ActiveOrganizationId="Auth.ActiveOrganizationId"
+                                                       Grants="Auth.Grants" CanDiscover="Capabilities.CanDiscoverSocialProfiles"
+                                                       OnRecovery="RefreshAuthForDiscovery" />
+                            </LiveBusinessCard>
+                        }
+                    </ol>
+                }
+
+                @if (projection.Fallback.Count > 0)
+                {
+                    <h3 class="text-base font-semibold text-ink">@SearchMessages.FallbackHeading</h3>
+                    <p class="text-sm text-muted">@SearchMessages.FallbackNote</p>
+                    <ol class="space-y-3">
+                        @foreach (var business in projection.Fallback)
+                        {
+                            <LiveBusinessCard @key="business" Business="business" />
+                        }
+                    </ol>
+                }
+            </section>
+        }
+
+        if (detail.ReferencesState != SearchReferencesState.Loading && (detail.HoldsLiveRun || detail.Fields.Count > 0))
+        {
+            <section aria-labelledby="search-results-heading" class="space-y-2">
+                <h2 id="search-results-heading" class="text-xl font-semibold text-ink">@SearchMessages.ResultsHeading</h2>
+                @if (live is null)
+                {
+                    <p class="text-sm text-muted">@SearchMessages.ProviderFieldsSuppressed</p>
+                    @if (BusinessResultDetailsPresentation.ForHistory(detail) is { } history)
+                    {
+                        @* History holds references only: nothing is fetched to fill them; Rerun is the
+                           action row's single link, the person's explicit choice (specs LG-010, LG-013). *@
+                        <p class="text-sm text-muted">@history.Explanation</p>
+                    }
+                }
+
+                @if (detail.ReferencesState == SearchReferencesState.Unavailable)
+                {
+                    <p class="text-sm text-ink">@SearchMessages.ReferencesUnavailable</p>
+                }
+                else if (detail.References.Count == 0)
+                {
+                    <p class="text-sm text-muted">@SearchMessages.NoReferences</p>
+                }
+                else
+                {
+                    var entry = SaveEntry;
+                    var selected = CurrentSelection(entry);
+                    var running = BatchRunning;
+                    // With a live response, the visible references are its listed rows and references
+                    // without details; otherwise every stored reference is (spec LG-012, R7).
+                    visibleRanks = live is null ? [.. detail.References.Select(reference => reference.Rank)] : projection.ShownRanks;
+
+                    <ol class="space-y-1 text-sm">
+                        @foreach (var reference in detail.References)
+                        {
+                            var option = OptionFor(reference.Rank);
+                            <li class="flex flex-wrap items-center gap-2">
+                                @if (selected is not null && option is not null)
+                                {
+                                    <input type="checkbox" id="@option.InputId" checked="@selected.IsSelected(option.Rank)" disabled="@running"
+                                           @onchange="() => ToggleSelection(option.Rank)" />
+                                    <label for="@option.InputId" class="sr-only">@option.SelectLabel</label>
+                                }
+                                <span class="text-muted">@reference.Rank.</span>
+                                @if (reference.Maps.Href is { } href)
+                                {
+                                    <a href="@href" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                                       aria-label="@reference.Maps.AccessibleName"
+                                       class="text-ink underline">@reference.Maps.Text</a>
+                                }
+                                else
+                                {
+                                    <span class="text-ink">@reference.Maps.Text</span>
+                                }
+                                @if (entry.ShowsSingleSave && option is not null)
+                                {
+                                    <a href="@option.SaveOnePath" aria-label="@option.SaveOneLabel"
+                                       class="text-ink underline">@LeadMessages.SaveLabel</a>
+                                }
+                            </li>
+                        }
+                    </ol>
+
+                    if (selected is not null)
+                    {
+                        var count = LeadPresentation.SelectionStatus(selected.Count, selected.HiddenCount(visibleRanks));
+                        var visibleState = selected.VisibleState(visibleRanks);
+                        <div class="space-y-2">
+                            @* A tri-state checkbox: a native one cannot show mixed without script. *@
+                            <button type="button" role="checkbox" @onclick="ToggleVisibleSelection"
+                                    aria-checked="@(visibleState switch { LeadVisibleSelection.Checked => "true", LeadVisibleSelection.Mixed => "mixed", _ => "false" })"
+                                    disabled="@(running || visibleState == LeadVisibleSelection.NoneVisible)"
+                                    class="inline-flex items-center gap-2 text-sm text-ink disabled:opacity-50">
+                                <span aria-hidden="true" class="@($"flex h-4 w-4 items-center justify-center rounded-sm border border-ink {(visibleState == LeadVisibleSelection.Checked ? "bg-ink" : "bg-page")}")">
+                                    @if (visibleState == LeadVisibleSelection.Mixed)
+                                    {
+                                        <span class="h-0.5 w-2 bg-ink"></span>
+                                    }
+                                </span>
+                                @LeadMessages.SelectVisibleLabel
+                            </button>
+                            <p class="text-sm text-ink" role="@count.Role" aria-live="@count.Live">@count.Text</p>
+                            @if (LeadPresentation.Refusal(refusal) is { } refused)
+                            {
+                                <p class="text-sm text-ink" role="@refused.Role" aria-live="@refused.Live">@refused.Text</p>
+                            }
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" @onclick="RequestBatch" disabled="@running" aria-busy="@(running ? "true" : null)"
+                                        class="rounded bg-ink px-4 py-2 text-sm font-medium text-page disabled:opacity-50">
+                                    @(running ? LeadMessages.SavingLabel : LeadMessages.SaveSelectedLabel)
+                                </button>
+                                <button type="button" @onclick="ClearSelection" disabled="@(running || selected.Count == 0)"
+                                        class="rounded border border-line px-4 py-2 text-sm text-ink disabled:opacity-50">@LeadMessages.ClearSelectionLabel</button>
+                                <button type="button" @onclick="ClearVisibleSelection"
+                                        disabled="@(running || visibleState is LeadVisibleSelection.NoneVisible or LeadVisibleSelection.Unchecked)"
+                                        class="rounded border border-line px-4 py-2 text-sm text-ink disabled:opacity-50">@LeadMessages.ClearVisibleSelectionLabel</button>
+                            </div>
+                        </div>
+                    }
+                }
+
+                <p class="text-xs text-muted">@SearchMessages.StoredOnlyNote</p>
+            </section>
+        }
+
+        if (BatchView is { } batchView)
+        {
+            <section aria-labelledby="lead-batch-heading" class="space-y-2">
+                <h2 id="lead-batch-heading" @ref="batchHeading" tabindex="-1" class="text-xl font-semibold text-ink">@LeadMessages.BatchHeading</h2>
+                <p class="text-sm text-ink" role="@batchView.Announcement.Role" aria-live="@batchView.Announcement.Live">@batchView.Announcement.Text</p>
+                @if (batchView.Stopped is { } stopped)
+                {
+                    <p class="text-sm text-ink">@stopped</p>
+                }
+                @if (batchView.Lines.Count > 0)
+                {
+                    <ul class="space-y-1 text-sm">
+                        @foreach (var line in batchView.Lines)
+                        {
+                            <li class="break-words text-ink">
+                                @line.Text
+                                @if (line.LeadPath is { } leadPath)
+                                {
+                                    <a href="@leadPath" class="ml-1 underline"
+                                       aria-label="@($"{LeadMessages.ViewLeadLabel}: {LeadMessages.ResultLabel(line.Rank)}")">@LeadMessages.ViewLeadLabel</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (Auth.Grants.ShowsLeads && !BatchRunning)
+                {
+                    <a href="@LeadNavigation.List" class="inline-block rounded border border-line px-3 py-2 text-sm text-ink">@LeadMessages.ViewLeadsLabel</a>
+                }
+            </section>
+        }
+
+        <Dialog IsOpen="confirming" Title="@LeadMessages.ConfirmBatchTitle" OnClose="CancelBatch">
+            <p class="text-sm">@LeadMessages.ConfirmBatch(selection?.Count ?? 0, Auth.ActiveOrganizationName, selection?.HiddenCount(visibleRanks) ?? 0)</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button type="button" @onclick="ConfirmBatchAsync"
+                        class="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white">@LeadMessages.ConfirmBatchLabel</button>
+                <button type="button" @onclick="CancelBatch"
+                        class="rounded border border-slate-300 px-4 py-2 text-sm">@LeadMessages.CancelLabel</button>
+            </div>
+        </Dialog>
+
+        <div class="flex flex-wrap gap-2">
+            <a href="@SearchNavigation.List" class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.ViewHistoryLabel</a>
+            @if (SearchRerunPrefill.EntryFor(Controls, StoredSearch) is { } rerunPath)
+            {
+                @* A link: opening it only reads the search; nothing runs until the person presses Run search. *@
+                <a href="@rerunPath" class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.RerunLabel</a>
+            }
+            @if (Controls.ShowsNew)
+            {
+                <a href="@SearchNavigation.New" class="rounded border border-line px-3 py-2 text-sm text-ink">@SearchMessages.NewSearchLabel</a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The search shown; <c>null</c> on the New page.</summary>
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    // A string, not a Guid: Blazor throws on a query value it cannot bind, and the prefill reads
+    // one that is not an id as a source that cannot be used (spec LG-010, R2).
+    [SupplyParameterFromQuery(Name = SearchNavigation.RerunParameter)]
+    public string? FromSearch { get; set; }
+
+    private SearchForm form = new();
+    private SearchRerunPrefill prefill = null!;
+
+    // The New form's allowance snapshot: this page's memory only, keyed by the context it was read
+    // in, with the grants it was entered under (spec LG-017, R6).
+    private SearchAllowanceState allowance = null!;
+    private ProductGrants? allowanceGrants;
+
+    private ElementReference heading;
+    private string? focusedKey;
+    private bool started;
+    private Guid? shownId;
+    private string? shownFrom;
+
+    // The live response's filters and ordering: this page's memory only, never the URL or storage
+    // (spec LG-012, R8).
+    private readonly SearchResultView resultView = new();
+
+    // The one live business whose details are open: this page's memory only, dropped with the live
+    // response it was opened on (spec LG-013, R5).
+    private readonly BusinessResultDetailsState details = new();
+
+    // The live businesses' social link discoveries: this page's memory only, cancelled with the
+    // row that closes and dropped with the live response, the context or the view (spec LG-015, R5).
+    private SocialDiscoveryState discovery = null!;
+    private Guid? discoveryOrganizationId;
+
+    private static readonly ContactFilter[] ContactOptions = [ContactFilter.Any, ContactFilter.Available, ContactFilter.NotSupplied];
+
+    private SearchPresentationView View => SearchPresentation.For(Id, Run);
+
+    private SearchRerunView Rerun => prefill.View(Auth.ActiveOrganizationId, Auth.ActiveOrganizationName);
+
+    // On New, the prefill's loading or problem line comes first; a run's own line follows it.
+    private SearchAnnouncement? Announcement => Id is null ? Rerun.Announcement ?? View.Announcement : View.Announcement;
+
+    private string FocusKey => Id is null ? Rerun.FocusKey : View.FocusKey;
+
+    private SearchControls Controls => SearchNavigation.ControlsFor(
+        Auth.Can(EntityType.Search, AccessType.Read),
+        Auth.Can(EntityType.Search, AccessType.Write));
+
+    // Saving results as leads: all of it in memory, dropped on a switch, a sign-out or when the
+    // view is left (spec LG-009, R13).
+    private LeadSelection? selection;
+    private LeadBatchSave? batch;
+    private LeadBatchResult? batchResult;
+    private CancellationTokenSource? batchCancel;
+    private LeadSelectionRefusal refusal;
+    private bool confirming;
+    private ElementReference batchHeading;
+    private string? batchFocusedKey;
+
+    // The ranks of the references visible in the last drawing, for the visible toggle and the
+    // hidden-selected counts (spec LG-012, R7).
+    private IReadOnlyList<int> visibleRanks = [];
+
+    private SearchDto? StoredSearch =>
+        Run.MetadataState == SearchMetadataState.Loaded && Run.Metadata is { } stored && stored.Id == Id ? stored : null;
+
+    private LeadSaveEntry SaveEntry => StoredSearch is { } stored
+        ? LeadPresentation.EntryFor(Auth.Grants, stored.OrganizationId, Auth.ActiveOrganizationId)
+        : LeadSaveEntry.None;
+
+    private bool BatchRunning => batch?.IsRunning == true;
+
+    private LeadBatchView? BatchView =>
+        BatchRunning && batch is not null ? LeadPresentation.Running(batch.Items)
+        : batchResult is { } result ? LeadPresentation.Finished(result, Auth.Grants.ShowsLeads)
+        : null;
+
+    protected override void OnInitialized()
+    {
+        prefill = new SearchRerunPrefill(SearchApi);
+        allowance = new SearchAllowanceState(SearchApi);
+        discovery = new SocialDiscoveryState(SearchApi);
+        discoveryOrganizationId = Auth.ActiveOrganizationId;
+        details.Closed += discovery.RowClosed;
+        Auth.Changed += OnAuthChanged;
+        LeadContext.Released += OnLeadsReleased;
+        Capabilities.LiveContentRevoked += OnLiveContentRevoked;
+    }
+
+    // New and detail are one page, so moving between them sets new parameters rather than
+    // making a new page: the view left goes first, and only the run just submitted from New
+    // survives into its own detail view (spec LG-007, R11). A move between plain New and a
+    // rerun, or between two sources, drops the prefill and its inputs too (spec LG-010, R6).
+    protected override async Task OnParametersSetAsync()
+    {
+        if (started && Id == shownId && FromSearch == shownFrom)
+        {
+            return;
+        }
+
+        if (started)
+        {
+            Run.LeaveView();
+            LeaveLeadWork();
+            resultView.Clear();
+            details.Clear();
+            discovery.Clear();
+        }
+
+        prefill.Clear();
+        allowance.Leave();
+        started = true;
+        shownId = Id;
+        shownFrom = FromSearch;
+
+        if (Redirect())
+        {
+            return;
+        }
+
+        // What the source allows is asked alongside, once per context (spec LG-011, R2).
+        var capabilities = EnsureCapabilitiesAsync();
+
+        if (Id is null)
+        {
+            // The allowance is read alongside too, once on entry; nothing waits for it (spec LG-017, R2).
+            var entered = EnterAllowanceAsync();
+            form = new SearchForm();
+            await LoadPrefillAsync();
+            await entered;
+        }
+        else
+        {
+            Run.Claim(Id.Value, Auth.ActiveOrganizationId);
+            await LoadAsync();
+        }
+
+        await capabilities;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var key = FocusKey;
+        if (key != focusedKey)
+        {
+            focusedKey = key;
+            await heading.FocusAsync();
+        }
+
+        // A finished batch takes focus to its summary, so the outcome is where the person lands.
+        var batchKey = BatchView?.FocusKey;
+        if (batchKey != batchFocusedKey)
+        {
+            batchFocusedKey = batchKey;
+            if (batchKey == LeadPresentation.FinishedFocusKey)
+            {
+                await batchHeading.FocusAsync();
+            }
+        }
+    }
+
+    // A typed minimum rating applies once valid; an invalid one shows why and the last valid
+    // minimum keeps applying, with nothing sent (spec LG-012, R4).
+    private void SetMinimumRating(ChangeEventArgs change) => resultView.Filters.SetMinimumRating(change.Value as string);
+
+    private void SetSocialFilter(SocialPlatform platform, ChangeEventArgs change) =>
+        resultView.Social[platform] = Enum.TryParse<SocialStatusOption>(change.Value as string, out var option) && Enum.IsDefined(option)
+            ? option
+            : SocialStatusOption.Any;
+
+    private void ToggleSelection(int rank)
+    {
+        selection?.Toggle(rank);
+        refusal = LeadSelectionRefusal.None;
+    }
+
+    private void ClearSelection()
+    {
+        selection?.Clear();
+        refusal = LeadSelectionRefusal.None;
+    }
+
+    // Select all and Clear visible selection act on the visible references only; a selection the
+    // filters hide stays (spec LG-012, R7).
+    private void ToggleVisibleSelection()
+    {
+        selection?.ToggleVisible(visibleRanks);
+        refusal = LeadSelectionRefusal.None;
+    }
+
+    private void ClearVisibleSelection()
+    {
+        selection?.ClearVisible(visibleRanks);
+        refusal = LeadSelectionRefusal.None;
+    }
+
+    // The selection of the stored search shown, made when it is first drawn and only while the
+    // caller may save from it.
+    private LeadSelection? CurrentSelection(LeadSaveEntry entry)
+    {
+        if (!entry.ShowsSelection || StoredSearch is not { } stored)
+        {
+            return null;
+        }
+
+        if (selection is null || selection.SearchId != stored.Id)
+        {
+            selection = new LeadSelection(stored);
+        }
+
+        return selection;
+    }
+
+    private LeadSelectionOption? OptionFor(int rank) =>
+        StoredSearch is { } stored && stored.Results.FirstOrDefault(result => result.Rank == rank) is { } reference
+            ? LeadPresentation.Option(stored.Id, rank, reference.SourcePlaceId)
+            : null;
+
+    // "Save selected" opens the confirmation only for a selection that may be saved now; an
+    // empty one, or one while a batch runs, sends nothing and says why (spec LG-009, R10).
+    private void RequestBatch()
+    {
+        if (selection is null)
+        {
+            return;
+        }
+
+        refusal = selection.Check(Auth.Grants, Auth.ActiveOrganizationId, BatchRunning);
+        confirming = refusal == LeadSelectionRefusal.None;
+    }
+
+    private void CancelBatch() => confirming = false;
+
+    // Saves the confirmed selection one reference at a time. A result that arrives after the view
+    // moved on, or after a switch or a sign-out, is not this view's to show (spec LG-009, R11, R12).
+    private async Task ConfirmBatchAsync()
+    {
+        confirming = false;
+
+        var request = selection?.Confirm(Auth.Grants, Auth.ActiveOrganizationId, BatchRunning);
+        if (request is null)
+        {
+            refusal = selection?.Check(Auth.Grants, Auth.ActiveOrganizationId, BatchRunning) ?? LeadSelectionRefusal.None;
+            return;
+        }
+
+        var running = batch ??= NewBatch();
+        batchCancel ??= new CancellationTokenSource();
+        batchResult = null;
+        refusal = LeadSelectionRefusal.None;
+
+        var result = await running.RunAsync(request, batchCancel.Token);
+
+        if (result is null || !ReferenceEquals(running, batch) || !LeadContext.IsCurrent(result.Ticket))
+        {
+            return;
+        }
+
+        // What was saved stays saved; the selection is cleared so nothing is sent again by itself.
+        batchResult = result;
+        selection?.Clear();
+
+        // LG-006's token policy: a 401 asks for the session again, a 403 for the grants.
+        if (result.Stop is LeadBatchStop.SessionEnded or LeadBatchStop.PermissionLost)
+        {
+            await Auth.RefreshAsync();
+        }
+    }
+
+    private LeadBatchSave NewBatch()
+    {
+        var created = new LeadBatchSave(LeadApi, LeadContext);
+        created.Changed += OnBatchChanged;
+        return created;
+    }
+
+    private void OnBatchChanged() => InvokeAsync(StateHasChanged);
+
+    // Drops the selection, the confirmation and the batch. A batch still running stops by itself
+    // once its context is no longer current, and its late result is ignored.
+    private void DropLeadWork()
+    {
+        if (batch is not null)
+        {
+            batch.Changed -= OnBatchChanged;
+            batch = null;
+        }
+
+        selection = null;
+        visibleRanks = [];
+        batchResult = null;
+        confirming = false;
+        refusal = LeadSelectionRefusal.None;
+        batchFocusedKey = null;
+    }
+
+    // Leaving the view also stops a running batch: nothing more is sent (spec LG-009, R12).
+    private void LeaveLeadWork()
+    {
+        batchCancel?.Cancel();
+        batchCancel?.Dispose();
+        batchCancel = null;
+        DropLeadWork();
+    }
+
+    private void OnLeadsReleased() => InvokeAsync(() =>
+    {
+        DropLeadWork();
+        StateHasChanged();
+    });
+
+    private async Task SubmitAsync()
+    {
+        // Nothing is sent while the source or the notices do not allow a run (spec LG-011, R2).
+        if (!Capabilities.CanRunSearch)
+        {
+            return;
+        }
+
+        var submittedFor = Id;
+        var submittedFrom = FromSearch;
+        var submittedIn = Auth.ActiveOrganizationId;
+
+        // Only the person's own Run search sends the form, as it now stands; a prefill that is
+        // loading, failed or held for another organization sends nothing (spec LG-010, R5).
+        var destination = await prefill.RunAsync(Run, form, submittedIn);
+
+        // An answer that arrives after the view moved on is not this view's to act on.
+        if (Id != submittedFor || FromSearch != submittedFrom)
+        {
+            return;
+        }
+
+        // A run that opens its detail leaves the form, and the allowance with it.
+        if (destination is not null)
+        {
+            Navigation.NavigateTo(destination);
+            return;
+        }
+
+        await RefreshAuthFor(Run.Problem);
+
+        // The run returned to this form: its allowance is read once more, while the form and the
+        // context it was sent in still stand; the run is never sent again (spec LG-017, R2).
+        if (Auth.Status == AuthStatus.Ready && Id == submittedFor && FromSearch == submittedFrom)
+        {
+            await AfterAllowanceReadAsync(allowance.RunReturnedAsync(submittedIn), joined: false);
+        }
+    }
+
+    // Reads the allowance once as the New form opens, if it is shown to this caller at all.
+    private Task EnterAllowanceAsync()
+    {
+        allowanceGrants = Auth.Grants;
+        var entered = allowance.EnterAsync(
+            Navigation.ToBaseRelativePath(Navigation.Uri), Auth.Grants, Auth.ActiveOrganizationId);
+        return AfterAllowanceReadAsync(entered, joined: false);
+    }
+
+    // The person's Refresh allowance: a GET only; a press while a read is in flight joins it.
+    private Task RefreshAllowanceAsync()
+    {
+        var joined = allowance.LoadState == SearchAllowanceLoad.Loading;
+        return AfterAllowanceReadAsync(allowance.RefreshAsync(), joined);
+    }
+
+    // Draws the read's states; a failed read under LG-006's policy asks for the session or the
+    // grants again, once per read rather than once per joined press, and replays nothing.
+    private async Task AfterAllowanceReadAsync(Task read, bool joined)
+    {
+        StateHasChanged();
+        await read;
+        StateHasChanged();
+
+        if (!joined && allowance.LoadState == SearchAllowanceLoad.Failed)
+        {
+            await RefreshAuthFor(allowance.Problem);
+        }
+    }
+
+    // The person explicitly starts a new search after a lost answer; nothing is resubmitted. A
+    // rerun's source is not kept for it: it starts as a plain New search (spec LG-010, R7).
+    private void StartOver()
+    {
+        Run.StartOver();
+        prefill.Clear();
+        form = new SearchForm();
+
+        if (FromSearch is not null)
+        {
+            Navigation.NavigateTo(SearchNavigation.New);
+        }
+    }
+
+    // Reads the source the URL names and fills the form from it; the inputs stay empty and
+    // locked until it answers, and a failed read fills nothing (spec LG-010, R2, R3).
+    private async Task LoadPrefillAsync()
+    {
+        var from = FromSearch;
+        form = new SearchForm();
+
+        var load = prefill.LoadAsync(from, Auth.ActiveOrganizationId);
+        StateHasChanged();
+        var loaded = await load;
+
+        if (Id is not null || FromSearch != from)
+        {
+            return;
+        }
+
+        if (loaded is not null)
+        {
+            form = loaded;
+            return;
+        }
+
+        if (prefill.State == SearchRerunPrefillState.Failed)
+        {
+            await RefreshAuthFor(prefill.Problem);
+        }
+    }
+
+    // Loads the stored search: metadata and references only, never the provider (spec LG-007, R10).
+    private async Task LoadAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        var load = Run.LoadMetadataAsync(id);
+        StateHasChanged();
+        await load;
+
+        if (Id == id && Run.MetadataState == SearchMetadataState.Failed)
+        {
+            await RefreshAuthFor(Run.MetadataProblem);
+        }
+    }
+
+    // LG-006's token policy: a 401 asks for the session again, a 403 for the grants; the gate or
+    // the guard then takes the caller where they now belong. Neither replays a request.
+    private async Task RefreshAuthFor(SearchProblem? problem)
+    {
+        if (problem?.Recovery is SearchRecovery.RefreshSession or SearchRecovery.RefreshPermissions)
+        {
+            await Auth.RefreshAsync();
+        }
+    }
+
+    // A sign-out drops everything held; a change of where the caller stands drops what was held
+    // for the old place, and the guard sends the caller away if the page is no longer theirs.
+    private void OnAuthChanged() => InvokeAsync(async () =>
+    {
+        if (Auth.Status != AuthStatus.Ready)
+        {
+            Run.Release();
+            Capabilities.Release();
+            allowance.Release();
+            resultView.Clear();
+            details.Clear();
+            discovery.Clear();
+            if (prefill.State != SearchRerunPrefillState.None)
+            {
+                prefill.Clear();
+                form = new SearchForm();
+            }
+
+            StateHasChanged();
+            return;
+        }
+
+        Run.ContextChanged(Auth.ActiveOrganizationId);
+        Capabilities.ContextChanged(Auth.ActiveOrganizationId);
+
+        // A changed grant drops the allowance snapshot, a form no longer shown to the caller leaves
+        // it, and a switch drops the old organization's; none of them reads again until asked
+        // (spec LG-017, R6).
+        if (Id is null)
+        {
+            if (!SearchAllowanceView.ShowsAllowance(Navigation.ToBaseRelativePath(Navigation.Uri), Auth.Grants))
+            {
+                allowance.Leave();
+            }
+            else if (Auth.Grants != allowanceGrants)
+            {
+                allowance.Release();
+            }
+
+            allowance.ContextChanged(Auth.ActiveOrganizationId);
+            allowanceGrants = Auth.Grants;
+        }
+
+        // A switch or a lost Search grant drops every discovery and any answer still outstanding
+        // (spec LG-015, R5).
+        if (Auth.ActiveOrganizationId != discoveryOrganizationId || !Auth.Grants.SearchRead || !Auth.Grants.SearchWrite)
+        {
+            discovery.Clear();
+        }
+
+        discoveryOrganizationId = Auth.ActiveOrganizationId;
+
+        // A prefill held for another organization goes, inputs included; the same URL is then read
+        // again for the new context, and nothing is run (spec LG-010, R6).
+        var reread = Id is null && prefill.ContextChanged(Auth.ActiveOrganizationId);
+        if (reread)
+        {
+            form = new SearchForm();
+        }
+
+        if (Redirect())
+        {
+            return;
+        }
+
+        if (reread)
+        {
+            await LoadPrefillAsync();
+        }
+
+        // A switch dropped the stored search too; it is loaded again for the new context.
+        if (Id is { } id && Run.MetadataState == SearchMetadataState.None)
+        {
+            Run.Claim(id, Auth.ActiveOrganizationId);
+            await LoadAsync();
+        }
+
+        // A new context is asked again; one already known is not (spec LG-011, R2).
+        await EnsureCapabilitiesAsync();
+
+        StateHasChanged();
+    });
+
+    // Asks what the source allows when nothing is known for this context yet, and only for a
+    // caller who may read searches: the GET requires it.
+    private async Task EnsureCapabilitiesAsync()
+    {
+        if (Capabilities.LoadState != SearchCapabilitiesLoad.None || !Auth.Grants.SearchRead)
+        {
+            return;
+        }
+
+        await LoadCapabilitiesAsync();
+    }
+
+    // A GET, sent on a context's first need or the person's Try again; never a run's replay.
+    private async Task LoadCapabilitiesAsync()
+    {
+        var load = Capabilities.LoadAsync(Auth.ActiveOrganizationId);
+        StateHasChanged();
+        await load;
+        StateHasChanged();
+    }
+
+    // Live provider content is no longer allowed: it is withheld already, and is redrawn away;
+    // discovery goes with it (spec LG-015, R5).
+    private void OnLiveContentRevoked() => InvokeAsync(() =>
+    {
+        discovery.Clear();
+        StateHasChanged();
+    });
+
+    // A discovery answer asked for the session or the grants again; the POST is never replayed
+    // (spec LG-015, R6).
+    private Task RefreshAuthForDiscovery(SearchRecovery recovery) =>
+        recovery is SearchRecovery.RefreshSession or SearchRecovery.RefreshPermissions ? Auth.RefreshAsync() : Task.CompletedTask;
+
+    private bool Redirect()
+    {
+        var destination = SearchNavigation.RedirectFor(
+            Navigation.ToBaseRelativePath(Navigation.Uri),
+            Auth.Grants);
+
+        if (destination is null)
+        {
+            return false;
+        }
+
+        Navigation.NavigateTo(destination, replace: true);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        Auth.Changed -= OnAuthChanged;
+        LeadContext.Released -= OnLeadsReleased;
+        Capabilities.LiveContentRevoked -= OnLiveContentRevoked;
+        Run.LeaveView();
+        prefill.Clear();
+        allowance.Leave();
+        LeaveLeadWork();
+        details.Clear();
+        details.Closed -= discovery.RowClosed;
+        discovery.Clear();
+    }
+}

@@ -1,0 +1,55 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* The stage's legend (spec Q-006, Q-008): how sample and theory are drawn, never by colour alone -
+   the theory's entry and swatch follow the drawn form of the shown result's distribution, a
+   dashed curve or outlined markers. Its own component so the island can refresh it alone when
+   the shown result moves to another distribution (spec Q-009, task 13a, rule 22). *@
+
+<figcaption class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    <span class="inline-flex items-center gap-2">
+        <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+        @Text.Lab.LegendSample
+    </span>
+    <span class="inline-flex items-center gap-2">
+        @if (_discrete)
+        {
+            @* One marker as the chart draws it: an outlined circle in the theory colour, no fill. *@
+            <span aria-hidden="true" class="inline-block size-3 rounded-full border-(length:--quant-stroke-theory) border-theory"></span>
+        }
+        else
+        {
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+        }
+        @Text.Lab.LegendTheoryFor(_discrete)
+    </span>
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private bool _discrete;
+
+    /// <summary>Whether the shown result's distribution is discrete (markers) or continuous (a curve).</summary>
+    [Parameter]
+    public bool Discrete { get; set; }
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+
+    protected override void OnParametersSet() => _discrete = Discrete;
+
+    /// <summary>
+    /// Describes a discrete or a continuous distribution from now on, rendering this legend alone
+    /// when that changed (the shown result moved on, without the island rendering).
+    /// </summary>
+    public void Show(bool discrete)
+    {
+        if (discrete != _discrete)
+        {
+            _discrete = discrete;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+}

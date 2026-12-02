@@ -1,0 +1,385 @@
+@page "/organizations/new"
+@page "/organizations/{Id:guid}"
+@page "/organizations/{Id:guid}/edit"
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Access.Sdk.Organizations
+@using Kmg.Lumini.Platform.Web.Organizations
+@inject IOrganizationApi OrganizationApi
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    One organization: shown read-only at /organizations/{id}, renamed at /organizations/{id}/edit,
+    created at /organizations/new - under the active organization, or under ?parent={id} from
+    "New child". One page in three modes, under the rule in CLAUDE.md. The parent is shown and
+    never edited: an organization does not move. Blazor keeps this component between the three,
+    and moving between /organizations/{id} and its /edit changes no parameter, so the mode is
+    read on LocationChanged, and on a new Id or ?parent.
+*@
+
+<PageTitle>@Title</PageTitle>
+
+<EntityPage Model="model" Title="@Title" BackText="Organizations" Loading="loading" LoadError="@loadError"
+            OnSave="SaveAsync" CanSave="form.CanSave()" Saving="saving" SaveError="@saveError">
+    <ChildContent>
+        @if (model.Mode == EntityPageMode.View && organization is not null)
+        {
+            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Name</dt>
+                    <dd class="mt-1 text-slate-900">@organization.Name</dd>
+                </div>
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Parent</dt>
+                    <dd class="mt-1 text-slate-900">@ParentField()</dd>
+                </div>
+            </dl>
+        }
+        else if (model.Mode != EntityPageMode.View)
+        {
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label>
+                    <span class="block text-sm font-medium text-slate-600">Name</span>
+                    <input class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                           required placeholder="e.g. Sales" @bind="form.Name" @bind:event="oninput" />
+                </label>
+                <div>
+                    <span class="block text-sm font-medium text-slate-600">Parent</span>
+                    <p class="mt-1 text-sm text-slate-900">@ParentField()</p>
+                </div>
+            </div>
+        }
+    </ChildContent>
+    <Actions>
+        @if (organization is not null)
+        {
+            <a href="@($"{Routes.New}?parent={organization.Id:D}")"
+               class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">New child</a>
+            <button type="button"
+                    class="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                    @onclick="OpenDelete">Delete</button>
+        }
+    </Actions>
+</EntityPage>
+
+<Dialog IsOpen="confirmingDelete" Title="Delete organization" OnClose="CloseDelete">
+    @if (confirmingDelete && organization is not null)
+    {
+        <div class="space-y-3">
+            <p class="text-sm text-slate-600">
+                Delete <span class="font-medium text-slate-900">@organization.Name</span>? This cannot be undone.
+            </p>
+            @if (deleteError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@deleteError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-50"
+                        disabled="@deleting" @onclick="DeleteAsync">
+                    @(deleting ? "Deleting…" : "Delete")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseDelete">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+@code {
+    private static readonly EntityRoutes Routes = OrganizationNavigation.Routes;
+
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    // A string, not a Guid: Blazor throws on a query value it cannot bind, and OrganizationForm
+    // reads one that is not an id as a parent that cannot be read.
+    [SupplyParameterFromQuery(Name = "parent")]
+    public string? Parent { get; set; }
+
+    private EntityPageModel model = new(Routes, EntityPageMode.Create, null, CanWrite: false);
+    private OrganizationDto? organization;
+    private OrganizationForm form = OrganizationForm.ForNewChild(null);
+
+    // The parent as shown: its name and, when it could be read, its id for the link.
+    private Guid? parentLinkId;
+    private string? parentName;
+
+    private bool loading;
+    private string? loadError;
+    private bool saving;
+    private string? saveError;
+
+    private bool confirmingDelete;
+    private bool deleting;
+    private string? deleteError;
+
+    private string Title => model.Mode == EntityPageMode.Create
+        ? "New organization"
+        : organization?.Name ?? "Organization";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // A new Id or ?parent arrives through the parameters; a move to or from /edit only through here.
+    protected override Task OnParametersSetAsync() => ApplyLocationAsync();
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await ApplyLocationAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private async Task ApplyLocationAsync()
+    {
+        var mode = EntityRoutes.ModeOf(Id?.ToString(), Navigation.ToBaseRelativePath(Navigation.Uri));
+        model = new EntityPageModel(Routes, mode, Id?.ToString(), Auth.Can(EntityType.Organization, AccessType.Write));
+        saveError = null;
+
+        if (model.RedirectWithoutWrite is { } elsewhere)
+        {
+            Navigation.NavigateTo(elsewhere, replace: true);
+            return;
+        }
+
+        if (mode == EntityPageMode.Create)
+        {
+            organization = null;
+            loadError = null;
+            form = OrganizationForm.ForNewChild(Parent);
+            await ShowParentOfCreateAsync();
+            return;
+        }
+
+        if (organization?.Id != Id)
+        {
+            await LoadAsync(Id!.Value);
+        }
+
+        // Every entry into edit mode starts from the organization as stored: Cancel discarded the rest.
+        if (mode == EntityPageMode.Edit && organization is not null)
+        {
+            form = OrganizationForm.FromOrganization(organization);
+        }
+    }
+
+    private async Task LoadAsync(Guid id)
+    {
+        loading = true;
+        loadError = null;
+        organization = null;
+        try
+        {
+            var result = await OrganizationApi.GetByIdAsync(id);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                organization = result.Data;
+                await ShowParentAsync(organization.ParentId);
+            }
+            else
+            {
+                loadError = OrganizationMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = OrganizationMessages.ForRead(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    // A create without ?parent goes under the active organization; with one, under that
+    // organization, which has to be readable - or there is nothing to create under.
+    private async Task ShowParentOfCreateAsync()
+    {
+        if (form.HasUnreadableParent)
+        {
+            loadError = OrganizationMessages.ForRead(System.Net.HttpStatusCode.NotFound);
+            return;
+        }
+
+        if (form.ParentId is not { } parentId)
+        {
+            parentLinkId = Auth.ActiveOrganizationId;
+            parentName = Auth.ActiveOrganizationName;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            var result = await OrganizationApi.GetByIdAsync(parentId);
+            if (result.IsSuccess && result.Data is not null)
+            {
+                parentLinkId = result.Data.Id;
+                parentName = result.Data.Name;
+            }
+            else
+            {
+                loadError = OrganizationMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = OrganizationMessages.ForRead(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    // The parent's id is the real one even when it is outside reach - the parent of the root of
+    // reach. Its read then fails, and the page shows "-" rather than an id that is not the
+    // caller's to see.
+    private async Task ShowParentAsync(Guid? parentId)
+    {
+        parentLinkId = null;
+        parentName = null;
+
+        if (parentId is not { } id)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await OrganizationApi.GetByIdAsync(id);
+            if (result.IsSuccess && result.Data is not null)
+            {
+                parentLinkId = result.Data.Id;
+                parentName = result.Data.Name;
+            }
+        }
+        catch (Exception)
+        {
+            // Shown as "-", like a parent out of reach.
+        }
+    }
+
+    private RenderFragment ParentField() =>
+        @<text>
+            @if (parentLinkId is { } id && parentName is not null)
+            {
+                <a href="@Routes.Detail(id)" class="hover:underline">@parentName</a>
+            }
+            else
+            {
+                <span>-</span>
+            }
+        </text>;
+
+    private Task SaveAsync() => model.Mode == EntityPageMode.Create ? CreateAsync() : UpdateAsync();
+
+    private async Task UpdateAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await OrganizationApi.UpdateAsync(id, form.ToUpdateCommand(id));
+
+            if (result.IsSuccess)
+            {
+                // Read again on the detail page, so it shows what was stored rather than what was typed.
+                organization = null;
+                Navigation.NavigateTo(model.AfterSave(id));
+                return;
+            }
+
+            saveError = OrganizationMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = OrganizationMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await OrganizationApi.CreateAsync(form.ToCreateCommand());
+
+            if (result.IsSuccess)
+            {
+                Navigation.NavigateTo(model.AfterSave(result.Data));
+                return;
+            }
+
+            saveError = OrganizationMessages.ForSave(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            saveError = OrganizationMessages.ForSave(ex.Message);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenDelete()
+    {
+        confirmingDelete = true;
+        deleteError = null;
+    }
+
+    private void CloseDelete()
+    {
+        confirmingDelete = false;
+        deleteError = null;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (organization is null)
+        {
+            return;
+        }
+
+        deleting = true;
+        deleteError = null;
+        try
+        {
+            var result = await OrganizationApi.DeleteAsync(organization.Id);
+
+            if (result.IsSuccess)
+            {
+                var (path, forceLoad) = OrganizationNavigation.AfterDelete(organization.Id, Auth.ActiveOrganizationId);
+                confirmingDelete = false;
+                Navigation.NavigateTo(path, forceLoad);
+                return;
+            }
+
+            deleteError = OrganizationMessages.ForDelete(result.ExceptionMessage);
+        }
+        catch (Exception ex)
+        {
+            deleteError = OrganizationMessages.ForDelete(ex.Message);
+        }
+        finally
+        {
+            deleting = false;
+        }
+    }
+}

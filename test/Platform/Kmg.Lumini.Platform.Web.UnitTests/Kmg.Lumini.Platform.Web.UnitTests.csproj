@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+
+    The exception 08-Testing-Strategy.md records: the WASM client is a host project, and what
+    is tested here is the part of it that is a decision rather than wiring - when the client
+    keeps its session token and when it forgets it, and that every request carries it. No
+    JavaScript runtime and no browser: the token store is faked and HTTP is scripted.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Platform\Kmg.Lumini.Platform.Web\Kmg.Lumini.Platform.Web.csproj" />
+  </ItemGroup>
+
+</Project>

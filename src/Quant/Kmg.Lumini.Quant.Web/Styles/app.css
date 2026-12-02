@@ -1,0 +1,1191 @@
+@import "tailwindcss";
+
+/* Tailwind scans this project's own directory (Quant.Web's components, the WebAssembly
+   islands) by itself, but its source detection does not leave it: the server-rendered pages
+   and the layout live in Quant.Bff, so that project is added here. */
+@source "../../Kmg.Lumini.Quant.Bff";
+
+/* Reduced motion as a variant: `reduce-motion:transition-none`. It follows the data-motion
+   attribute on <html>, which the boot script in App.razor always sets once script runs, and
+   js/motion.js switches (A11Y-03). Without script the attribute is absent and the
+   prefers-reduced-motion fallback at the end of this file applies instead. */
+@custom-variant reduce-motion (&:where([data-motion=reduce], [data-motion=reduce] *));
+
+/* Fonts (DEC-41, direction A "Observatory"): Manrope for the UI and JetBrains Mono for numbers
+   and seeds, SIL OFL 1.1, self-hosted from this origin (font-src 'self'). The upstream's
+   per-subset WOFF2 files, unmodified (see SOURCE.txt and OFL.txt next to them), one face per
+   subset with the upstream's unicode-range, so Cyrillic downloads only when used. Both files are
+   variable; the weight range is what the tokens use. Root-absolute URLs: Tailwind would rebase a
+   relative one against Styles/. Not fingerprinted, so they answer no-cache with an ETag. */
+@font-face {
+    font-family: "Manrope";
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url("/fonts/manrope/manrope-cyrillic.woff2") format("woff2");
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+    font-family: "Manrope";
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url("/fonts/manrope/manrope-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 400 500;
+    font-display: swap;
+    src: url("/fonts/jetbrains-mono/jetbrains-mono-cyrillic.woff2") format("woff2");
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 400 500;
+    font-display: swap;
+    src: url("/fonts/jetbrains-mono/jetbrains-mono-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Metric-matched fallbacks shown until the faces arrive (font-display: swap), so the swap barely
+   moves the layout. Computed once with fontTools 4.67 from the latin files (Manrope instanced at
+   wght 400) against Windows' arial.ttf 7.00 and cour.ttf 6.92: size-adjust is the ratio of the
+   average advance width (lowercase letters and space weighted by English letter frequency, as
+   Next.js and Capsize do) per em; ascent, descent and line gap are the font's metrics per em (OS/2
+   typo, which both fonts flag USE_TYPO_METRICS) divided by size-adjust. */
+@font-face {
+    font-family: "Manrope Fallback";
+    src: local("Arial");
+    size-adjust: 103.59%;
+    ascent-override: 102.91%;
+    descent-override: 28.96%;
+    line-gap-override: 0%;
+}
+
+@font-face {
+    font-family: "JetBrains Mono Fallback";
+    src: local("Courier New");
+    size-adjust: 99.98%;
+    ascent-override: 102.02%;
+    descent-override: 30.00%;
+    line-gap-override: 0%;
+}
+
+/* Theme tokens: the colour roles of docs/Quant/spec/02-experience-and-design.md 2.4, one set per
+   theme (DS-01), and the theme-dependent values of direction A "Observatory" (DEC-41): the
+   control boundary, shadows, the glass highlight, the glow on plotted data and the stage grid's
+   alphas. The theme is the data-theme attribute on <html>, set before first paint by the boot
+   script in App.razor and switched by js/theme.js; without it (no script) the OS preference
+   decides. Utilities read the tokens through the variables, so a switch recolours everything at
+   once (DS-02). The chart module reads the same --quant-* properties from <html> (DS-04), so
+   keep the names stable. */
+:root {
+    color-scheme: light;
+    --quant-bg: #F5F7FB;
+    --quant-surface: #FFFFFF;
+    --quant-border: rgba(11, 18, 32, 0.10);
+    --quant-text: #0B1220;
+    --quant-text-muted: #5A667A;
+    --quant-empirical: #0E8FAE;
+    --quant-theory: #6D3FE0;
+    --quant-highlight: #C0267A;
+    --quant-positive: #0F9F6E;
+    --quant-negative: #D63A54;
+    --quant-warning: #97641A; /* 5.06:1 on surface, 4.71:1 on bg (AA) */
+    /* The outline that identifies a control or its state: the slider track and thumb, field
+       outlines, the selected segment, icon-only buttons; >= 3:1 on bg and surface (DEC-38).
+       Panel borders and dividers stay --quant-border, decorative. */
+    --quant-control-boundary: #7C8799;
+    /* The histogram bars' outline. */
+    --quant-empirical-edge: #0E8FAE;
+    /* The measure badge's P (real world) and Q (risk-neutral) (FIN-03, DEC-296): text on the
+       badge, >= 4.5:1 on bg and surface; CIEDE2000 >= 20 from empirical and theory, >= 12 from
+       positive, warning and negative. */
+    --quant-measure-p: #0D6C65;
+    --quant-measure-q: #B3520F;
+    /* The heatmap ramp (DEC-352, spec Q-038): viridis in nine stops, low to high, lightness rising;
+       a sequential ramp of its own, not built from the roles. The low end is 15.2:1 on surface;
+       the stage module interpolates between the stops, the SVG takes the nearest. */
+    --quant-heat-1: #440154;
+    --quant-heat-2: #472D7B;
+    --quant-heat-3: #3B528B;
+    --quant-heat-4: #2C728E;
+    --quant-heat-5: #21918C;
+    --quant-heat-6: #28AE80;
+    --quant-heat-7: #5EC962;
+    --quant-heat-8: #ADDC30;
+    --quant-heat-9: #FDE725;
+
+    /* Elevation and glass of the floating panels (popovers, the drawer, the sheet, the copy
+       fallback, tooltips). The highlight is a box-shadow drawn before the shadow; the light
+       theme draws none. */
+    --quant-shadow-floating: 0 16px 48px rgba(11, 18, 32, 0.12);
+    --quant-shadow-sheet: 0 -16px 48px rgba(11, 18, 32, 0.12);
+    --quant-shadow-popup: 0 16px 48px rgba(11, 18, 32, 0.12);
+    --quant-glass-highlight: 0 0 #0000;
+
+    /* The stage's glow on plotted data (the stage module only; never on text). Zero in the light
+       theme (DS-03), so the module has no theme branch. */
+    --quant-glow-line-blur: 0px;
+    --quant-glow-line-alpha: 0;
+    --quant-glow-marker-blur: 0px;
+    --quant-glow-marker-alpha: 0;
+    --quant-glow-bar-edge: 0;
+
+    /* The stage's background grid alphas (the stage module only; see --quant-grid-style): the
+       dots, the major lines (none), and the dots under bars and areas. */
+    --quant-grid-alpha: 0.07;
+    --quant-grid-major-alpha: 0;
+    --quant-grid-under-data-alpha: 0.02;
+
+    /* The LAB02 band's fill (DEC-51): the alpha of the theory role, no glow; the stage module
+       only. */
+    --quant-band-fill-alpha: 0.12;
+
+    /* LAB02's other sequences (DEC-184, refining DEC-51): the alpha of the empirical role, full
+       in light, the lowest tested alpha at 3:1 over the stage and the band fill in dark; the stage
+       module and the LAB02 SVG. */
+    --quant-others-alpha: 1;
+
+    /* LAB08's other GBM twins (spec Q-029, DEC-218 by DEC-184's rule): the alpha of the text-muted
+       role, full in light, in dark the lowest tested alpha at 3:1 over the stage and the band
+       fill; the stage module and the LAB08 SVG. */
+    --quant-twins-alpha: 1;
+}
+
+/* Dark: the halo on plotted data - the theory line, the current marker and the bars' top edges
+   blur 8px at 45 % of their colour. Two copies: the no-script fallback by the OS preference and
+   the scripted theme. */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --quant-bg: #070B14;
+        --quant-surface: #0E1524;
+        --quant-border: rgba(255, 255, 255, 0.08);
+        --quant-text: #E6EDF7;
+        --quant-text-muted: #8A97AD;
+        --quant-empirical: #22D3EE;
+        --quant-theory: #A78BFA;
+        --quant-highlight: #F472B6;
+        --quant-positive: #34D399;
+        --quant-negative: #FB7185;
+        --quant-warning: #FBBF24;
+        --quant-control-boundary: #5E6A82;
+        --quant-empirical-edge: #22D3EE;
+        --quant-measure-p: #22A594;
+        --quant-measure-q: #FB923C;
+        /* Viridis from 0.34 to 1, so the low end is 3.11:1 on surface. */
+        --quant-heat-1: #316A8D;
+        --quant-heat-2: #287E8E;
+        --quant-heat-3: #21928C;
+        --quant-heat-4: #22A585;
+        --quant-heat-5: #3CB876;
+        --quant-heat-6: #65C961;
+        --quant-heat-7: #96D645;
+        --quant-heat-8: #CAE026;
+        --quant-heat-9: #FDE725;
+
+        --quant-shadow-floating: 0 16px 48px rgba(0, 0, 0, 0.45);
+        --quant-shadow-sheet: 0 -16px 48px rgba(0, 0, 0, 0.45);
+        --quant-shadow-popup: 0 16px 48px rgba(0, 0, 0, 0.45);
+        --quant-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+        --quant-glow-line-blur: 8px;
+        --quant-glow-line-alpha: 0.45;
+        --quant-glow-marker-blur: 8px;
+        --quant-glow-marker-alpha: 0.45;
+        --quant-glow-bar-edge: 8px;
+
+        --quant-grid-alpha: 0.06;
+        --quant-grid-major-alpha: 0;
+        --quant-grid-under-data-alpha: 0.02;
+
+        --quant-band-fill-alpha: 0.14;
+        --quant-others-alpha: 0.5;
+        --quant-twins-alpha: 0.7;
+    }
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --quant-bg: #070B14;
+    --quant-surface: #0E1524;
+    --quant-border: rgba(255, 255, 255, 0.08);
+    --quant-text: #E6EDF7;
+    --quant-text-muted: #8A97AD;
+    --quant-empirical: #22D3EE;
+    --quant-theory: #A78BFA;
+    --quant-highlight: #F472B6;
+    --quant-positive: #34D399;
+    --quant-negative: #FB7185;
+    --quant-warning: #FBBF24;
+    --quant-control-boundary: #5E6A82;
+    --quant-empirical-edge: #22D3EE;
+    --quant-measure-p: #22A594;
+    --quant-measure-q: #FB923C;
+    --quant-heat-1: #316A8D;
+    --quant-heat-2: #287E8E;
+    --quant-heat-3: #21928C;
+    --quant-heat-4: #22A585;
+    --quant-heat-5: #3CB876;
+    --quant-heat-6: #65C961;
+    --quant-heat-7: #96D645;
+    --quant-heat-8: #CAE026;
+    --quant-heat-9: #FDE725;
+
+    --quant-shadow-floating: 0 16px 48px rgba(0, 0, 0, 0.45);
+    --quant-shadow-sheet: 0 -16px 48px rgba(0, 0, 0, 0.45);
+    --quant-shadow-popup: 0 16px 48px rgba(0, 0, 0, 0.45);
+    --quant-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+    --quant-glow-line-blur: 8px;
+    --quant-glow-line-alpha: 0.45;
+    --quant-glow-marker-blur: 8px;
+    --quant-glow-marker-alpha: 0.45;
+    --quant-glow-bar-edge: 8px;
+
+    --quant-grid-alpha: 0.06;
+    --quant-grid-major-alpha: 0;
+    --quant-grid-under-data-alpha: 0.02;
+
+    --quant-band-fill-alpha: 0.14;
+    --quant-others-alpha: 0.5;
+    --quant-twins-alpha: 0.7;
+}
+
+/* Theme-independent tokens of direction A "Observatory" (DEC-41): fonts, spacing, radius, type,
+   strokes, glass, grid and motion. The motion durations drop to zero under reduced motion
+   (below), so CSS transitions and the chart module, which reads them from <html>, both go
+   instant. Every token the chart module reads is a literal (hex, rgba, a number or px), never
+   var() or color-mix(). */
+:root {
+    /* Manrope for the UI, JetBrains Mono for numbers, seeds and code-like values; each with its
+       metric-matched fallback, then the system stacks. */
+    --quant-font-sans: "Manrope", "Manrope Fallback", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    --quant-font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+    /* The unit of the numeric spacing utilities (p-4 is 4 units); the named steps below are
+       what app.css and the role utilities use: control 12px (gap-control is --quant-space-2),
+       panel 24px (p-panel, --quant-space-4), section 3rem (gap-section, --quant-space-8). */
+    --quant-space-unit: 0.25rem;
+    --quant-space-1: 0.25rem;
+    --quant-space-2: 12px;
+    --quant-space-3: 0.75rem;
+    --quant-space-4: 24px;
+    --quant-space-6: 1.5rem;
+    --quant-space-8: 3rem;
+
+    /* Control 8px, panel 16px, chip a pill. */
+    --quant-radius-control: 8px;
+    --quant-radius-panel: 16px;
+    --quant-radius-chip: 9999px;
+    --quant-radius-small: 0.25rem;
+
+    /* Type scale. Lab text uses caption, label, body, readout, heading and title; the shell
+       (top bar, home, not found) also nav, lead, headline and display; readout-compact - phones
+       (the full readouts below 768 px). Each size has its line-height. */
+    --quant-text-caption: 0.8rem;
+    --quant-text-label: 0.875rem;
+    --quant-text-nav: 0.875rem;
+    --quant-text-body: 1rem;
+    --quant-text-lead: 1.125rem;
+    --quant-text-heading: 1.25rem;
+    --quant-text-readout: 2rem;
+    --quant-text-readout-compact: 1.5rem;
+    --quant-text-headline: 1.5rem;
+    --quant-text-title: 2.5rem;
+    --quant-text-display: 2.25rem;
+
+    --quant-leading-caption: 1.4;
+    --quant-leading-label: 1.4;
+    --quant-leading-nav: calc(1.25 / 0.875);
+    --quant-leading-body: 1.6;
+    --quant-leading-lead: calc(1.75 / 1.125);
+    --quant-leading-heading: 1.4;
+    --quant-leading-readout: 1.1;
+    --quant-leading-headline: calc(2 / 1.5);
+    --quant-leading-title: 1.15;
+    --quant-leading-display: calc(2.5 / 2.25);
+
+    /* Weights: running text, emphasis (headings, a checked option), titles. */
+    --quant-weight-regular: 400;
+    --quant-weight-strong: 500;
+    --quant-weight-title: 600;
+    /* The readouts' numbers. */
+    --quant-weight-readout: 400;
+
+    /* Tracking and case: titles and headings set tight; labels and captions (field labels,
+       legends, table heads) carry their own tracking and case. */
+    --quant-tracking-title: -0.025em;
+    --quant-tracking-heading: -0.025em;
+    --quant-tracking-label: normal;
+    --quant-case-label: none;
+
+    /* Chart strokes (the SVG prerender and the stage module): the theory curve, the theory
+       markers, axes and ticks, the bars' outline, and the theory curve's dash. */
+    --quant-stroke-line: 2px;
+    --quant-stroke-theory: 2px;
+    --quant-stroke-axis: 1px;
+    --quant-stroke-bar-edge: 1px;
+    --quant-dash-theory: 8 5;
+
+    /* The stage's background grid: none | dots | lines, every step px - a dot grid every 24px.
+       Alphas are per theme, above. The canvas reads the style; the SVG stand-in draws the dots
+       whatever it says (.quant-dot-grid, spec Q-056) on the plots whose canvas draws a grid
+       outside compact - none on a Compact card, LAB11 or LAB05's families plot - and draws no
+       tick hairlines. */
+    --quant-grid-style: dots;
+    --quant-grid-step: 24px;
+
+    /* Glass of the floating panels: how much surface shows through (72 %), and the frosted
+       backdrop filter. */
+    --quant-glass-alpha: 72%;
+    --quant-glass-filter: blur(20px) saturate(140%);
+
+    /* The fill of the in-page panels (the parameter panel in the flow, the playback bar, the
+       readouts). The stage keeps the surface, and the floating panels their glass. */
+    --quant-panel-fill: var(--quant-surface);
+
+    /* A background-image on the page body. */
+    --quant-page-pattern: none;
+
+    /* Motion glides (UX-12/13): UI 180 ms, morph and grow 240 ms, cross-fade 280 ms, a soft
+       ease-out. */
+    --quant-duration-ui: 180ms;
+    --quant-duration-morph: 240ms;
+    --quant-duration-crossfade: 280ms;
+    --quant-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The SVG stand-in's dot grid (spec Q-056, rule 3; Labs/ChartDotGrid.razor): a 1.5px square in
+   the text colour every --quant-grid-step from the box's bottom-left corner, at the grid alpha,
+   as the canvas's drawGrid. Each tile holds its dot at its top-right corner, so with the box's
+   bottom-left 0.75px inside the plot's the dots centre on the plot's grid points and none sits
+   on an axis. No script and no <style> element (CSP style-src 'self'). */
+@layer components {
+    .quant-dot-grid {
+        background-image: conic-gradient(at calc(100% - 1.5px) 1.5px, var(--quant-text) 0deg 90deg, transparent 90deg);
+        background-size: var(--quant-grid-step) var(--quant-grid-step);
+        background-position: left bottom;
+        background-repeat: repeat;
+        opacity: var(--quant-grid-alpha);
+    }
+}
+
+@theme inline {
+    --color-bg: var(--quant-bg);
+    --color-surface: var(--quant-surface);
+    --color-border: var(--quant-border);
+    --color-text: var(--quant-text);
+    --color-text-muted: var(--quant-text-muted);
+    --color-empirical: var(--quant-empirical);
+    --color-theory: var(--quant-theory);
+    --color-highlight: var(--quant-highlight);
+    --color-positive: var(--quant-positive);
+    --color-negative: var(--quant-negative);
+    --color-warning: var(--quant-warning);
+    --color-control-boundary: var(--quant-control-boundary);
+    --color-empirical-edge: var(--quant-empirical-edge);
+    --color-measure-p: var(--quant-measure-p);
+    --color-measure-q: var(--quant-measure-q);
+    --color-heat-1: var(--quant-heat-1);
+    --color-heat-2: var(--quant-heat-2);
+    --color-heat-3: var(--quant-heat-3);
+    --color-heat-4: var(--quant-heat-4);
+    --color-heat-5: var(--quant-heat-5);
+    --color-heat-6: var(--quant-heat-6);
+    --color-heat-7: var(--quant-heat-7);
+    --color-heat-8: var(--quant-heat-8);
+    --color-heat-9: var(--quant-heat-9);
+    --color-panel: var(--quant-panel-fill);
+
+    --font-sans: var(--quant-font-sans);
+    --font-mono: var(--quant-font-mono);
+
+    --spacing: var(--quant-space-unit);
+    --spacing-control: var(--quant-space-2);
+    --spacing-panel: var(--quant-space-4);
+    --spacing-section: var(--quant-space-8);
+
+    --radius-control: var(--quant-radius-control);
+    --radius-panel: var(--quant-radius-panel);
+    --radius-chip: var(--quant-radius-chip);
+    --radius-small: var(--quant-radius-small);
+
+    --text-caption: var(--quant-text-caption);
+    --text-caption--line-height: var(--quant-leading-caption);
+    --text-label: var(--quant-text-label);
+    --text-label--line-height: var(--quant-leading-label);
+    --text-nav: var(--quant-text-nav);
+    --text-nav--line-height: var(--quant-leading-nav);
+    --text-body: var(--quant-text-body);
+    --text-body--line-height: var(--quant-leading-body);
+    --text-lead: var(--quant-text-lead);
+    --text-lead--line-height: var(--quant-leading-lead);
+    --text-heading: var(--quant-text-heading);
+    --text-heading--line-height: var(--quant-leading-heading);
+    --text-readout: var(--quant-text-readout);
+    --text-readout--line-height: var(--quant-leading-readout);
+    --text-readout-compact: var(--quant-text-readout-compact);
+    --text-readout-compact--line-height: var(--quant-leading-readout);
+    --text-headline: var(--quant-text-headline);
+    --text-headline--line-height: var(--quant-leading-headline);
+    --text-title: var(--quant-text-title);
+    --text-title--line-height: var(--quant-leading-title);
+    --text-display: var(--quant-text-display);
+    --text-display--line-height: var(--quant-leading-display);
+
+    --leading-caption: var(--quant-leading-caption);
+    --leading-label: var(--quant-leading-label);
+    --leading-nav: var(--quant-leading-nav);
+    --leading-body: var(--quant-leading-body);
+    --leading-lead: var(--quant-leading-lead);
+    --leading-heading: var(--quant-leading-heading);
+    --leading-readout: var(--quant-leading-readout);
+    --leading-headline: var(--quant-leading-headline);
+    --leading-title: var(--quant-leading-title);
+    --leading-display: var(--quant-leading-display);
+
+    --font-weight-regular: var(--quant-weight-regular);
+    --font-weight-strong: var(--quant-weight-strong);
+    --font-weight-title: var(--quant-weight-title);
+    --font-weight-readout: var(--quant-weight-readout);
+
+    --tracking-title: var(--quant-tracking-title);
+    --tracking-heading: var(--quant-tracking-heading);
+    --tracking-label: var(--quant-tracking-label);
+
+    --shadow-popup: var(--quant-shadow-popup);
+
+    --ease-quant-out: var(--quant-ease-out);
+
+    /* A status that appears only after 1 s, without script: "Loading the lab..." while the
+       island starts (spec Q-006). Hidden through the delay (fill mode both); under reduced
+       motion the duration drops to nothing but the delay holds. */
+    --animate-quant-appear: quant-appear var(--quant-duration-ui) var(--quant-ease-out) 1s both;
+
+    @keyframes quant-appear {
+        from {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        to {
+            opacity: 1;
+            visibility: visible;
+        }
+    }
+}
+
+/* The case of labels and captions (no Tailwind theme namespace for text-transform). */
+@utility case-label {
+    text-transform: var(--quant-case-label);
+}
+
+@layer base {
+    body {
+        background-color: var(--quant-bg);
+        background-image: var(--quant-page-pattern);
+        color: var(--quant-text);
+    }
+
+    /* Numbers set in the monospace use tabular figures, so a changing readout does not
+       jitter. */
+    code, kbd, samp, .font-mono {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Formulas are MathML Core; the browser's math font typesets them. */
+    math {
+        font-family: math;
+    }
+
+    /* The script floor (spec Q-025, F07; DEC-41: no text below 0.75rem). MathML Core's UA
+       stylesheet shrinks a script by raising math-depth (font-size: math, about 0.71 per level)
+       with no floor. On exactly the positions where it raises math-depth, among the elements
+       Text/Formulas.cs emits, the size is set here instead: the same 0.71 of the parent, never
+       below 0.75rem. The positions: the scripts of msub, msup, msubsup and munderover, the
+       over-script of a non-accent mover (an accent keeps its size), and the parts of a fraction
+       where they are compact - in inline math, inside an mtable not in display style (compact in
+       the UA stylesheet), and in a fraction nested in a script or in another fraction. A table in
+       display style is not compact (Formulas puts displaystyle="true" on every mtable it emits,
+       spec Q-052, S2, DEC-424), so its fractions keep the formula's size. The 0.71em of each level
+       compounds, so a nested script is floored too. */
+    :is(msub, msup, msubsup, munderover) > :not(:first-child),
+    mover:not([accent="true" i]) > :not(:first-child),
+    math:not([display="block" i]) mfrac > *,
+    mtable:not([displaystyle="true" i]) mfrac > *,
+    mfrac mfrac > *,
+    :is(msub, msup, msubsup, munderover) > :not(:first-child) mfrac > *,
+    mover:not([accent="true" i]) > :not(:first-child) mfrac > * {
+        font-size: max(0.75rem, 0.71em);
+    }
+
+    /* A block formula is centred when it fits its column; one wider than the column starts at
+       the left edge and scrolls in its own .quant-formula box, never clipped at the start (the
+       browser's own centring of block math would push the start out of reach). */
+    math[display="block"] {
+        width: max-content;
+        margin-inline: auto;
+    }
+
+    /* FocusOnNavigate (Routes.razor) focuses a page's h1 after each navigation, giving it
+       tabindex="-1" when it has none, so a screen reader starts there. A heading is not a
+       control: that programmatic focus draws no ring. Controls keep their focus-visible rings. */
+    h1[tabindex="-1"]:focus {
+        outline: none;
+    }
+}
+
+/* One Theory formula (spec Q-025, F01, Open question 25): each formula scrolls sideways in its
+   own box, so no wrapper of several formulas becomes one focusable scroll box taller than the
+   space above the phone dock. overflow-y is hidden (overflow-x auto alone would make it auto),
+   and the block padding keeps tall scripts and fraction bars inside the box. */
+@layer components {
+    .quant-formula {
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding-block: 0.375rem;
+    }
+
+    /* A formula broken onto two lines (spec Q-027, rule 12): its lines start at the left edge,
+       since columnalign is not in MathML Core. */
+    .quant-formula mtable.quant-formula-lines mtd {
+        text-align: left;
+    }
+
+    /* A cases table (spec Q-045, A7): its cases start at the left edge, for the same reason. */
+    .quant-formula mtable.quant-formula-cases mtd {
+        text-align: left;
+    }
+
+    /* A system of equations, each line centred on the formula's axis; the lines get room so the
+       fractions of one never touch the next. Chromium places a cell's math content by the
+       -webkit- keyword only; a browser that does not parse it keeps the standard one. */
+    .quant-formula mtable.quant-formula-centred mtd {
+        padding-inline: 0;
+        padding-block: 0.3em;
+        text-align: center;
+        text-align: -webkit-center;
+    }
+
+    /* The paper's equations block (spec Q-052, P1): the lead, then the formulas, stacked; the
+       lead at the reading measure (DS-17). */
+    .quant-lab-paper-equations {
+        display: flex;
+        flex-direction: column;
+        gap: var(--quant-space-2);
+    }
+
+    .quant-lab-paper-equations > p {
+        max-width: 75ch;
+    }
+}
+
+/* The top bar's popovers (native Popover API): below the button that opens them where the
+   browser supports anchor positioning, else at a fixed place under the top bar. Floating panels are the only place for glass (2.4). */
+@layer components {
+    .quant-popover {
+        position: fixed;
+        inset: auto;
+        top: 3.5rem;
+        margin: 0;
+        min-width: 12rem;
+        padding: var(--quant-space-2);
+        border: 1px solid var(--quant-border);
+        border-radius: var(--quant-radius-panel);
+        background-color: color-mix(in srgb, var(--quant-surface) var(--quant-glass-alpha), transparent);
+        color: var(--quant-text);
+        backdrop-filter: var(--quant-glass-filter);
+        box-shadow: var(--quant-glass-highlight), var(--quant-shadow-floating);
+    }
+
+    .quant-popover-start {
+        left: var(--quant-space-4);
+    }
+
+    .quant-popover-end {
+        right: var(--quant-space-4);
+    }
+
+    /* The language switcher's menu (spec Q-059, R15): at the right edge like the Display menu,
+       anchored to its own button, because .quant-popover-end names --quant-display. */
+    .quant-popover-language {
+        right: var(--quant-space-4);
+    }
+
+    @supports (position-area: bottom) {
+        .quant-anchor-labs {
+            anchor-name: --quant-labs;
+        }
+
+        .quant-anchor-display {
+            anchor-name: --quant-display;
+        }
+
+        .quant-anchor-language {
+            anchor-name: --quant-language;
+        }
+
+        .quant-popover-start {
+            position-anchor: --quant-labs;
+            top: auto;
+            left: auto;
+            position-area: bottom span-right;
+            margin-top: var(--quant-space-1);
+        }
+
+        .quant-popover-end {
+            position-anchor: --quant-display;
+            top: auto;
+            right: auto;
+            position-area: bottom span-left;
+            margin-top: var(--quant-space-1);
+        }
+
+        .quant-popover-language {
+            position-anchor: --quant-language;
+            top: auto;
+            right: auto;
+            position-area: bottom span-left;
+            margin-top: var(--quant-space-1);
+        }
+    }
+}
+
+/* The range inputs - a lab's sliders and the playback bar's scrubber (spec Q-025, F05; DEC-38):
+   drawn from the tokens, not by the browser, so the track's edge and the thumb's boundary are
+   control-boundary (>= 3:1) in both themes. The filled part runs to --quant-range-fill, which
+   Blazor renders inline as (value - min) / (max - min) in % (the stage module never writes it:
+   the scrubber also moves during playback, with no input event); Firefox fills its own
+   ::-moz-range-progress instead. The fill's stop sits at the value's share of the track, so near
+   the ends it is up to half a thumb off the thumb's centre; accepted. In forced colours the
+   browser draws the control again. WebKit and Firefox pseudo-elements stay in separate rules: one
+   unknown pseudo-element would drop a whole selector list. */
+@layer components {
+    .quant-range {
+        --quant-range-track: var(--quant-surface);
+        appearance: none;
+        background: transparent;
+        min-block-size: 24px;
+        cursor: pointer;
+    }
+
+    .quant-range::-webkit-slider-runnable-track {
+        box-sizing: border-box;
+        height: 8px;
+        border: 1px solid var(--quant-control-boundary);
+        border-radius: var(--quant-radius-chip);
+        background: linear-gradient(to right, var(--quant-empirical) var(--quant-range-fill, 0%), var(--quant-range-track) 0);
+    }
+
+    .quant-range::-moz-range-track {
+        box-sizing: border-box;
+        height: 8px;
+        border: 1px solid var(--quant-control-boundary);
+        border-radius: var(--quant-radius-chip);
+        background: var(--quant-range-track);
+    }
+
+    .quant-range::-moz-range-progress {
+        box-sizing: border-box;
+        height: 8px;
+        border-radius: var(--quant-radius-chip);
+        background: var(--quant-empirical);
+    }
+
+    /* The thumb is centred on the track's content box: (6px - 16px) / 2. */
+    .quant-range::-webkit-slider-thumb {
+        appearance: none;
+        box-sizing: border-box;
+        width: 16px;
+        height: 16px;
+        margin-top: -5px;
+        border: 1px solid var(--quant-control-boundary);
+        border-radius: var(--quant-radius-chip);
+        background: var(--quant-empirical);
+    }
+
+    .quant-range::-moz-range-thumb {
+        box-sizing: border-box;
+        width: 16px;
+        height: 16px;
+        border: 1px solid var(--quant-control-boundary);
+        border-radius: var(--quant-radius-chip);
+        background: var(--quant-empirical);
+    }
+
+    .quant-range:focus-visible {
+        outline: 2px solid var(--quant-theory);
+        outline-offset: 2px;
+    }
+
+    .quant-range:disabled {
+        cursor: not-allowed;
+        opacity: 0.6;
+    }
+
+    @media (forced-colors: active) {
+        .quant-range {
+            appearance: auto;
+        }
+    }
+}
+
+/* A lab page's layout (spec Q-006, Page and island, Layout; 2.3, DEC-27). The page's static parts
+   and the island's root elements are siblings in .quant-lab-grid, so the island's Share button
+   sits in the title row right of the static h1. The items follow the reading order (WCAG 1.3.2).
+   Each item carries its own top margin instead of a row gap, since an empty item (the noscript
+   notice with script on) would still add a gap; the title row's items set mt-0.
+
+   - Below 1200 px one column that wraps: the title row, notices, stage, the dock (the panel
+     without script, the playback bar), readouts and the explanation. A wrapping flex box, not a grid, so the phone stage can stick to the
+     top of the viewport while the sheet is half open (a grid item sticks only inside its area).
+     The explanation's wrapper (.quant-lab-explain) is display: contents here, like the dock, so
+     What you see and Theory are flex items exactly like the other sections.
+   - From 768 px (tablet, with script) the parameter panel is a right-side drawer, opened by the
+     "Parameters" toggle in the title row.
+   - Below 768 px (phone, with script) the dock - the panel and the playback bar - is pinned to the
+     bottom: the bottom sheet with its handle over the playback bar. At half the sheet leaves the
+     stage visible: the dock ends below where the stage stands at the top of the page, and the
+     stage sticks to the top of the viewport when the page is scrolled. The page keeps room for
+     the pinned dock after the footer, which is outside the grid (spec Q-025, F01): the body's
+     bottom padding is the dock's measured height (--quant-dock-height, written by the stage
+     module's ResizeObserver) plus the panel spacing, and scroll-padding-bottom keeps a focused
+     control above the dock. Before the island starts the closed dock's height at 320 px stands
+     in: 16rem (15.92rem measured at 320, 360 and 390 px, rounded up). The observer measures the whole dock in every sheet state, so an open sheet reserves
+     more, and what it covers can still be scrolled above it.
+   - From 1200 px a grid of three tracks (spec Q-073, DEC-597): the stage spans the first two,
+     the playback bar stands directly under it and the readouts directly under the playback bar
+     (under the stage on a lab without one), as wide as the stage and at their natural height, so
+     their pairs stand side by side by their own container queries (DEC-55). The panel stands in
+     a 360 px track on the right and spans four rows - notices, stage, playback and readouts -
+     taking their height, at least 24rem, and scrolling on its own (size containment keeps it
+     from stretching the rows, so it opens no gap under the stage or the playback bar, and an
+     empty notices row adds no band). The title spans the first two tracks, and Share stands in
+     the panel track, starting at its left edge and centred on the title (DEC-201). The middle track is sized so
+     the first track and the last two, with the gap between them, are two equal halves of the
+     frame: the explanation spans the frame as two independently stacked columns in DOM order,
+     on the left the .quant-lab-explain wrapper (a block here) with What you see over Theory, on
+     the right Try this over Caveats, so a tall Theory never leaves the left half empty beside it
+     (spec Q-027, Review UI-1). Each block is as wide as its half, and its text is capped at 75ch
+     (DS-17) while headings, equations, figures and tables may use the block's width; the last
+     row takes the rest (1fr), so Caveats stands right under Try this.
+
+   The drawer and the sheet apply only under [data-motion], which the boot script sets: without
+   script everything stays in the flow. They are floating panels - the only place for glass
+   (2.4) - and the drawer slides with the UI duration, which is zero under reduced motion. */
+@layer components {
+    /* The page frame (spec Q-027, DEC-195): the header content, the page body and the footer
+       content share one centred width and left edge. Border-box, so the content is
+       min(100% - 2rem, 1440px); no page sets its own centred width. */
+    .quant-frame {
+        width: 100%;
+        max-width: calc(1440px + 2rem);
+        margin-inline: auto;
+        padding-inline: 1rem;
+    }
+
+    /* A lab's explanation block (spec Q-027, DEC-196): the prose measure (Tailwind's
+       max-w-prose) below 1200 px. From 1200 px the block fills its half of the frame and its
+       text is capped at 75ch instead (spec Q-073, DS-17), in the grid below. A class, not the
+       utility, because a utility beats this layer. */
+    .quant-lab-prose {
+        max-width: 65ch;
+    }
+
+    .quant-lab-grid {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: var(--quant-space-4);
+    }
+
+    .quant-lab-grid > *,
+    .quant-lab-dock > *,
+    .quant-lab-explain > * {
+        flex: 1 0 100%;
+        min-width: 0;
+        margin-top: var(--quant-space-4);
+    }
+
+    .quant-lab-grid > .quant-lab-title {
+        flex: 0 1 auto;
+    }
+
+    /* Its content width as the basis, so a title too long to share the row (LAB04's at 768 px)
+       pushes it onto the next row instead of off the page's right edge. */
+    .quant-lab-grid > .quant-lab-share {
+        flex: 1 0 auto;
+        min-height: 2.25rem;
+    }
+
+    .quant-lab-dock {
+        display: contents;
+    }
+
+    /* The explanation's left column (spec Q-027, Review UI-1): no box below 1200 px. */
+    .quant-lab-explain {
+        display: contents;
+    }
+
+    /* The panel's frame: in the flow, a bordered surface. */
+    .quant-lab-params {
+        position: relative;
+        border: 1px solid var(--quant-border);
+        border-radius: var(--quant-radius-panel);
+        background-color: var(--quant-panel-fill);
+        padding: var(--quant-space-4);
+    }
+
+    .quant-lab-sheet-handle,
+    .quant-lab-drawer-close,
+    .quant-lab-drawer-toggle {
+        display: none;
+    }
+
+    /* Tablet: the drawer. */
+    @media (768px <= width < 1200px) {
+        [data-motion] .quant-lab-drawer-toggle {
+            display: inline-flex;
+        }
+
+        [data-motion] .quant-lab-params {
+            position: fixed;
+            inset: 0 0 0 auto;
+            z-index: 40;
+            width: min(360px, 100vw - 3rem);
+            margin: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            border-width: 0 0 0 1px;
+            border-radius: 0;
+            background-color: color-mix(in srgb, var(--quant-surface) var(--quant-glass-alpha), transparent);
+            backdrop-filter: var(--quant-glass-filter);
+            box-shadow: var(--quant-glass-highlight), var(--quant-shadow-floating);
+            transform: translateX(100%);
+            visibility: hidden;
+            transition: transform var(--quant-duration-ui) var(--quant-ease-out),
+                visibility 0s linear var(--quant-duration-ui);
+        }
+
+        [data-motion] .quant-lab-dock:not([data-sheet="closed"]) .quant-lab-params {
+            transform: none;
+            visibility: visible;
+            transition: transform var(--quant-duration-ui) var(--quant-ease-out), visibility 0s;
+        }
+
+        [data-motion] .quant-lab-drawer-close {
+            display: inline-flex;
+            position: absolute;
+            top: var(--quant-space-3);
+            right: var(--quant-space-3);
+        }
+    }
+
+    /* Phone: the bottom sheet over the pinned playback bar. */
+    @media (width < 768px) {
+        :root[data-motion]:has(.quant-lab-dock) body {
+            padding-bottom: calc(var(--quant-dock-height, 16rem) + var(--quant-space-4));
+        }
+
+        :root[data-motion]:has(.quant-lab-dock) {
+            scroll-padding-bottom: var(--quant-dock-height, 16rem);
+        }
+
+        [data-motion] .quant-lab-dock {
+            position: fixed;
+            inset: auto 0 0 0;
+            z-index: 30;
+            display: flex;
+            flex-direction: column;
+            max-height: 100dvh;
+            margin: 0;
+        }
+
+        [data-motion] .quant-lab-dock[data-sheet="half"] {
+            /* Below the stage as it stands at the top of the page: the top bar, the page's top
+               padding, the title row and the stage (about half its width, plus its axes, strip
+               and legend). */
+            height: max(16rem, 100dvh - 50vw - 15rem);
+        }
+
+        [data-motion] .quant-lab-dock[data-sheet="full"] {
+            height: calc(100dvh - var(--quant-space-8));
+        }
+
+        [data-motion] .quant-lab-dock > * {
+            flex: none;
+            margin-top: 0;
+        }
+
+        [data-motion] .quant-lab-dock > .quant-lab-params {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            padding: 0;
+            border-width: 1px 0 0;
+            border-radius: var(--quant-radius-panel) var(--quant-radius-panel) 0 0;
+            background-color: color-mix(in srgb, var(--quant-surface) var(--quant-glass-alpha), transparent);
+            backdrop-filter: var(--quant-glass-filter);
+            box-shadow: var(--quant-glass-highlight), var(--quant-shadow-sheet);
+        }
+
+        [data-motion] .quant-lab-dock:not([data-sheet="closed"]) > .quant-lab-params {
+            flex: 1 1 auto;
+        }
+
+        /* The handle and its grip never shrink: the sheet's column would squeeze a padded handle
+           to its min-height and the grip, which has no content, to nothing (spec Q-008, task 6a:
+           the 12px control padding hid the grip). */
+        [data-motion] .quant-lab-sheet-handle {
+            flex: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--quant-space-1);
+            width: 100%;
+            min-height: 2.75rem;
+            padding: var(--quant-space-2) var(--quant-space-4);
+            border-radius: inherit;
+        }
+
+        [data-motion] .quant-lab-sheet-handle:focus-visible {
+            outline: 2px solid var(--quant-theory);
+            outline-offset: -2px;
+        }
+
+        [data-motion] .quant-lab-sheet-grip {
+            flex: none;
+            width: 2.5rem;
+            height: 0.25rem;
+            border-radius: var(--quant-radius-chip);
+            background-color: var(--quant-text-muted);
+        }
+
+        [data-motion] .quant-lab-params-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding: 0 var(--quant-space-4) var(--quant-space-4);
+        }
+
+        [data-motion] .quant-lab-dock[data-sheet="closed"] .quant-lab-params-body {
+            display: none;
+        }
+
+    }
+
+    /* Desktop: the grid. A lab's paper section (LabPaper, spec Q-029, DEC-216; its essay and
+       plain citation, spec Q-048, DEC-417; on every lab, spec Q-049, DEC-420) takes the row after
+       the no-script row, across all three tracks: the stage's two and the panel's (spec Q-073).
+       A lab's tab strip (LabTabs, spec Q-042) takes the row after the paper section; on a lab
+       without tabs that row is empty and zero height. */
+    @media (width >= 1200px) {
+        .quant-lab-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) calc(50% - 1.5 * var(--quant-space-6) - 360px) 360px;
+            grid-template-rows: auto auto auto auto auto auto auto auto auto 1fr;
+            grid-template-areas:
+                "title title share"
+                "noscript noscript noscript"
+                "paper paper paper"
+                "tabs tabs ."
+                "notices notices panel"
+                "stage stage panel"
+                "playback playback panel"
+                "readouts readouts panel"
+                "explain trythis trythis"
+                "explain caveats caveats";
+            align-items: start;
+            column-gap: var(--quant-space-6);
+        }
+
+        /* A block, not a flex box: its sections keep their own top margins, and the first one
+           stands at the wrapper's top, level with Try this in the next track. */
+        .quant-lab-explain {
+            display: block;
+        }
+
+        .quant-lab-explain > :first-child {
+            margin-top: 0;
+        }
+
+        .quant-lab-prose {
+            max-width: none;
+        }
+
+        .quant-lab-prose :is(p, ul, ol, blockquote, dl) {
+            max-width: 75ch;
+        }
+
+        .quant-lab-grid > .quant-lab-title,
+        .quant-lab-grid > .quant-lab-share {
+            align-self: center;
+        }
+
+        .quant-lab-params {
+            contain: size;
+            align-self: stretch;
+            min-height: 24rem;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+    }
+}
+
+/* The Readouts card's pairs (DEC-55, refining DEC-43): empirical | theory side by side only
+   where two equal columns hold the widest value the format can produce - four significant
+   digits with sign and leading zeros, "-0.0001234" with the U+2212 minus, 10 characters of
+   JetBrains Mono at 0.6em (its fallback is metric-matched) - with the 0.5rem gap after the
+   empirical value; the hanging approximation mark stands in the card's padding and needs no
+   width. Elsewhere a pair stacks, theory under empirical, each under its label, and the
+   difference rows stand under the pair as before.
+
+   The layout follows the card's content width, never the value shown, so it never switches
+   during a drag or playback; the fixed table layout keeps the two columns equal, so a longer
+   value never moves the theory column either. A column is 10 x 0.6em + 0.5rem: in readout
+   (2rem, from 48rem) 12.5rem, two of them 25rem; in readout-compact (1.5rem, below 48rem)
+   9.5rem, two of them 19rem. */
+@layer components {
+    .quant-readouts {
+        container: readouts / inline-size;
+    }
+
+    .quant-readouts-table {
+        table-layout: fixed;
+    }
+
+    .quant-readout-pair > td {
+        padding-block: 0.5rem;
+    }
+
+    .quant-readout-pair > td:first-child {
+        padding-right: 0.5rem;
+    }
+
+    @container readouts (width < 25rem) {
+        @media (width >= 48rem) {
+            .quant-readouts-table,
+            .quant-readouts-table > thead,
+            .quant-readouts-table > tbody,
+            .quant-readouts-table tr,
+            .quant-readouts-table td {
+                display: block;
+            }
+
+            .quant-readouts-table > thead > tr {
+                display: flex;
+                flex-wrap: wrap;
+                column-gap: 1rem;
+            }
+
+            .quant-readout-pair > td:first-child {
+                padding-right: 0;
+                padding-bottom: 0.25rem;
+            }
+
+            .quant-readout-pair > td + td {
+                padding-top: 0.25rem;
+            }
+        }
+    }
+
+    @container readouts (width < 19rem) {
+        .quant-readouts-table,
+        .quant-readouts-table > thead,
+        .quant-readouts-table > tbody,
+        .quant-readouts-table tr,
+        .quant-readouts-table td {
+            display: block;
+        }
+
+        .quant-readouts-table > thead > tr {
+            display: flex;
+            flex-wrap: wrap;
+            column-gap: 1rem;
+        }
+
+        .quant-readout-pair > td:first-child {
+            padding-right: 0;
+            padding-bottom: 0.25rem;
+        }
+
+        .quant-readout-pair > td + td {
+            padding-top: 0.25rem;
+        }
+    }
+}
+
+/* Phone overrides of utilities the components carry for their in-flow look (rounded, padded,
+   positioned): outside any layer, so they win over the utilities layer. The pinned playback
+   bar runs edge to edge; the seed's copy fallback opens above it; the stage sticks to the top
+   while the sheet is half open. */
+@media (width < 768px) {
+    [data-motion] .quant-lab-dock > .quant-lab-playback {
+        /* Pinned over the page, so it stays opaque whatever the in-page panel fill. */
+        background-color: var(--quant-surface);
+        border-width: 1px 0 0;
+        border-radius: 0;
+        padding-block: var(--quant-space-2);
+        row-gap: var(--quant-space-2);
+    }
+
+    [data-motion] .quant-lab-dock .quant-lab-copy-fallback {
+        top: auto;
+        bottom: 100%;
+        margin-top: 0;
+        margin-bottom: var(--quant-space-2);
+    }
+
+    [data-motion] .quant-lab-grid:has(.quant-lab-dock[data-sheet="half"]) [data-lab-stage] {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+    }
+}
+
+/* Reduced motion (A11Y-03): the user's choice, or - with no choice - the OS, through the
+   data-motion attribute. Motion tokens go to zero and CSS animation and transitions end at
+   once; an animation's delay still holds, so a delayed status still appears late. */
+:root[data-motion="reduce"] {
+    --quant-duration-ui: 0ms;
+    --quant-duration-morph: 0ms;
+    --quant-duration-crossfade: 0ms;
+}
+
+[data-motion="reduce"] *,
+[data-motion="reduce"] *::before,
+[data-motion="reduce"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+}
+
+/* The no-script fallback: without the boot script there is no data-motion, so the OS
+   preference decides. With script the attribute is always set, and an explicit Full opts
+   out. */
+@media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion="full"]) {
+        --quant-duration-ui: 0ms;
+        --quant-duration-morph: 0ms;
+        --quant-duration-crossfade: 0ms;
+    }
+
+    :root:not([data-motion="full"]) *,
+    :root:not([data-motion="full"]) *::before,
+    :root:not([data-motion="full"]) *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

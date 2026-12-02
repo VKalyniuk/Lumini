@@ -1,0 +1,212 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB14's parameter panel (spec Q-066, The panel and readouts; the copy's Panel; DEC-49), composing
+   the lab-generic parts as LAB09's (Lab09Panel), each control the kind Lab14Controls names, in four
+   groups: "Data" - True intercept b₀, True slope b₁, Noise s, Heteroskedasticity h and Points n on
+   its ladder with, under it, muted and never blocking, the work-warning line "n = <total> points"
+   while Session.ShowsWorkWarning (over the session's level; not announced) -; "Your line" -
+   Intercept c₀, Slope c₁ and the Fit OLS button under them: enabled while the shown fit is
+   defined, described by "Set your line to the least-squares line."; disabled with the fit's
+   undefined reason as its hint while it is not ("Needs at least 2 points." or "No spread in x."),
+   and with no hint while there is no result (DEC-54); after a clamped fit the clamp note -;
+   "Extra point" - the switch, then x and y of the point only while it is on -; "Show" - Residual
+   squares and Reverse regression (x on y) as checkboxes. Then the presets and "Reset to defaults".
+   The sliders are the keyboard path of every canvas handle (rule 4). LAB14 has no constraint and
+   no product limit, so no slider stops short of its static range.
+
+   A checkbox, Fit OLS, a preset or Reset reaches the island through a plain delegate, so only this
+   panel renders (spec Q-009, rule 22); a change from outside it - a canvas drag, a slider key, a
+   new shown fit - refreshes the moved slider alone (RefreshSlider) or the Fit OLS block with the
+   panel (Refresh). Its frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab14-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab14-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    <div data-panel-group="data" class="flex flex-col gap-5">
+        <h3 class="text-label font-strong tracking-label case-label text-text">@Text.Lab14.DataGroup</h3>
+        @foreach (var id in DataIds)
+        {
+            @Slider(id)
+            @if (id == Lab14.PointsId)
+            {
+                <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+            }
+        }
+    </div>
+
+    <div data-panel-group="trial" class="flex flex-col gap-5">
+        <h3 class="text-label font-strong tracking-label case-label text-text">@Text.Lab14.TrialLineGroup</h3>
+        @Slider(Lab14.TrialInterceptId)
+        @Slider(Lab14.TrialSlopeId)
+        <div class="flex flex-col gap-1">
+            @{
+                var canFit = Session.CanFitOls;
+                var hint = Session.FitOlsHint;
+                var description = canFit ? Text.Lab14.FitOlsTooltip : hint;
+            }
+            <div>
+                <button type="button"
+                        data-fit-ols
+                        disabled="@(Disabled || !canFit)"
+                        aria-describedby="@(description is null ? null : "lab14-fit-ols-hint")"
+                        @onclick="() => OnFitOls?.Invoke()"
+                        class="@ButtonClass">@Text.Lab14.FitOls</button>
+            </div>
+            @if (description is not null)
+            {
+                <p id="lab14-fit-ols-hint" data-fit-ols-hint class="text-caption text-text-muted">@description</p>
+            }
+            @if (Session.ClampNote is { } note)
+            {
+                <p data-clamp-note class="text-caption text-text-muted">@note</p>
+            }
+        </div>
+    </div>
+
+    <div data-panel-group="extra" class="flex flex-col gap-5">
+        <h3 class="text-label font-strong tracking-label case-label text-text">@Text.Lab14.ExtraPointGroup</h3>
+        @Checkbox(Lab14.ExtraId)
+        @foreach (var id in ExtraIds.Where(id => Lab14Controls.IsShown(id, Session.Values)))
+        {
+            @Slider(id)
+        }
+    </div>
+
+    <div data-panel-group="show" class="flex flex-col gap-control">
+        <h3 class="text-label font-strong tracking-label case-label text-text">@Text.Lab14.ShowGroup</h3>
+        @Checkbox(Lab14.SquaresId)
+        @Checkbox(Lab14.ReverseId)
+    </div>
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab14.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab14.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // The data group's sliders, then the extra point's, each in definition order.
+    private static readonly IReadOnlyList<string> DataIds =
+        [Lab14.InterceptId, Lab14.SlopeId, Lab14.NoiseId, Lab14.HeteroskedasticityId, Lab14.PointsId];
+
+    private static readonly IReadOnlyList<string> ExtraIds = [Lab14.ExtraXId, Lab14.ExtraYId];
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private LabWorkWarning? _workWarningLine;
+
+    public Lab14Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab14Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// A checkbox toggled: the parameter id and the choice (<see cref="Lab14.On"/> checked,
+    /// <see cref="Lab14.Off"/> not). A plain delegate: only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>Fit OLS (Q-065 R5). A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnFitOls { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>): never stopped short, so always false.</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key or a canvas drag, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    // A slider and field of a number, with the ids the perf tooling drives.
+    private RenderFragment Slider(string id) => __builder =>
+    {
+        <LabSlider @key="id"
+                   @ref="_sliders[id]"
+                   IdPrefix="lab14"
+                   Values="_values"
+                   Definition="Lab14.Definition.Parameter(id)"
+                   Spec="Lab14Controls.Spec(id)"
+                   Label="Text.Lab14.ParameterLabelParts(id)"
+                   Disabled="Disabled"
+                   OnDrag="OnDrag"
+                   OnDragEnd="OnDragEnd"
+                   OnTyped="OnTyped" />
+    };
+
+    // A switch as a checkbox, as LAB09's views.
+    private RenderFragment Checkbox(string id) => __builder =>
+    {
+        <label class="inline-flex items-center gap-2 text-label tracking-label case-label text-text">
+            <input type="checkbox"
+                   id="@($"lab14-{id}")"
+                   data-lab-view="@id"
+                   checked="@(Session.Values[id] == Lab14.On)"
+                   disabled="@Disabled"
+                   @onchange="args => Toggle(id, args)"
+                   class="size-4 accent-theory disabled:cursor-not-allowed disabled:opacity-60" />
+            @Text.Lab14.ParameterLabel(id)
+        </label>
+    };
+
+    private void Toggle(string parameterId, ChangeEventArgs args) =>
+        OnChoice?.Invoke((parameterId, args.Value is true ? Lab14.On : Lab14.Off));
+}

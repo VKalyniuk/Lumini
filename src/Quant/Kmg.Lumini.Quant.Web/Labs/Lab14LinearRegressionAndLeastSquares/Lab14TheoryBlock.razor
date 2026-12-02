@@ -1,0 +1,47 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB14's Theory block (spec Q-066, rule 9, LAB14-6; the copy's Theory block; named
+   Lab14TheoryBlock so it does not hide the engine's Lab14Theory record in this namespace): the
+   copy's five paragraphs, each after its bold title - least squares with the normal equations
+   first, then the formulas (Text.Formulas.Lab14Theory), then how sure, correlation with r and the
+   regression of x on y, what breaks it, and in finance, whose link to LAB09 reads that lab's exact
+   title. The page is English only until its translation (DEC-455), so the link goes to LAB09's
+   English page. The formulas are MathML strings from Text.Formulas, never Razor element markup
+   (the .NET 10 interactive renderer would create MathML elements in the HTML namespace).
+
+   It depends on no parameter, so, as LAB13's, the island never moves it on. *@
+
+<section aria-labelledby="lab14-theory-heading" class="quant-lab-prose">
+    <h2 id="lab14-theory-heading" class="text-heading font-strong tracking-heading text-text">@Text.Lab.TheoryHeading</h2>
+    @{
+        var paragraphs = Text.Lab14.Theory;
+        var (before, after) = Text.Lab14.TheoryInFinanceParts;
+    }
+    @Paragraph(paragraphs[0].Title, paragraphs[0].Text)
+    <div class="mt-3 flex flex-col gap-2 text-text">
+        @foreach (var formula in Text.Formulas.Lab14Theory)
+        {
+            <div class="quant-formula">@formula</div>
+        }
+    </div>
+    @foreach (var (title, text) in paragraphs.Skip(1))
+    {
+        @Paragraph(title, text)
+    }
+    <p data-theory-paragraph class="mt-3 text-body text-text"><strong class="font-strong">@Text.Lab14.TheoryInFinanceTitle</strong> @before<a href="@Lab09Path" data-theory-link="@Lab09.Id" class="underline underline-offset-4 hover:text-text-muted">@Text.Catalogue.Lab09Title</a>@after</p>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    // LAB09's English page: this page is offered in English only (DEC-455).
+    private static readonly string Lab09Path = LabCatalogue.Get(Lab09.Id).Path;
+
+    // A paragraph after its bold title.
+    private static RenderFragment Paragraph(string title, string text) => __builder =>
+    {
+        <p data-theory-paragraph class="mt-3 text-body text-text"><strong class="font-strong">@title</strong> @text</p>
+    };
+}

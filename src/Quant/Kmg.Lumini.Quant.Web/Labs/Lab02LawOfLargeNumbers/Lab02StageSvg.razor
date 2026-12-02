@@ -1,0 +1,654 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* LAB02's two charts as inline SVG (spec Q-011, Charts, Cauchy, Fill before live), drawn from a
+   Lab02ChartModel: Running means, the primary stage, on an 800 x 400 viewBox, and 1.5rem under it
+   the smaller Error chart on an 800 x 200 viewBox with its own log x scale, ticks and titles
+   (DEC-50). It matches the stage module's paths kind (lab-stage/kinds/paths.js), which takes over on the
+   canvas.
+
+   Each full-form plot sits on the dot grid (ChartDotGrid, spec Q-056), none when compact.
+   Running means: the band E[X] ± 1.96·σ/√k as a filled polygon in the
+   theory role at --quant-band-fill-alpha with 1px full-colour theory edges (DEC-51), where it is
+   drawn; E[X] as the dashed theory line; the other sequences in empirical at --quant-others-alpha
+   (full colour in light, DEC-184), 1px, and sequence 1 last, on top, in the highlight role, 2px
+   (named in the legend: meaning never by colour alone); axes and tick marks. Error: every path's
+   |x̄ₖ − E[X]| on log-log axes, split at each error of exactly 0 (a gap, from the model), the
+   reference line σ/√k dashed in the theory role whether the band is on or off; its message -
+   "Every error is 0 ..." or, under Cauchy, "Undefined - LLN does not apply." - wrapped within the
+   chart's width and centred over the whole chart (the y title, the y labels, the plot and the
+   x-tick row) on a solid surface backing in caption size, covering the axes while shown, the
+   chart's height unchanged (spec Q-025, DEC-191). The DEC-54 model (HasCaption) draws the axes,
+   the line and the band with no paths and the caption centred in each chart (the Error chart's
+   over the whole chart, with its message). The data are clipped to each plot inflated by 3 units (the module's
+   PlotClipPx), so a Cauchy path beyond the y range stays inside its chart; the band is clipped to
+   the exact plot, so at a support bound nothing of it shows outside (spec Q-027 rule 10). Grid
+   lines stand at the regular ticks; every axis labels both ends, an added end with a tick mark and
+   an EndLabel text but no grid line, the regular label it would overlap dropped (rule 9).
+
+   A path with one drawn point (P = 1, or P_e = 1 on the Error chart) is a filled dot after the
+   axes, over them: a zero-length round-cap subpath, 6px across for sequence 1 in the highlight role,
+   4px for the others at --quant-others-alpha, no glow (spec Q-027 rule 7, DEC-199). A dot whose
+   value is off the y range is drawn whole with its centre on the nearest y edge and LAB07's open
+   chevron (DEC-166) pointing out of the plot on the plot side of the dot, in its role colour and
+   alpha; an error of exactly 0 stays a gap; sequence 1 is drawn last (DEC-205). The chevron is a
+   small fixed-size inline SVG in the plot's HTML overlay, placed by percentages as LAB07's marker,
+   so its arm, gap and stroke stay px at any width, as the dot's (review round 2, UI-2). At n = 1 with the
+   band on, the band is an I-shaped whisker in the theory role at k = 1, E[X] ∓ 1.96·σ clamped to the
+   y range, 1px, with 8-unit caps except on an end clamped to a support bound, and none at all at
+   σ = 0 (rule 8, DEC-205); the Error chart then draws no paths, dots or reference
+   and shows "Needs at least 2 observations to show a trend." (DEC-203).
+
+   As LAB01's (Lab01StageSvg): no <style> element (CSP style-src 'self') - colours, strokes, the
+   dash and the band's alpha come from the token utilities, the presentation attributes are the
+   plain fallback; strokes do not scale with the drawing; every coordinate is the model's, clamped
+   (±1e5 px). Chart text is never in the viewBox (DEC-40): the y title (ChartYTitle: over the plot
+   and x-tick rows, out of the row flow, spec Q-025 DEC-190), the y tick labels in a column
+   reserved in ch, the x tick labels and the x title are HTML around the plot, each
+   label placed by a percentage and thinned without script by container queries
+   (ChartTickBands); a caption or a message is HTML over the plot. Both charts share one y label
+   column, as wide as the widest y label of either, and one y title column, the wider of the two,
+   so their x axes line up. Each chart's wrapper
+   is an image (role img) described by the readouts' summary (DescribedBy).
+
+   Compact is a card preview's stage (spec Q-011, Catalogue and shell; DEC-33), as the module's
+   compact paths stage: the Running means plot alone, with its band, line, paths and axes,
+   no text, no caption and no Error chart. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @F(Height)"
+         role="img"
+         aria-label="@Text.Lab02.RunningMeansChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @RunningMeansPlot(ClipId("running"))
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @Chart(Text.Lab02.RunningMeansChartLabel, Text.Lab02.RunningMeansAxisY, Text.Lab02.RunningMeansAxisX, Height, _runningX, _runningY, RunningMeansPlot(ClipId("running")), Chevrons(false, _dotChevrons), Model.Caption(Text.Lab), null, "running", overlayOnChart: false)
+        @Chart(Text.Lab02.ErrorChartLabel, Text.Lab02.ErrorAxisY, Text.Lab02.ErrorAxisX, ErrorHeight, _errorX, _errorY, ErrorPlot(ClipId("error")), Chevrons(true, _errorDotChevrons), Model.Caption(Text.Lab), Model.ErrorMessageText(Text.Lab, Text.Lab02), "error", overlayOnChart: true)
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab02ChartModel.ViewBoxWidth;
+    private const double Height = Lab02ChartModel.ViewBoxHeight;
+    private const double ErrorHeight = Lab02ChartModel.ErrorViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // A caption or a message centred over a plot: the Cauchy empty state's style (DEC-54).
+    private const string MessageClass = "max-w-md rounded-control bg-surface/85 px-2 py-1 text-label text-text-muted";
+
+    // The Error chart's message, over the whole chart: wrapped within its width, on a solid backing,
+    // in caption size (spec Q-025, DEC-191).
+    private const string ErrorMessageClass = "max-w-full rounded-control bg-surface px-2 py-1 text-center text-caption text-text-muted";
+
+    // A one-point path's dot, across in px (spec Q-027 rule 7): the round-cap stroke's width, as
+    // text so no number is formatted.
+    private const string DotHighlightPx = "6";
+    private const string DotOthersPx = "4";
+
+    // An off-scale dot's open chevron (spec Q-027 rule 7, DEC-205): same as LAB07's (DEC-166,
+    // lab-stage/core.js TestsChevronArm and lab-stage/kinds/monte-carlo.js drawMonteCarloMarker) and the canvas's (DotChevronArmPx,
+    // DotChevronGapPx, DotChevronStrokePx) - a 3px arm, a 1.5px stroke, its tip 2px from the dot's
+    // edge - in px, independent of the viewBox (review round 2, UI-2). As text so no number is
+    // formatted: the arm, twice the arm (the chevron's box is 6 x 3 px), and for each dot the tip's
+    // offset from its centre (its radius plus the gap) and that plus the arm.
+    private const string DotChevronArmPx = "3";
+    private const string DotChevronWidthPx = "6";
+    private const string DotChevronStrokePx = "1.5";
+    private const string DotChevronHighlightTipPx = "5";
+    private const string DotChevronHighlightFarPx = "8";
+    private const string DotChevronOthersTipPx = "4";
+    private const string DotChevronOthersFarPx = "7";
+
+    // The n = 1 whisker's cap, across in viewBox units (rule 8; about 8px at the stage's width).
+    private const double WhiskerCap = 8;
+
+    private static readonly string WidthText = F(Width);
+
+    private AxisText _runningX = AxisText.Empty;
+    private AxisText _runningY = AxisText.Empty;
+    private AxisText _errorX = AxisText.Empty;
+    private AxisText _errorY = AxisText.Empty;
+    private IReadOnlyList<double> _runningYGrid = [];
+    private IReadOnlyList<double> _errorYGrid = [];
+    private int _yChars;
+    private string _yTitleLines = string.Empty;
+    private string[] _paths = [];
+    private string[][] _errorSegments = [];
+    private string _bandPolygon = string.Empty;
+    private string _bandUpper = string.Empty;
+    private string _bandLower = string.Empty;
+    private string _reference = string.Empty;
+    private string _dotsOthers = string.Empty;
+    private string _dotHighlight = string.Empty;
+    private DotChevron[] _dotChevrons = [];
+    private string _errorDotsOthers = string.Empty;
+    private string _errorDotHighlight = string.Empty;
+    private DotChevron[] _errorDotChevrons = [];
+    private string _whisker = string.Empty;
+    private Lab02ChartModel? _builtFor;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab02ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the Running means plot alone, with no text and no Error chart.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab02</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab02";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+
+        var model = Model;
+
+        // Grid lines stand at the grid ticks; tick marks and labels at the label ticks, which add
+        // each unlabelled axis end (spec Q-027 rule 9, DS-20): its text is EndLabel, never a grid line.
+        _runningYGrid = model.YTicks();
+        _errorYGrid = model.ErrorYTicks();
+        var y = AxisLabels.Of(_runningYGrid, model.YLabelTicks(), count: false);
+        var errorY = AxisLabels.Of(_errorYGrid, model.ErrorYLabelTicks(), count: false);
+        var x = AxisLabels.Of(model.XTicks(), model.XLabelTicks(), count: true);
+        var errorX = AxisLabels.Of(model.ErrorXTicks(), model.ErrorXLabelTicks(), count: true);
+
+        // One gutter for both charts, sized by the widest y label of either (as the module's layout).
+        _yChars = y.Texts.Concat(errorY.Texts).Select(label => label.Length).DefaultIfEmpty(0).Max();
+        _runningY = AxisText.ForY(y, tick => model.ViewY(tick), Height, _yChars);
+        _runningX = AxisText.ForX(x, tick => model.ViewX(tick), _yChars);
+        _errorY = AxisText.ForY(errorY, tick => model.ErrorViewY(tick), ErrorHeight, _yChars);
+        _errorX = AxisText.ForX(errorX, tick => model.ErrorViewX(tick), _yChars);
+
+        // One y title column for both charts too, the wider of the two, each stepped by its own
+        // chart's span (DEC-190), so the x axes still line up.
+        var yLabelRem = _yChars * Lab01ChartModel.CharRem;
+        _yTitleLines = ChartYTitle.Widest(
+            ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab02.RunningMeansAxisY), yLabelRem, Height / Width),
+            ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab02.ErrorAxisY), yLabelRem, ErrorHeight / Width));
+
+        _paths = new string[model.PointsPerPath > 0 ? model.PathCount : 0];
+        for (var j = 0; j < _paths.Length; j++)
+        {
+            _paths[j] = Points(model.Path(j), point => model.ViewX(point.X), point => model.ViewY(point.Y));
+        }
+
+        _errorSegments = new string[model.ErrorPointsPerPath > 0 ? model.PathCount : 0][];
+        for (var j = 0; j < _errorSegments.Length; j++)
+        {
+            _errorSegments[j] = model.ErrorSegments(j)
+                .Select(segment => Points(segment, point => model.ErrorViewX(point.X), point => model.ErrorViewY(point.Y)))
+                .ToArray();
+        }
+
+        var band = model.Band();
+        var upper = band.Select(point => new ChartPoint(point.K, point.Upper)).ToArray();
+        var lower = band.Select(point => new ChartPoint(point.K, point.Lower)).ToArray();
+        _bandUpper = Points(upper, point => model.ViewX(point.X), point => model.ViewY(point.Y));
+        _bandLower = Points(lower, point => model.ViewX(point.X), point => model.ViewY(point.Y));
+        // At n = 1 the band is the whisker, not a polygon (spec Q-027 rule 8).
+        _bandPolygon = band.Count == 0 || model.Observations == 1
+            ? string.Empty
+            : _bandUpper + " " + Points(lower.Reverse(), point => model.ViewX(point.X), point => model.ViewY(point.Y));
+
+        // σ/√k is a straight line on log-log axes: its two ends.
+        _reference = model.HasReference
+            ? Points(
+                [new ChartPoint(model.ErrorXMin, model.Reference(model.ErrorXMin)), new ChartPoint(model.ErrorXMax, model.Reference(model.ErrorXMax))],
+                point => model.ErrorViewX(point.X),
+                point => model.ErrorViewY(point.Y))
+            : string.Empty;
+
+        // One-point paths as dots (rule 7): the others in one path, sequence 1 in its own; a dot
+        // off the y range at the nearest edge with its chevron (DEC-205).
+        var dots = new (string Dot, DotChevron? Chevron)[model.PointsPerPath == 1 ? model.PathCount : 0];
+        for (var j = 0; j < dots.Length; j++)
+        {
+            dots[j] = Mark(model.ViewX(model.PathK(0)), model.PathY(j, 0), model.YMin, model.YMax, model.ViewY, Height, j == 0);
+        }
+
+        _dotHighlight = dots.Length > 0 ? dots[0].Dot : string.Empty;
+        _dotsOthers = string.Concat(dots.Skip(1).Select(mark => mark.Dot));
+        _dotChevrons = Ordered(dots);
+
+        // An error of exactly 0 stays a gap: it has no place on the log axis, not even at an edge.
+        var errorDots = new (string Dot, DotChevron? Chevron)[model.ErrorPointsPerPath == 1 ? model.PathCount : 0];
+        for (var j = 0; j < errorDots.Length; j++)
+        {
+            var error = model.ErrorValue(j, 0);
+            errorDots[j] = error > 0
+                ? Mark(model.ErrorViewX(model.ErrorK(0)), error, model.ErrorYMin, model.ErrorYMax, model.ErrorViewY, ErrorHeight, j == 0)
+                : (string.Empty, null);
+        }
+
+        _errorDotHighlight = errorDots.Length > 0 ? errorDots[0].Dot : string.Empty;
+        _errorDotsOthers = string.Concat(errorDots.Skip(1).Select(mark => mark.Dot));
+        _errorDotChevrons = Ordered(errorDots);
+
+        _whisker = model.Observations == 1 && band.Count > 0 ? Whisker(model) : string.Empty;
+    }
+
+    // A dot as a zero-length subpath, drawn by a round-cap stroke.
+    private static string Dot(double x, double y) => $"M{F(x)} {F(y)}h0";
+
+    // An off-scale dot's chevron, placed in its plot's HTML overlay: the dot's centre as
+    // percentages of the plot's width and height, whether it points up (the dot on the top edge),
+    // and whether it is sequence 1's.
+    private readonly record struct DotChevron(string Left, string Top, bool Up, bool Highlight);
+
+    // A one-point path's dot at x for value on a y range [min, max] of a plot of height (DEC-205):
+    // inside it, the dot alone; outside, the dot whole with its centre on the nearest y edge and an
+    // open chevron pointing out of the plot (up at the top, down at the bottom). No mark for a value
+    // that is not a number.
+    private static (string Dot, DotChevron? Chevron) Mark(double x, double value, double min, double max, Func<double, double> viewY, double height, bool highlight)
+    {
+        if (double.IsNaN(value))
+        {
+            return (string.Empty, null);
+        }
+
+        var side = value > max ? -1 : value < min ? 1 : 0;
+        var y = viewY(Math.Min(Math.Max(value, min), max));
+        var dot = Dot(x, y);
+        return side == 0
+            ? (dot, null)
+            : (dot, new DotChevron(F(x / Width * 100), F(y / height * 100), side < 0, highlight));
+    }
+
+    // The chevrons of a chart's marks, sequence 1's last, on top (DEC-205).
+    private static DotChevron[] Ordered((string Dot, DotChevron? Chevron)[] marks) =>
+        marks.Skip(1).Concat(marks.Take(1))
+            .Where(mark => mark.Chevron is not null)
+            .Select(mark => mark.Chevron!.Value)
+            .ToArray();
+
+    // The n = 1 whisker (rule 8): at k = 1 from E[X] ∓ the band's half-width at k = 1, clamped to
+    // the y range; a cap on each end that is not clamped (a clamped end is a support bound, as the
+    // y range holds the band at k = 1 with headroom unless the support cuts it).
+    private static string Whisker(Lab02ChartModel model)
+    {
+        var half = model.BandHalfWidth(0);
+        var low = model.Mean - half;
+        var high = model.Mean + half;
+        // None at all when the half-width is not above 0 (σ = 0, DEC-205 after review CR-2): a
+        // zero-length whisker would draw a lone cap.
+        if (!(half > 0) || !double.IsFinite(low) || !double.IsFinite(high))
+        {
+            return string.Empty;
+        }
+
+        var x = model.ViewX(1);
+        var top = model.ViewY(Math.Min(high, model.YMax));
+        var bottom = model.ViewY(Math.Max(low, model.YMin));
+        var path = $"M{F(x)} {F(top)}V{F(bottom)}";
+        var cap = $"{F(x - (WhiskerCap / 2))}";
+        if (high < model.YMax)
+        {
+            path += $"M{cap} {F(top)}h{F(WhiskerCap)}";
+        }
+
+        if (low > model.YMin)
+        {
+            path += $"M{cap} {F(bottom)}h{F(WhiskerCap)}";
+        }
+
+        return path;
+    }
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // One full-form chart (DEC-40): the image wrapper with the HTML text around the plot SVG, and a
+    // caption or a message over the plot - or, when overlayOnChart (the Error chart only), over the
+    // whole chart: the y title, the y labels, the plot and the x-tick row, as the grid's last child
+    // so it paints over them, adding no height (spec Q-025, DEC-191). chart names it in data-chart.
+    private RenderFragment Chart(
+        string label,
+        string yTitle,
+        string xTitle,
+        double height,
+        AxisText x,
+        AxisText y,
+        RenderFragment plot,
+        RenderFragment marks,
+        string? caption,
+        string? message,
+        string chart,
+        bool overlayOnChart) => __builder =>
+    {
+        <div role="img"
+             aria-label="@label"
+             aria-describedby="@DescribedBy"
+             data-chart="@chart"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <ChartYTitle Text="@yTitle" Placement="col-start-1 row-start-1 row-span-2" Lines="@_yTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(yTitle))" />
+
+                <div class="relative col-start-2 row-start-1 font-mono text-xs text-text-muted" style="width:@(_yChars)ch">
+                    @for (var i = 0; i < y.Labels.Count; i++)
+                    {
+                        <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @y.Classes[i]" style="top:@(F(y.Positions[i]))%">@y.Labels[i]</span>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-1">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @F(height)" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @plot
+                    </svg>
+                    @marks
+                    @if (!overlayOnChart)
+                    {
+                        @Overlay(caption, message)
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-2 mt-2 h-4 font-mono text-xs text-text-muted">
+                    @for (var i = 0; i < x.Labels.Count; i++)
+                    {
+                        <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @x.Classes[i]" style="left:@(F(x.Positions[i]))%">@x.Labels[i]</span>
+                    }
+                </div>
+
+                <span class="col-start-3 row-start-3 text-center text-label text-text">@xTitle</span>
+
+                @if (overlayOnChart && (caption is not null || message is not null))
+                {
+                    <div class="relative col-span-3 col-start-1 row-span-2 row-start-1 pointer-events-none">
+                        @Overlay(caption, message)
+                    </div>
+                }
+            </div>
+        </div>
+    };
+
+    // The centring box of a caption or a message, over the plot or, for the Error chart, the whole
+    // chart; the message in ErrorMessageClass, a caption in MessageClass.
+    private static RenderFragment Overlay(string? caption, string? message) => __builder =>
+    {
+        if (caption is not null || message is not null)
+        {
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center">
+                @if (message is not null)
+                {
+                    <p data-error-message class="@ErrorMessageClass">@message</p>
+                }
+                @if (caption is not null)
+                {
+                    <p data-caption class="@MessageClass">@caption</p>
+                }
+            </div>
+        }
+    };
+
+    private RenderFragment RunningMeansPlot(string clipId) => @<text>
+        @Clip(clipId, Height)
+        @BandClip(clipId + "-band", Height)
+
+        @if (_bandPolygon.Length > 0)
+        {
+            <g clip-path="url(#@(clipId)-band)">
+                <polygon data-band points="@_bandPolygon" stroke="none" fill-opacity="0.12" class="fill-theory [fill-opacity:var(--quant-band-fill-alpha)]" />
+                <polyline data-band-edge points="@_bandUpper" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                <polyline data-band-edge points="@_bandLower" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+            </g>
+        }
+
+        <g clip-path="url(#@clipId)">
+            @if (Model.HasLine)
+            {
+                var mean = F(Model.ViewY(Model.Mean));
+                <line data-mean x1="0" y1="@mean" x2="@WidthText" y2="@mean" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                      class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+
+            @for (var j = _paths.Length - 1; j >= 1; j--)
+            {
+                <polyline data-path points="@_paths[j]" fill="none" stroke-width="1" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-empirical [stroke-opacity:var(--quant-others-alpha)]" />
+            }
+
+            @if (_paths.Length > 0)
+            {
+                <polyline data-path data-highlight points="@_paths[0]" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+            }
+        </g>
+
+        @Axes(Height, _runningX.Ticks, _runningY.Ticks, tick => Model.ViewX(tick), tick => Model.ViewY(tick))
+
+        @if (_whisker.Length > 0)
+        {
+            <path data-whisker d="@_whisker" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+        }
+
+        @Dots(false, _dotsOthers, _dotHighlight)
+    </text>;
+
+    private RenderFragment ErrorPlot(string clipId) => @<text>
+        @Clip(clipId, ErrorHeight)
+
+        <g clip-path="url(#@clipId)">
+            @if (_reference.Length > 0)
+            {
+                <polyline data-reference points="@_reference" fill="none" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+            }
+
+            @for (var j = _errorSegments.Length - 1; j >= 0; j--)
+            {
+                var highlight = j == 0;
+                @foreach (var segment in _errorSegments[j])
+                {
+                    if (highlight)
+                    {
+                        <polyline data-error-path data-highlight points="@segment" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+                    }
+                    else
+                    {
+                        <polyline data-error-path points="@segment" fill="none" stroke-width="1" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-empirical [stroke-opacity:var(--quant-others-alpha)]" />
+                    }
+                }
+            }
+        </g>
+
+        @Axes(ErrorHeight, _errorX.Ticks, _errorY.Ticks, tick => Model.ErrorViewX(tick), tick => Model.ErrorViewY(tick))
+
+        @Dots(true, _errorDotsOthers, _errorDotHighlight)
+    </text>;
+
+    // A chart's one-point dots after its axes (rule 7): the others' dots, then sequence 1's on top
+    // (DEC-205); data-dot on Running means, data-error-dot on the Error chart.
+    private static RenderFragment Dots(bool error, string others, string highlight) => __builder =>
+    {
+        if (others.Length > 0)
+        {
+            <path data-dot="@(!error)" data-error-dot="@error" d="@others" fill="none" stroke-width="@DotOthersPx" stroke-linecap="round"
+                  vector-effect="non-scaling-stroke" class="stroke-empirical [stroke-opacity:var(--quant-others-alpha)]" />
+        }
+
+        if (highlight.Length > 0)
+        {
+            <path data-dot="@(!error)" data-error-dot="@error" data-highlight d="@highlight" fill="none" stroke-width="@DotHighlightPx"
+                  stroke-linecap="round" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+        }
+    };
+
+    // A chart's off-scale dots' chevrons, over its plot in the HTML overlay, sequence 1's last
+    // (DEC-205): each LAB07's open chevron (DEC-166) as a fixed 6 x 3 px inline SVG at the dot's
+    // centre by percentages (as LAB07's marker), moved in px to the plot side of the dot so its tip
+    // is 2px from the dot's edge - the canvas's traceChevronVertical, independent of the viewBox
+    // (review round 2, UI-2). A 1.5px stroke in the dot's role colour and alpha; data-dot-chevron on
+    // Running means, data-error-dot-chevron on the Error chart.
+    private static RenderFragment Chevrons(bool error, DotChevron[] chevrons) => __builder =>
+    {
+        foreach (var chevron in chevrons)
+        {
+            // Pointing up, the box starts at the tip under the dot; pointing down, it ends at the tip
+            // above it. A margin, not calc(): the renderer encodes a "+" in an attribute.
+            var offset = chevron.Up
+                ? (chevron.Highlight ? DotChevronHighlightTipPx : DotChevronOthersTipPx)
+                : "-" + (chevron.Highlight ? DotChevronHighlightFarPx : DotChevronOthersFarPx);
+            var points = chevron.Up
+                ? $"0,{DotChevronArmPx} {DotChevronArmPx},0 {DotChevronWidthPx},{DotChevronArmPx}"
+                : $"0,0 {DotChevronArmPx},{DotChevronArmPx} {DotChevronWidthPx},0";
+            <svg data-dot-chevron="@(!error)" data-error-dot-chevron="@error" data-highlight="@chevron.Highlight" aria-hidden="true" focusable="false"
+                 viewBox="0 0 @DotChevronWidthPx @DotChevronArmPx" width="@DotChevronWidthPx" height="@DotChevronArmPx" overflow="visible"
+                 class="pointer-events-none absolute -translate-x-1/2" style="left:@(chevron.Left)%;top:@(chevron.Top)%;margin-top:@(offset)px">
+                <polyline points="@points" fill="none" stroke-width="@DotChevronStrokePx"
+                          class="@(chevron.Highlight ? "stroke-highlight" : "stroke-empirical [stroke-opacity:var(--quant-others-alpha)]")" />
+            </svg>
+        }
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The exact plot area of a chart of height, not inflated: the band is clipped to it, so where it
+    // crosses a support bound nothing of it - fill or edge - shows outside the plot (spec Q-027
+    // rule 10, DS-19).
+    private static RenderFragment BandClip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="0" y="0" width="@WidthText" height="@F(height)" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height, at the label ticks (added ends included).
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(viewX(tick));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(viewY(tick));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // Points as an SVG points list, skipping a non-finite value.
+    private static string Points(IEnumerable<ChartPoint> points, Func<ChartPoint, double> x, Func<ChartPoint, double> y) =>
+        string.Join(' ', points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => F(x(point)) + "," + F(y(point))));
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    // The label ticks of one axis, their texts and whether each end was added to the grid ticks
+    // (spec Q-027 rule 9): Plain for a regular tick, ChartTicks.EndLabel for an added end (count for
+    // the x axes, which are k). Public for the unit tests.
+    public sealed record AxisLabels(IReadOnlyList<double> Ticks, string[] Texts, bool AddedLow, bool AddedHigh)
+    {
+        public static AxisLabels Of(IReadOnlyList<double> grid, IReadOnlyList<double> ticks, bool count)
+        {
+            var addedLow = ticks.Count > 0 && !grid.Contains(ticks[0]);
+            var addedHigh = ticks.Count > 0 && !grid.Contains(ticks[^1]);
+            var texts = new string[ticks.Count];
+            for (var i = 0; i < ticks.Count; i++)
+            {
+                var added = (addedLow && i == 0) || (addedHigh && i == ticks.Count - 1);
+                texts[i] = added ? ChartTicks.EndLabel(ticks[i], count) : NumberFormat.Plain(ticks[i]);
+            }
+
+            return new AxisLabels(ticks, texts, addedLow, addedHigh);
+        }
+
+        // ChartTicks.ClearEnds first, then Thin on the kept labels, mapped back to indices of all.
+        public HashSet<int> Visible(double[] positions, double[] widths, double length, double gap)
+        {
+            var kept = ChartTicks.ClearEnds(positions, widths, length, gap, AddedLow, AddedHigh);
+            var thinned = ChartTicks.Thin(
+                kept.Select(i => positions[i]).ToArray(), kept.Select(i => widths[i]).ToArray(), length, gap);
+            return thinned.Select(k => kept[k]).ToHashSet();
+        }
+    }
+
+    // The HTML tick labels of one axis: the ticks, their labels, their positions in percent of the
+    // plot and their visibility classes, thinned at the floors of ChartTickBands.StageBands with the
+    // plot's width in rem: the container less the y title, the shared y label column of chars
+    // characters and the gaps (Lab01ChartModel's geometry table). StageBands, not Bands: the plot's
+    // height grows with the stage up to its widest container, and the canvas decides at its own
+    // width there (spec Q-027 rule 9, same in the SVG and on the canvas). Public for the unit tests.
+    public sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText ForX(AxisLabels axis, Func<double, double> viewX, int chars)
+        {
+            var ticks = axis.Ticks;
+            var labels = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = labels.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = Lab01ChartModel.PlotWidthRem(containerRem, chars);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, labels, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(AxisLabels axis, Func<double, double> viewY, double height, int chars)
+        {
+            var ticks = axis.Ticks;
+            var labels = axis.Texts;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = Lab01ChartModel.PlotWidthRem(containerRem, chars) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, labels, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

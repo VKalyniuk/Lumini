@@ -1,0 +1,109 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* The paper section of a lab (spec Q-029, Page and island; DEC-216; spec Q-048, DEC-418,
+   DEC-419; spec Q-049, DEC-420; spec Q-072, DEC-596; doc 05: "Each lab page shows the year, a
+   historical essay of two to three paragraphs about the paper, and the paper's citation (no
+   link)"): one native <details>, closed at every width, its summary "{year} · About the paper"
+   (a target of at least 44 px, the native marker); inside, the essay, each paragraph its own <p>
+   in one column at a reading measure of at most 75 ch (DS-16, DS-17), then the citation as plain
+   text - "{citation} ({language})", no lead, no link, no URL, no script. Its state is neither kept
+   nor linked. For a book (IsBook, LAB02 and LAB14; spec Q-049, B2; DEC-422) the summary reads
+   "{year} · About the book"; the citation line is the same.
+
+   Optional equations (spec Q-052, P1; DEC-425; LAB10 only): when Equations is not null, the
+   disclosure shows, after the essay and before the citation, a block holding the lead
+   (EquationsLead, when not null) and each formula in its own .quant-formula - MathML strings from
+   Text.Formulas, never Razor element markup. The MathML namespace URI on each <math> is markup,
+   not a link.
+
+   A static component with no handlers, shared by every lab. The island renders it as its
+   second root, right after LabHeader (Share), so it is prerendered on the server and shown
+   without script, and the DOM order is the reading order (WCAG 1.3.2). Its root takes the grid
+   area "paper": from 1200 px the row after the no-script row, across the frame (app.css,
+   .quant-lab-grid); below, a full-width item of the wrapping flex box. *@
+
+<div data-lab-paper class="flex flex-col gap-2 [grid-area:paper]">
+    <details>
+        <summary class="min-h-11 cursor-pointer py-3 text-label tracking-label text-text-muted hover:text-text">@Title</summary>
+        <div class="space-y-2">
+            @Notes
+            @EquationsBlock
+            @CitationLine
+        </div>
+    </details>
+</div>
+
+@code {
+    /// <summary>The lab's paper: its year, essay paragraphs and citation.</summary>
+    [Parameter, EditorRequired]
+    public LabPaperEntry Entry { get; set; } = null!;
+
+    /// <summary>The paper's language after the citation ("in French"), when it is not English; null shows none.</summary>
+    [Parameter]
+    public string? Language { get; set; }
+
+    /// <summary>The work is a book (spec Q-049, B2; DEC-422): "About the book" in place of "About the paper".</summary>
+    [Parameter]
+    public bool IsBook { get; set; }
+
+    /// <summary>The lead of the equations block (spec Q-052, P1); null shows none.</summary>
+    [Parameter]
+    public string? EquationsLead { get; set; }
+
+    /// <summary>The formulas after the essay (spec Q-052, P1), each its own block; null shows no equations block.</summary>
+    [Parameter]
+    public IReadOnlyList<MarkupString>? Equations { get; set; }
+
+    /// <summary>The page's text bundle (spec Q-060, R4); its language decides whether the citation is marked.</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private string Title => $"{Entry.Year.ToString(CultureInfo.InvariantCulture)} · {(IsBook ? Text.Lab.AboutTheBook : Text.Lab.AboutThePaper)}";
+
+    // The citation as published, marked with the work's language when it differs from the page's
+    // (spec Q-060, R9; DEC-445; WCAG 3.1.2), on English pages too.
+    private RenderFragment Citation => @<text>@if (string.Equals(Entry.CitationLanguage, Text.Language.Code, StringComparison.Ordinal))
+        {
+            @Entry.Citation
+        }
+        else
+        {
+            <span lang="@Entry.CitationLanguage">@Entry.Citation</span>
+        }</text>;
+
+    // The essay's paragraphs, in order.
+    private RenderFragment Notes => @<text>
+        @foreach (var paragraph in Entry.Paragraphs)
+        {
+            <p data-paper-note class="max-w-[75ch] text-body text-text">@paragraph</p>
+        }
+    </text>;
+
+    // The equations block; nothing when Equations is null.
+    private RenderFragment EquationsBlock => @<text>
+        @if (Equations is not null)
+        {
+            <div data-paper-equations class="quant-lab-paper-equations">
+                @if (EquationsLead is not null)
+                {
+                    <p class="text-body text-text">@EquationsLead</p>
+                }
+                <div class="space-y-2">
+                    @foreach (var formula in Equations)
+                    {
+                        <div class="quant-formula">@formula</div>
+                    }
+                </div>
+            </div>
+        }
+    </text>;
+
+    // The citation line, plain text, without a lead (spec Q-072, rule 3).
+    private RenderFragment CitationLine => @<text>
+        <p data-paper-link class="max-w-[75ch] text-label text-text-muted">
+            @Citation@if (Language is not null)
+            {
+                @($" ({Language})")
+            }
+        </p>
+    </text>;
+}

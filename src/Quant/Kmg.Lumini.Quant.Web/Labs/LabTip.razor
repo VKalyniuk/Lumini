@@ -1,0 +1,55 @@
+@* A readout explanation (spec Q-025, F03; DEC-186): a trigger - a readout's name or an undefined
+   value's "—" - and its tooltip. The trigger takes keyboard focus and is described by the
+   tooltip, which shows on hover, on focus and on tap (a tap focuses it), and hides while the
+   stage module marks the trigger data-tip-dismissed (Escape; cleared on blur or pointer leave),
+   focus kept. The tooltip sits inside the trigger, so moving the pointer onto it keeps the trigger
+   hovered; its transparent bottom padding bridges the gap between them. It is aria-hidden, so its
+   text stays out of the trigger's accessible name and is read once, as the description
+   (aria-describedby still reads a hidden element it names; review UX-1).
+
+   String parameters only, so a render of the readouts with nothing changed here skips this
+   component. TriggerClass carries the trigger's font and its positioning: "relative" makes the
+   trigger the tooltip's anchor (the full card); without it the nearest positioned ancestor is
+   (the phone strip's dl, so a tooltip near the right edge cannot widen the page). TipClass
+   carries the tooltip's placement and width. Before and After (LAB01's and LAB03's arrows) are
+   not read out. *@
+
+<span data-tip tabindex="0" aria-describedby="@Id"
+      class="group/tip cursor-help underline decoration-dotted decoration-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory @TriggerClass">@if (!string.IsNullOrEmpty(Before))
+    {
+        <span aria-hidden="true">@Before</span>
+    }@Text@if (!string.IsNullOrEmpty(After))
+    {
+        <span aria-hidden="true">@After</span>
+    }<span id="@Id" role="tooltip" aria-hidden="true"
+          class="invisible absolute bottom-full z-10 pb-1 group-hover/tip:visible group-focus/tip:visible group-data-[tip-dismissed]/tip:invisible! @TipClass"><span class="block rounded-control border border-border bg-surface px-2 py-1 font-sans text-caption text-text normal-case shadow-popup">@Tip</span></span></span>
+
+@code {
+    /// <summary>The tooltip's id, which the trigger names in aria-describedby.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>The trigger's text: a readout's name, or "—".</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>The explanation the tooltip shows.</summary>
+    [Parameter, EditorRequired]
+    public string Tip { get; set; } = string.Empty;
+
+    /// <summary>Text before <see cref="Text"/>, hidden from assistive technology (an arrow).</summary>
+    [Parameter]
+    public string? Before { get; set; }
+
+    /// <summary>Text after <see cref="Text"/>, hidden from assistive technology (an arrow).</summary>
+    [Parameter]
+    public string? After { get; set; }
+
+    /// <summary>Literal classes for the trigger's font and positioning ("relative" to anchor the tooltip).</summary>
+    [Parameter]
+    public string? TriggerClass { get; set; }
+
+    /// <summary>Literal classes for the tooltip's placement and width.</summary>
+    [Parameter]
+    public string? TipClass { get; set; }
+}

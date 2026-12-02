@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.Customer.Domain\Kmg.Lumini.Customer.Domain.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Application\Kmg.Lumini.BuildingBlocks.Application.csproj" />
+    <ProjectReference Include="..\Kmg.Lumini.Customer.Sdk\Kmg.Lumini.Customer.Sdk.csproj" />
+    <!-- The messages Customer consumes are contracts of the service that publishes them. -->
+    <ProjectReference Include="..\..\Access\Kmg.Lumini.Access.Sdk\Kmg.Lumini.Access.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.Customer.Application.UnitTests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,205 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB13's parameter panel (spec Q-064, The panel; rule 5, LAB13-4), composing the lab-generic parts
+   as LAB09's (Lab09Panel), each control the kind Lab13Controls names, in definition order: Family as
+   a select with its four options; a slider and field (LabSlider) with its static range for every
+   number - Correlation rho, Scale sigma_x, Scale sigma_y, Points n on its ladder with, under it,
+   muted and never blocking, the work-warning line "n = <total> points" while
+   Session.ShowsWorkWarning (over the session's level; DEC-49; not announced), Slice centre x0 -;
+   then the two switches "Show the independent pair (Z1, Z2)" and "Covariance ellipses" as
+   checkboxes; the presets and "Reset to defaults". LAB13 has no constraint and no product limit,
+   so no slider stops short of its static range and none shows a cue message.
+
+   Disabled, not hidden (rule 5, product-owner): rho for the parabola and the two switches outside
+   the normal family (Session.IsDisabled), each with its note under it (Session.DisabledNote) that
+   describes the control; the control keeps its value for when it applies again.
+
+   A select, a checkbox, a preset or Reset reaches the island through a plain delegate, so only
+   this panel renders (spec Q-009, rule 22) - and with it the disabled state and notes the change
+   moved. Its frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab13-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab13-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var parameter in Lab13.Definition.Parameters)
+    {
+        var id = parameter.Id;
+        switch (Lab13Controls.Kind(id))
+        {
+            case Lab13ControlKind.Select:
+                <label class="flex flex-col gap-1 text-label tracking-label case-label text-text">
+                    @Text.Lab13.ParameterLabel(id)
+                    <select id="@($"lab13-{id}")"
+                            data-lab-choice="@id"
+                            disabled="@Disabled"
+                            @onchange="args => Select(id, args)"
+                            class="rounded-control border border-control-boundary bg-surface px-2 py-1 text-label normal-case tracking-normal text-text
+                                   focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory
+                                   disabled:cursor-not-allowed disabled:opacity-60">
+                        @foreach (var family in Enum.GetValues<Lab13Family>())
+                        {
+                            var choice = (int)family;
+                            <option value="@choice" selected="@((int)Session.Values[id] == choice)">@Text.Lab13.FamilyLabel(family)</option>
+                        }
+                    </select>
+                </label>
+                break;
+
+            case Lab13ControlKind.Slider:
+                var sliderNote = Session.DisabledNote(id);
+                <div class="flex flex-col gap-1">
+                    <LabSlider @key="id"
+                               @ref="_sliders[id]"
+                               IdPrefix="lab13"
+                               Values="_values"
+                               Definition="parameter"
+                               Spec="Lab13Controls.Spec(id)"
+                               Label="Text.Lab13.ParameterLabelParts(id)"
+                               DescribedBy="@(sliderNote is null ? null : NoteId(id))"
+                               Disabled="@(Disabled || sliderNote is not null)"
+                               OnDrag="OnDrag"
+                               OnDragEnd="OnDragEnd"
+                               OnTyped="OnTyped" />
+                    @Note(id, sliderNote)
+                </div>
+
+                @if (id == Lab13.PointsId)
+                {
+                    <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+                }
+                break;
+
+            case Lab13ControlKind.Checkbox:
+                var checkboxNote = Session.DisabledNote(id);
+                <div class="flex flex-col gap-1">
+                    <label class="inline-flex items-center gap-2 text-label tracking-label case-label text-text">
+                        <input type="checkbox"
+                               id="@($"lab13-{id}")"
+                               data-lab-view="@id"
+                               checked="@(Session.Values[id] == Lab13Controls.CheckedIndex(id))"
+                               disabled="@(Disabled || checkboxNote is not null)"
+                               aria-describedby="@(checkboxNote is null ? null : NoteId(id))"
+                               @onchange="args => Toggle(id, args)"
+                               class="size-4 accent-theory disabled:cursor-not-allowed disabled:opacity-60" />
+                        @Text.Lab13.ParameterLabel(id)
+                    </label>
+                    @Note(id, checkboxNote)
+                </div>
+                break;
+        }
+    }
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab13.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab13.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private LabWorkWarning? _workWarningLine;
+
+    public Lab13Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab13Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// The family selected or a checkbox toggled: the parameter id and the choice (for a checkbox
+    /// <see cref="Lab13Controls.CheckedIndex"/> checked, the other choice not). A plain delegate:
+    /// only this panel renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>): never stopped short, so always false.</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    private static string NoteId(string parameterId) => $"lab13-{parameterId}-note";
+
+    // The note under a disabled control (rule 5), which describes it; nothing while it applies.
+    private static RenderFragment Note(string parameterId, string? note) => __builder =>
+    {
+        if (note is not null)
+        {
+            <p id="@NoteId(parameterId)" data-disabled-note="@parameterId" class="text-caption text-text-muted">@note</p>
+        }
+    };
+
+    private void Select(string parameterId, ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value as string, NumberStyles.None, CultureInfo.InvariantCulture, out var choice))
+        {
+            OnChoice?.Invoke((parameterId, choice));
+        }
+    }
+
+    private void Toggle(string parameterId, ChangeEventArgs args)
+    {
+        var on = Lab13Controls.CheckedIndex(parameterId);
+        OnChoice?.Invoke((parameterId, args.Value is true ? on : 1 - on));
+    }
+}

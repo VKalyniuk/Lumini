@@ -1,0 +1,743 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+
+@* LAB06's three charts as inline SVG (spec Q-022, Stage module, The paths chart, The position
+   chart, The time-above-zero chart, rules 3 and 6; DEC-140..143), drawn from a Lab06ChartModel
+   built once per model (Q-012): the paths chart, the stage, then "Positions at step k" and "Time
+   above 0" under it - side by side (positions left) at a viewport of 768 px and up through
+   Tailwind md:, stacked at full width below (flex flex-col gap-6 md:grid md:grid-cols-2), the
+   viewport switch the module's wideQuery makes, never the stage width. It matches the stage
+   module's walks kind (lab-stage/kinds/walks.js, layout v9 kind 6), which takes over on the canvas.
+
+   Each full-form plot sits on the dot grid (ChartDotGrid, spec Q-056), faded under the small
+   plots' bars. The paths chart (800 x 400, LAB02's Running means way: a y labels' column): the band mean ± 2·√(4kp(1 − p)) at the grid points as a filled polygon in the theory role
+   at --quant-band-fill-alpha with 1px full-colour theory edges (DEC-51); the other drawn paths (at
+   most 199) in empirical at --quant-others-alpha, 1px; the mean line k(2p − 1) dashed theory; path 1 last,
+   on top, in the highlight role, 2px; axes and tick marks. The data are clipped to the plot
+   inflated by 3 units (the module's PlotClipPx), so a path beyond the y axis stops at the plot's
+   edge. The caption row above the plot, its height always reserved: "Showing 200 of {M} paths"
+   when M > 200. The DEC-54 model (HasCaption) draws the axes, the band and the line with no paths
+   and the caption centred.
+
+   Positions (800 x 400): the bars of the walks' positions at S = 2j − k, 2 wide, filled empirical
+   and outlined, and the binomial masses as LAB01's outlined theory markers (DEC-72); the counters
+   "◂ {k} below" and "above {k} ▸" at the bottom corners when any walk is beyond the axis; its x
+   axis is the paths chart's y range (DEC-142). Time above 0 (800 x 400): the 20 density bars on
+   [0, 1]; at p = 0.5 the arcsine density dashed theory, clipped at the top, labelled "arcsine
+   (large k)" above its middle on the counters' surface backing (DEC-143). Each small chart has a
+   heading row and a caption row above its plot: "Step {k} of {K}"; "No steps yet." at k = 0, else
+   "The arcsine curve applies only at p = 0.5." off p = 0.5.
+
+   As LAB05's (Lab05StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback; every
+   coordinate is clamped (±1e5) so a far value stays finite. Chart text is never in a viewBox
+   (DEC-40), each tick label placed by a percentage and thinned without script by container
+   queries (ChartTickBands.StageBands). Every numeric axis labels both ends (spec Q-045, A1-A4):
+   the paths y axis and the position x axis at their outermost lattice positions, half a bar inside
+   the axis ends, each y axis from 0 its 0. The arcsine curve's
+   poles leave through the plot's top with no cue and never set its range (A6). Narrow, the two small plots share one y label column (the wider of
+   theirs), so their x axes line up; wide, each has its own. Each chart's wrapper is an image (role
+   img) described by the readouts' summary (DescribedBy).
+
+   Compact is a card preview's stage (DEC-147): the paths, the band and the dashed mean line only,
+   with no grid, axes, ticks, labels, caption, small plots or legend.
+
+   The SVG stand-in's size (DEC-150): each path and the band are drawn at a thinned subset of the
+   grid (Lab06ChartModel.SvgPointIndices, at most SvgMaxPoints in the prerender, CompactSvgMaxPoints
+   in a card and in the browser's render, DEC-152), the paths in whole-number data coordinates under
+   one matrix transform inside the clipped group; the canvas draws every grid point. *@
+
+@if (Compact)
+{
+    <svg viewBox="0 0 @WidthText @HeightText"
+         role="img"
+         aria-label="@Text.Lab06.StageChartLabel"
+         aria-describedby="@DescribedBy"
+         overflow="visible"
+         class="block h-auto w-full overflow-visible">
+        @PathsPlot(ClipId("paths"), compact: true)
+    </svg>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @PathsChart()
+        <div class="flex flex-col gap-6 md:grid md:grid-cols-2">
+            @PositionsChart()
+            @TimeChart()
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab06ChartModel.ViewBoxWidth;
+    private const double Height = Lab06ChartModel.ViewBoxHeight;
+    private const double SmallHeight = Lab06ChartModel.SmallPlotViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // A caption centred over a plot: the DEC-54 empty state's style, as LAB05's.
+    private const string MessageClass = "max-w-md rounded-control bg-surface/85 px-2 py-1 text-label text-text-muted";
+
+    // The arcsine label's anchor: the curve's middle, x = 0.5, where the density is 2 / π.
+    private const double ArcsineLabelX = 0.5;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SmallHeightText = F(SmallHeight);
+
+    private Lab06ChartModel? _builtFor;
+    private int _yChars;
+    private int _positionsChars;
+    private int _timeChars;
+    private int _smallChars;
+    private string _pathsTitleLines = string.Empty;
+    private string _positionsTitleLines = string.Empty;
+    private string _timeTitleLines = string.Empty;
+    private AxisText _pathsX = AxisText.Empty;
+    private AxisText _pathsY = AxisText.Empty;
+    private AxisText _positionsX = AxisText.Empty;
+    private AxisText _positionsY = AxisText.Empty;
+    private AxisText _timeX = AxisText.Empty;
+    private AxisText _timeY = AxisText.Empty;
+    private IReadOnlyList<double> _positionsYGrid = [];
+    private IReadOnlyList<double> _timeYGrid = [];
+    private string[] _paths = [];
+    private string? _pathsTransform;
+    private string _bandPolygon = string.Empty;
+    private string _bandUpper = string.Empty;
+    private string _bandLower = string.Empty;
+    private (string X1, string Y1, string X2, string Y2) _meanLine;
+    private BarRect[] _positionBars = [];
+    private string _positionFade = string.Empty;
+    private (string X, string Y)[] _masses = [];
+    private BarRect[] _timeBars = [];
+    private string _timeFade = string.Empty;
+    private string _arcsine = string.Empty;
+    private string _arcsineTop = string.Empty;
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab06ChartModel Model { get; set; } = null!;
+
+    /// <summary>True for a card preview: the paths, the band and the mean line alone, with no text and no small plots.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' ids, unique on the page (<c>lab06</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab06";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        BuildPaths(Model);
+        if (Compact || !Model.HasSmallPlots)
+        {
+            return;
+        }
+
+        BuildPositions(Model);
+        BuildTime(Model);
+        _smallChars = Math.Max(_positionsChars, _timeChars);
+
+        // Each small chart's title column stepped at the wider, narrow shared y-label column, so a
+        // column widens early, never late (DEC-190).
+        var smallLabelRem = _smallChars * Lab01ChartModel.CharRem;
+        _positionsTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab06.PositionsAxisY), smallLabelRem, SmallHeight / Width);
+        _timeTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab06.TimeAxisY), smallLabelRem, SmallHeight / Width);
+    }
+
+    private void BuildPaths(Lab06ChartModel model)
+    {
+        // The SVG stand-in draws a thinned subset of the grid (DEC-150), thinner in the browser's
+        // render than in the prerender (DEC-152); the canvas draws it all.
+        var maxPoints = Lab06ChartModel.StandInMaxPoints(RendererInfo.IsInteractive, Compact);
+
+        // The paths in data coordinates (k, S), whole numbers, under one affine transform onto the
+        // viewBox; 1-decimal viewBox coordinates when the axes admit no such transform.
+        var sx = Width / (model.XMax - model.XMin);
+        var sy = -Height / (model.YMax - model.YMin);
+        var tx = -model.XMin * sx;
+        var ty = Height - (model.YMin * sy);
+        var affine = double.IsFinite(sx) && double.IsFinite(sy) && double.IsFinite(tx) && double.IsFinite(ty) && sx != 0 && sy != 0;
+        _pathsTransform = affine ? $"matrix({G(sx)} 0 0 {G(sy)} {G(tx)} {G(ty)})" : null;
+
+        _paths = new string[model.PointsPerPath > 0 ? model.DrawnPathCount : 0];
+        var indices = Lab06ChartModel.SvgPointIndices(model.PointsPerPath, maxPoints).ToArray();
+        var text = new System.Text.StringBuilder(indices.Length * 12);
+        if (affine)
+        {
+            WholePaths(model, indices, _paths, text);
+        }
+        else
+        {
+            for (var j = 0; j < _paths.Length; j++)
+            {
+                text.Clear();
+                foreach (var i in indices)
+                {
+                    var k = model.PathK(i);
+                    var s = model.PathY(j, i);
+                    if (!double.IsFinite(s))
+                    {
+                        continue;
+                    }
+
+                    if (text.Length > 0)
+                    {
+                        text.Append(' ');
+                    }
+
+                    text.Append(F1(Clamp(model.ViewX(k)))).Append(',').Append(F1(Clamp(model.ViewY(s))));
+                }
+
+                _paths[j] = text.ToString();
+            }
+        }
+
+        var grid = model.Grid;
+        var gridIndices = Lab06ChartModel.SvgPointIndices(grid.Count, maxPoints);
+        var upper = new ChartPoint[gridIndices.Count];
+        var lower = new ChartPoint[gridIndices.Count];
+        for (var q = 0; q < gridIndices.Count; q++)
+        {
+            var i = gridIndices[q];
+            var mean = model.MeanAt(grid[i]);
+            var half = model.BandHalfWidth(i);
+            upper[q] = new ChartPoint(grid[i], mean + half);
+            lower[q] = new ChartPoint(grid[i], mean - half);
+        }
+
+        _bandUpper = Points(upper, point => model.ViewX(point.X), point => model.ViewY(point.Y));
+        _bandLower = Points(lower, point => model.ViewX(point.X), point => model.ViewY(point.Y));
+        _bandPolygon = gridIndices.Count == 0
+            ? string.Empty
+            : _bandUpper + " " + Points(Enumerable.Reverse(lower), point => model.ViewX(point.X), point => model.ViewY(point.Y));
+        _meanLine = (
+            F(Clamp(model.ViewX(model.XMin))),
+            F(Clamp(model.ViewY(model.MeanAt(model.XMin)))),
+            F(Clamp(model.ViewX(model.XMax))),
+            F(Clamp(model.ViewY(model.MeanAt(model.XMax)))));
+
+        if (Compact)
+        {
+            return;
+        }
+
+        // Labels and tick marks at the label ticks, the y label column as wide as its widest label,
+        // added ends included (spec Q-045, A1).
+        var y = PathsYLabels(model);
+        _yChars = LabelChars(y);
+        var chars = _yChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _pathsY = AxisText.ForY(y, tick => model.ViewY(tick), Height, plotWidth);
+        _pathsX = AxisText.ForX(Lab02StageSvg.AxisLabels.Of(model.XTicks(), model.XLabelTicks(), count: true), tick => model.ViewX(tick), plotWidth);
+        _pathsTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab06.StageAxisY), chars * Lab01ChartModel.CharRem, Height / Width);
+    }
+
+    /// <summary>
+    /// The drawn paths of a model as SVG points lists in data coordinates "k,S", at the grid points
+    /// indices, into paths (one per drawn path); a non-finite position is skipped.
+    /// </summary>
+    // The paths y and the position x labels: whole lattice positions, so an added end prints the
+    // exact support value (spec Q-045, A4 count: true; 4228, never "4230").
+    public static Lab02StageSvg.AxisLabels PathsYLabels(Lab06ChartModel model) =>
+        Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.YLabelTicks(), count: true);
+
+    public static Lab02StageSvg.AxisLabels PositionsXLabels(Lab06ChartModel model) =>
+        Lab02StageSvg.AxisLabels.Of(model.YTicks(), model.PositionsXLabelTicks(), count: true);
+
+    public static void WholePaths(Lab06ChartModel model, int[] indices, string[] paths, System.Text.StringBuilder text)
+    {
+        // Whole numbers formatted invariant as "0" does (s is a whole position from the integer
+        // walk, never -0), never in the current culture, whose minus sign may be U+2212. Each k's
+        // text and each position's text is built once per model, not once per path.
+        var kComma = new string[indices.Length];
+        for (var q = 0; q < indices.Length; q++)
+        {
+            kComma[q] = model.PathK(indices[q]).ToString(CultureInfo.InvariantCulture) + ",";
+        }
+
+        var steps = model.Steps;
+        var sText = new string?[(2 * steps) + 1];
+        for (var j = 0; j < paths.Length; j++)
+        {
+            text.Clear();
+            var ys = model.PathYs(j);
+            for (var q = 0; q < indices.Length; q++)
+            {
+                var s = ys[indices[q]];
+                if (!double.IsFinite(s))
+                {
+                    continue;
+                }
+
+                if (text.Length > 0)
+                {
+                    text.Append(' ');
+                }
+
+                text.Append(kComma[q]);
+                if (s == Math.Floor(s) && Math.Abs(s) <= steps)
+                {
+                    var slot = (int)s + steps;
+                    text.Append(sText[slot] ??= ((long)s).ToString(CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    text.Append(((long)s).ToString(CultureInfo.InvariantCulture));
+                }
+            }
+
+            paths[j] = text.ToString();
+        }
+    }
+
+    private void BuildPositions(Lab06ChartModel model)
+    {
+        _positionsYGrid = model.PositionsYTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_positionsYGrid, model.PositionsYLabelTicks(), count: false);
+        _positionsChars = LabelChars(y);
+        var chars = _positionsChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+
+        // The x ticks are the paths chart's y ticks: the same range (DEC-142).
+        _positionsX = AxisText.ForX(PositionsXLabels(model), tick => model.PositionsViewX(tick), plotWidth);
+        _positionsY = AxisText.ForY(y, tick => model.PositionsViewY(tick), SmallHeight, plotWidth);
+        (_positionBars, _positionFade) = Bars(model.PositionBars, model.PositionsXMin, model.PositionsXMax, model.PositionsViewX, model.PositionsViewY);
+        _masses = model.PositionMasses
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => (F(Clamp(model.PositionsViewX(point.X))), F(Clamp(model.PositionsViewY(point.Y)))))
+            .ToArray();
+    }
+
+    private void BuildTime(Lab06ChartModel model)
+    {
+        _timeYGrid = model.TimeYTicks();
+        var y = Lab02StageSvg.AxisLabels.Of(_timeYGrid, model.TimeYLabelTicks(), count: false);
+        _timeChars = LabelChars(y);
+        var chars = _timeChars;
+        Func<double, double> plotWidth = containerRem => Lab01ChartModel.PlotWidthRem(containerRem, chars);
+        _timeX = AxisText.ForX(Lab02StageSvg.AxisLabels.Of(model.TimeXTicks(), model.TimeXLabelTicks(), count: false), tick => model.TimeViewX(tick), plotWidth);
+        _timeY = AxisText.ForY(y, tick => model.TimeViewY(tick), SmallHeight, plotWidth);
+        (_timeBars, _timeFade) = model.HasTimeBars
+            ? Bars(model.TimeBars, model.TimeXMin, model.TimeXMax, model.TimeViewX, model.TimeViewY)
+            : ([], string.Empty);
+        _arcsine = model.HasArcsine
+            ? Points(model.ArcsineCurve(), point => model.TimeViewX(point.X), point => model.TimeViewY(point.Y))
+            : string.Empty;
+        var middle = 1 / (Math.PI * Math.Sqrt(ArcsineLabelX * (1 - ArcsineLabelX)));
+        _arcsineTop = F(Math.Clamp(model.TimeViewY(middle) / SmallHeight, 0, 1) * 100);
+    }
+
+    // Bars [x0, x1] of height on a small plot, each clipped to [xMin, xMax]; a bar of height 0 or
+    // wholly outside draws nothing. With them the grid's fade over them (walksBarRects; spec Q-056,
+    // rule 7).
+    private static (BarRect[] Rects, string Fade) Bars(
+        IReadOnlyList<ChartBar> bars, double xMin, double xMax, Func<double, double> viewX, Func<double, double> viewY)
+    {
+        var rects = new List<BarRect>(bars.Count);
+        var fade = new List<(double X, double Y, double Width, double Height)>(bars.Count);
+        foreach (var bar in bars)
+        {
+            if (!(bar.Height > 0) || !double.IsFinite(bar.Height) || !double.IsFinite(bar.X0) || !double.IsFinite(bar.X1))
+            {
+                continue;
+            }
+
+            var a = Math.Max(bar.X0, xMin);
+            var b = Math.Min(bar.X1, xMax);
+            if (!(b > a))
+            {
+                continue;
+            }
+
+            var x0 = Clamp(viewX(a));
+            var x1 = Clamp(viewX(b));
+            var top = Clamp(viewY(bar.Height));
+            rects.Add(new BarRect(F(x0), F(top), F(Math.Max(0, x1 - x0)), F(Math.Max(0, SmallHeight - top))));
+            if (SmallHeight - top > 0)
+            {
+                fade.Add((x0, top, Math.Max(0, x1 - x0), SmallHeight - top));
+            }
+        }
+
+        return (rects.ToArray(), ChartDotGrid.FadePath(fade));
+    }
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // The paths chart's full-form chart (DEC-40, DEC-141): the caption row, the y title, the y
+    // labels' column, the plot with the DEC-54 caption over it, the x labels and title.
+    private RenderFragment PathsChart() => __builder =>
+    {
+        <div role="img"
+             aria-label="@Text.Lab06.StageChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="paths"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <div data-paths-captions class="relative col-start-3 row-start-1 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.PathsCaption(Text.Lab06) is { } showing)
+                    {
+                        <span data-paths-caption class="absolute top-0 left-0 whitespace-nowrap">@showing</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab06.StageAxisY" Placement="col-start-1 row-start-2 row-span-2" Lines="@_pathsTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab06.StageAxisY))" />
+
+                <div class="relative col-start-2 row-start-2 font-mono text-xs text-text-muted" style="width:@(_yChars.ToString(CultureInfo.InvariantCulture))ch">
+                    @for (var i = 0; i < _pathsY.Labels.Count; i++)
+                    {
+                        <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @_pathsY.Classes[i]" style="top:@(F(_pathsY.Positions[i]))%">@_pathsY.Labels[i]</span>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-2">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @PathsPlot(ClipId("paths"), compact: false)
+                    </svg>
+
+                    @if (Model.Caption(Text.Lab) is { } caption)
+                    {
+                        <div class="absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center">
+                            <p data-caption class="@MessageClass">@caption</p>
+                        </div>
+                    }
+                </div>
+
+                <div class="relative col-start-3 row-start-3 mt-2 h-4 font-mono text-xs text-text-muted">
+                    @for (var i = 0; i < _pathsX.Labels.Count; i++)
+                    {
+                        <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @_pathsX.Classes[i]" style="left:@(F(_pathsX.Positions[i]))%">@_pathsX.Labels[i]</span>
+                    }
+                </div>
+
+                <span class="col-start-3 row-start-4 text-center text-label text-text">@Text.Lab06.StageAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The paths plot: band, the other paths, the mean line, path 1 and the axes; compact without
+    // the axes.
+    private RenderFragment PathsPlot(string clipId, bool compact) => @<text>
+        @Clip(clipId, Height)
+
+        <g clip-path="url(#@clipId)">
+            @if (_bandPolygon.Length > 0)
+            {
+                <polygon data-band points="@_bandPolygon" stroke="none" fill-opacity="0.12" class="fill-theory [fill-opacity:var(--quant-band-fill-alpha)]" />
+                <polyline data-band-edge points="@_bandUpper" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+                <polyline data-band-edge points="@_bandLower" fill="none" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-theory" />
+            }
+
+            @if (_paths.Length > 1)
+            {
+                <g transform="@_pathsTransform">
+                    @for (var j = _paths.Length - 1; j >= 1; j--)
+                    {
+                        <polyline data-path points="@_paths[j]" fill="none" stroke-width="1" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-empirical [stroke-opacity:var(--quant-others-alpha)]" />
+                    }
+                </g>
+            }
+
+            <line data-mean x1="@_meanLine.X1" y1="@_meanLine.Y1" x2="@_meanLine.X2" y2="@_meanLine.Y2" stroke-width="2" stroke-dasharray="8 5" vector-effect="non-scaling-stroke"
+                  class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+
+            @if (_paths.Length > 0)
+            {
+                <g transform="@_pathsTransform">
+                    <polyline data-path data-highlight points="@_paths[0]" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+                </g>
+            }
+        </g>
+
+        @if (!compact)
+        {
+            @Axes(Height, _pathsX.Ticks, _pathsY.Ticks, tick => Model.ViewX(tick), tick => Model.ViewY(tick))
+        }
+    </text>;
+
+    // The position chart (DEC-142): the heading and caption rows, the y title, the y labels -
+    // narrow the shared column, wide its own (md:) -, the plot with the counters over it, the x
+    // labels and title.
+    private RenderFragment PositionsChart() => __builder =>
+    {
+        var clipId = ClipId("positions");
+        <div role="img"
+             aria-label="@Text.Lab06.PositionsChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="positions"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab06.PositionsHeading</span>
+                <div data-positions-captions class="relative col-start-3 row-start-2 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.PositionsCaption(Text.Lab06) is { } stepOf)
+                    {
+                        <span data-positions-caption class="absolute top-0 left-0 whitespace-nowrap">@stepOf</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab06.PositionsAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_positionsTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab06.PositionsAxisY))" />
+
+                @YLabels(_positionsY, _positionsChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_positionFade.Length > 0)
+                            {
+                                <path data-grid-fade d="@_positionFade" class="@ChartDotGrid.FadeClass" />
+                            }
+
+                            @foreach (var bar in _positionBars)
+                            {
+                                <rect data-bar x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                                      stroke-width="1" vector-effect="non-scaling-stroke"
+                                      class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+                            }
+
+                            @foreach (var (x, y) in _masses)
+                            {
+                                <circle data-mass cx="@x" cy="@y" r="5"
+                                        fill="none" stroke-width="2" vector-effect="non-scaling-stroke" class="stroke-theory [stroke-width:var(--quant-stroke-theory)]" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _positionsX.Ticks, _positionsY.Ticks, tick => Model.PositionsViewX(tick), tick => Model.PositionsViewY(tick))
+                    </svg>
+
+                    @if (Model.BelowLabel(Text.Lab06) is { } below)
+                    {
+                        <span data-counter="below" class="absolute bottom-1 left-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@below</span>
+                    }
+                    @if (Model.AboveLabel(Text.Lab06) is { } above)
+                    {
+                        <span data-counter="above" class="absolute right-1 bottom-1 whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-text-muted">@above</span>
+                    }
+                </div>
+
+                @XLabels(_positionsX)
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab06.PositionsAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The time-above-zero chart (DEC-143): the heading and caption rows, the y title, the y labels,
+    // the plot with the arcsine label over it, the x labels and title.
+    private RenderFragment TimeChart() => __builder =>
+    {
+        var clipId = ClipId("time");
+        <div role="img"
+             aria-label="@Text.Lab06.TimeChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="time"
+             class="@@container min-w-0 pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                <span data-heading class="col-span-3 col-start-1 row-start-1 mb-1 text-label font-strong text-text">@Text.Lab06.TimeHeading</span>
+                <div data-time-captions class="relative col-start-3 row-start-2 mb-1 h-5 text-caption text-text-muted">
+                    @if (Model.TimeCaption(Text.Lab06) is { } note)
+                    {
+                        <span data-time-caption class="absolute top-0 left-0 whitespace-nowrap">@note</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab06.TimeAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_timeTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab06.TimeAxisY))" />
+
+                @YLabels(_timeY, _timeChars)
+
+                <div class="relative col-start-3 row-start-3">
+                    <ChartDotGrid />
+                    <svg viewBox="0 0 @WidthText @SmallHeightText" overflow="visible" class="relative block h-auto w-full overflow-visible">
+                        @Clip(clipId, SmallHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            @if (_timeFade.Length > 0)
+                            {
+                                <path data-grid-fade d="@_timeFade" class="@ChartDotGrid.FadeClass" />
+                            }
+
+                            @foreach (var bar in _timeBars)
+                            {
+                                <rect data-time-bar x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height"
+                                      stroke-width="1" vector-effect="non-scaling-stroke"
+                                      class="fill-empirical/55 stroke-empirical-edge [stroke-width:var(--quant-stroke-bar-edge)]" />
+                            }
+
+                            @if (_arcsine.Length > 0)
+                            {
+                                <polyline data-arcsine points="@_arcsine" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-theory [stroke-width:var(--quant-stroke-line)] [stroke-dasharray:var(--quant-dash-theory)]" />
+                            }
+                        </g>
+
+                        @Axes(SmallHeight, _timeX.Ticks, _timeY.Ticks, tick => Model.TimeViewX(tick), tick => Model.TimeViewY(tick))
+                    </svg>
+
+                    @if (_arcsine.Length > 0)
+                    {
+                        @* The backing covers the text only: the 0.25rem gap above the curve is a
+                           negative margin, not padding, so the text sits where it did. *@
+                        <span data-curve-label="arcsine" class="absolute -mt-1 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-theory" style="left:@(F(ArcsineLabelX * 100))%;top:@(_arcsineTop)%">@Text.Lab06.ArcsineLabel</span>
+                    }
+                </div>
+
+                @XLabels(_timeX)
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab06.TimeAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A small plot's y labels' column: narrow the pair's shared width (the wider of both label
+    // sets), so the two plots' x axes line up; wide (md:) its own.
+    private RenderFragment YLabels(AxisText axis, int ownChars) => __builder =>
+    {
+        <div class="relative col-start-2 row-start-3 w-(--quant-ylabels) font-mono text-xs text-text-muted md:w-(--quant-ylabels-wide)"
+             style="--quant-ylabels:@(_smallChars.ToString(CultureInfo.InvariantCulture))ch;--quant-ylabels-wide:@(ownChars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A small plot's x labels' row.
+    private static RenderFragment XLabels(AxisText axis) => __builder =>
+    {
+        <div class="relative col-start-3 row-start-4 mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // Points as an SVG points list, skipping a non-finite value, each coordinate clamped.
+    private static string Points(IEnumerable<ChartPoint> points, Func<ChartPoint, double> x, Func<ChartPoint, double> y) =>
+        string.Join(' ', points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => F(Clamp(x(point))) + "," + F(Clamp(y(point)))));
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    // A viewBox coordinate of a thinned path without the transform: one decimal at most (DEC-150).
+    private static string F1(double value) =>
+        Math.Round(value, 1).ToString("0.#", CultureInfo.InvariantCulture);
+
+    // A transform coefficient: full precision, invariant.
+    private static string G(double value) =>
+        value.ToString("R", CultureInfo.InvariantCulture);
+
+    // One bar's rect attributes, formatted.
+    private readonly record struct BarRect(string X, string Y, string Width, string Height);
+
+    // The width in characters of a y label column: its longest label, added ends included (DEC-202).
+    private static int LabelChars(Lab02StageSvg.AxisLabels axis) =>
+        axis.Texts.Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    // The HTML tick labels of one axis: the label ticks (added ends included, spec Q-045, A1), their
+    // texts, their positions in percent of the plot and their visibility classes, thinned at the
+    // floors of ChartTickBands.StageBands (A5) with the plot's width in rem for a container width -
+    // ClearEnds then Thin, as LAB02's (Lab02StageSvg.AxisLabels.Visible).
+    private sealed record AxisText(
+        IReadOnlyList<double> Ticks,
+        IReadOnlyList<string> Labels,
+        IReadOnlyList<double> Positions,
+        IReadOnlyList<string> Classes)
+    {
+        public static AxisText Empty { get; } = new([], [], [], []);
+
+        public static AxisText ForX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var text = axis.Texts;
+            var fractions = ticks.Select(tick => viewX(tick) / Width).ToArray();
+            var widths = text.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem);
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, text, fractions.Select(f => f * 100).ToArray(), classes);
+        }
+
+        // y labels: the plot's height in rem is its width scaled by the viewBox's aspect.
+        public static AxisText ForY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, Func<double, double> plotWidthRem)
+        {
+            var ticks = axis.Ticks;
+            var tops = ticks.Select(tick => viewY(tick) / height).ToArray();
+            var fractions = tops.Select(top => 1 - top).ToArray();
+            var widths = ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+            var classes = ChartTickBands.ClassesFor(ticks.Count, containerRem =>
+            {
+                var length = plotWidthRem(containerRem) * height / Width;
+                return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+            }, ChartTickBands.StageBands);
+            return new AxisText(ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+        }
+    }
+}

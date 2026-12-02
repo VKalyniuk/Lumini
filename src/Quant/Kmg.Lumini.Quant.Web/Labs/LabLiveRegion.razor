@@ -1,0 +1,16 @@
+@* A lab's polite live region (A11Y-06): it holds the announcement ReadoutAnnouncer hands out,
+   final values at most once a second. Its own component, so an announcement renders only this
+   paragraph and never the readouts around it (spec Q-012, rule 2). *@
+
+<p class="sr-only" aria-live="polite" aria-atomic="true">@_text</p>
+
+@code {
+    private string? _text;
+
+    /// <summary>Puts <paramref name="text"/> into the live region, rendering only the region.</summary>
+    public void Announce(string text)
+    {
+        _text = text;
+        _ = InvokeAsync(StateHasChanged);
+    }
+}

@@ -1,0 +1,423 @@
+{
+  "comment": "LG-020 pilot verification cases: definitions only. A case is not a result; results go in a report built from report-template.json.",
+  "cases": [
+    {
+      "id": "Pilot_SetupAndRevision_AreExplicitAndReproducible",
+      "spec": "LG-020",
+      "rules": [
+        "R1",
+        "R2"
+      ],
+      "tier": "unit",
+      "prerequisites": [
+        "A clean checkout of the revision to be judged; the report records its full commit and whether the working tree is dirty (manifest.json workingTreeDirty).",
+        ".NET SDK, Node/npm, git, PowerShell 7 (pwsh) and Docker or Podman on the PATH."
+      ],
+      "setup": [
+        "Record the commit (`git rev-parse HEAD`), the operator, the capture time (UTC) and the environment identity without secrets (operating system, container runtime and version, .NET SDK version, Node version, scenario).",
+        "Run `dotnet build Lumini.slnx --no-restore -m:1`, then `dotnet run --project tools/Kmg.Lumini.Tools.RepoLint -- check`."
+      ],
+      "action": [
+        "Run `dotnet run --project tools/Kmg.Lumini.Tools.RepoLint -- tests --changed-from <base> --run` for the zones the revision touched, or `dotnet test Lumini.slnx --no-restore -m:1` for the unit evidence of the whole solution.",
+        "Start a run twice with two different RunIds (README, Fixture run) and compare manifest.json and fixture.json: same scenario, same labels, new ids; a reused RunId must be refused with exit code 2.",
+        "Link the test/LeadGen/ui-check report (scope full for browser evidence; a partial report never satisfies it) as separate browser evidence; do not merge it with this tier."
+      ],
+      "expected": [
+        "Build and RepoLint pass; the unit test result is recorded as unit evidence only.",
+        "Every evidence item names the commit it was produced on; a result from another commit is Not run for this revision, never carried over.",
+        "A missing prerequisite (no container runtime, no pwsh, no Node) is a setup failure recorded as Not run with the reason, never as Pass."
+      ],
+      "cleanup": [
+        "Nothing is created by the build and test runs; stop and clean up the two fixture runs per Pilot_Cleanup_DeletesOnlyRecordedDisposableResources."
+      ]
+    },
+    {
+      "id": "Pilot_SyntheticHost_PreservesRealPipelineWithoutExternalSourceCalls",
+      "spec": "LG-020",
+      "rules": [
+        "R2",
+        "R4",
+        "R7"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Fixture run started with `pwsh -File test/LeadGen/pilot/start.ps1 -RunId <guid> -Scenario synthetic-enabled` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist; users are signed in by label from credentials.json, and no password is copied into any report."
+      ],
+      "setup": [
+        "Read manifest.json: environment PilotVerification, scenario synthetic-enabled, the sanitized list of removed inherited settings.",
+        "Confirm the AppHost console shows the pilot host (resource leadgensearchapi) healthy on a loopback address and that no process holds a Places key."
+      ],
+      "action": [
+        "Sign in through the LeadGen BFF: POST /auth/sign-in {\"email\",\"password\"} returns {\"token\",\"mustChangePassword\"}; send the token as `Authorization: Bearer <token>` on every later call. Before each check state the user label, its organization and its active organization (fixture.json activeOrganizationId).",
+        "GET /api/searches/capabilities as combined-write.",
+        "POST /api/searches {\"query\":\"pilot-zero cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a).",
+        "POST /api/searches {\"query\":\"not-a-script cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a).",
+        "As search-only, GET /api/searches/allowance and note the daily and source counters."
+      ],
+      "expected": [
+        "Capabilities report canRunSearch, canTransformLiveResults and canDiscoverSocialProfiles all true (the host resolved the synthetic-enabled switches; it verifies them itself at startup).",
+        "The pilot-zero search completes with zero results through the real handler and consumes allowance (the counters move), which shows quota, admission and persistence ran around the scripted source.",
+        "A query naming no script fails visibly (the host throws a ScriptedFixtureException) and nothing falls back to any other source; record it as the fixture failing, not as a product result.",
+        "Limit of this evidence: the scripted ports replace IBusinessSource and IWebsiteSocialDiscovery only. Fixture success says nothing about the Places adapter, robots, parser, DNS, TLS or egress; those belong to Pilot_RealEnvironment_EnforcesTlsRoutingDeadlinesAndEgress."
+      ],
+      "cleanup": [
+        "Searches created here belong to the run organizations and go with the fixture (README, Cleanup)."
+      ]
+    },
+    {
+      "id": "Pilot_ActualSessionAndScope_EnforcePermissionsAcrossServices",
+      "spec": "LG-020",
+      "rules": [
+        "R3"
+      ],
+      "tier": "browser",
+      "prerequisites": [
+        "Fixture run started with `pwsh -File test/LeadGen/pilot/start.ps1 -RunId <guid> -Scenario synthetic-enabled` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist; users are signed in by label from credentials.json, and no password is copied into any report.",
+        "A browser opened on the LeadGen BFF URL (two tabs for the organization switch), serving the real built Web client."
+      ],
+      "setup": [
+        "As combined-write in organization a run POST /api/searches for \"pilot-duplicates cafes\" and save one result as a Lead (POST /api/leads), then do the same as b-combined-write in organization b, so each organization holds its own Search and Lead.",
+        "Sign in as search-only, lead-only, combined-read, no-access, wrong-application and must-change in turn, stating organization and active organization each time."
+      ],
+      "action": [
+        "must-change: sign in (mustChangePassword true) and observe that /api calls and the SPA are gated until POST /auth/change-password {\"currentPassword\",\"newPassword\"}; change it and sign in again.",
+        "wrong-application and no-access: sign in and record the outcome (wrong-application holds LeadGen permissions on a Platform membership only, so the BFF has no LeadGen organization for it and answers 403 without a session).",
+        "search-only: GET /api/searches succeeds and GET /api/leads is refused; open the Leads URL directly in the browser. lead-only: the reverse. combined-read: GET works, POST /api/searches and POST /api/leads are refused.",
+        "combined-write in two tabs: POST /auth/active-organization {\"organizationId\": <a-child id>} in tab 1; reload tab 2 and record the organization it shows and the session state.",
+        "As combined-write in a (active organization a), GET /api/searches and GET /api/leads; switch to a-child (a readable descendant) and repeat; as b-combined-write repeat in b.",
+        "Sign out (POST /auth/sign-out) and reuse the old token. Session expiry: test it only where the environment lets you shorten the session policy, else record it as Not run with that reason.",
+        "GET /api/searches/{id} and GET /api/leads/{id} with an id owned by the other organization."
+      ],
+      "expected": [
+        "The password-change gate admits only the change-password route until the password changes.",
+        "Each persona sees exactly its permissions; a forbidden direct URL ends in a refusal or the entry point, never in another organization's data; the server decides, not the hidden control.",
+        "A list page shows only the active organization's own entities: organization a never shows a-child's Searches or Leads and the reverse, although a-child is readable from a.",
+        "Another organization's id answers not found or forbidden, never the entity.",
+        "After sign-out the old token is refused. Recovery after expiry without replaying a write is browser evidence from the LG-019 ui-check ContextChange case; link it, do not repeat it."
+      ],
+      "cleanup": [
+        "Sign every test user out; the Searches and Leads created here go with the run (README, Cleanup)."
+      ]
+    },
+    {
+      "id": "Pilot_ExactProxyAndUnknownMethods_DoNotReturnSpaSuccess",
+      "spec": "LG-020",
+      "rules": [
+        "R3"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Fixture run started with `-Scenario baseline` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist."
+      ],
+      "setup": [
+        "Sign in as combined-write on the LeadGen BFF and keep the bearer token."
+      ],
+      "action": [
+        "Send each of these with the bearer token and record status code and Content-Type: PUT /api/searches; DELETE /api/searches; DELETE /api/searches/<any guid>; POST /api/searches/<any guid>; PUT /api/searches/allowance; POST /api/searches/capabilities; PATCH /api/leads; POST /api/leads/<any guid>; GET /api/searches/not-a-guid; GET /api/unknown; GET /api/searches/<guid>/results/1/social-discovery; POST /api/searches/allowance.",
+        "Repeat three of them without a token.",
+        "GET /api/searches/allowance and POST /api/searches/<guid>/results/1/social-discovery with a token and record Cache-Control."
+      ],
+      "expected": [
+        "Every request above answers the BFF API fallback 404 or the documented 401/405 of the route, never 200 with an HTML index document, and none is forwarded to the service.",
+        "The allowance and social-discovery answers carry Cache-Control: no-store.",
+        "Record the statuses observed; a 200 text/html on any /api path is a Fail against the owning spec (LG-006 rule 7), not something to adjust here."
+      ],
+      "cleanup": [
+        "None; no entity is created."
+      ]
+    },
+    {
+      "id": "Pilot_SearchOutcomesAndRerun_PreserveReferencesWithoutReplay",
+      "spec": "LG-020",
+      "rules": [
+        "R4"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Fixture run started with `pwsh -File test/LeadGen/pilot/start.ps1 -RunId <guid> -Scenario synthetic-enabled` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist; users are signed in by label from credentials.json, and no password is copied into any report.",
+        "The default Search limits are in force (60 results, 3 source requests, 2 minute deadline, 50 searches per organization per UTC day), unless the operator exported Search__* settings before start.ps1 and recorded them in the report environment."
+      ],
+      "setup": [
+        "Sign in through the LeadGen BFF: POST /auth/sign-in {\"email\",\"password\"} returns {\"token\",\"mustChangePassword\"}; send the token as `Authorization: Bearer <token>` on every later call. Before each check state the user label, its organization and its active organization (fixture.json activeOrganizationId).",
+        "Record GET /api/searches/allowance as combined-write (limits and counters) before the first search."
+      ],
+      "action": [
+        "POST /api/searches with an empty query, with an empty location and with an over-long query; record the refusals and that the allowance counters did not move.",
+        "POST /api/searches {\"query\":\"pilot-zero cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a).",
+        "POST /api/searches {\"query\":\"pilot-duplicates cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a).",
+        "POST /api/searches {\"query\":\"pilot-partial cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a).",
+        "POST /api/searches {\"query\":\"pilot-error cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a).",
+        "POST /api/searches {\"query\":\"pilot-pages cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a).",
+        "POST /api/searches \"pilot-delay cafes\" and abort the HTTP request after a few seconds; then GET /api/searches (list) and the allowance. Repeat once and wait for the deadline instead.",
+        "GET /api/searches/{id} for each stored Search; inspect the searches and search_results tables of the LeadGenSearch schema in PostgreSQL (`docker exec -it lumini-pilot-<guid>-postgres psql -U postgres -d lumini`; list schemas with \\dn).",
+        "Run the same query a second time (an explicit fresh rerun) and compare the two Search ids.",
+        "Drop a response of a running search at the client and count searches in the list afterwards."
+      ],
+      "expected": [
+        "Empty input is rejected and reserves nothing.",
+        "pilot-zero completes with zero results; pilot-duplicates stores the five distinct place ids (pilot-dup-a to pilot-dup-e) once each, in a stable rank order; pilot-partial is Partial with IncompleteReason SourceUnavailable and keeps its first page; pilot-error reports the status and SourceUnavailable reason the owning spec defines for a first-page failure; pilot-pages stops at the per-run caps (MaxResults, MaxSourceRequests of the allowance) and reports the status the caps give.",
+        "pilot-delay: the deadline ends it with the timeout reason the owning spec defines; a request aborted by the client before persistence stores nothing, and the report states exactly that outcome - no queued job is claimed and no attempt is assumed to have history.",
+        "Stored rows hold reference data only as the retention rules define; no raw provider body and no personal contact.",
+        "A rerun creates a new Search id and the earlier Search is unchanged; nothing runs a second time unless the operator posted it."
+      ],
+      "cleanup": [
+        "Searches go with the run organizations (Pilot_RetentionAndOrganizationDeletion_RemoveOwnedDataOnly) or the fixture teardown; record each Search id created."
+      ]
+    },
+    {
+      "id": "Pilot_LeadSaveTriageAndRemoval_RespectOwningContracts",
+      "spec": "LG-020",
+      "rules": [
+        "R5"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Fixture run started with `pwsh -File test/LeadGen/pilot/start.ps1 -RunId <guid> -Scenario synthetic-enabled` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist; users are signed in by label from credentials.json, and no password is copied into any report."
+      ],
+      "setup": [
+        "Sign in through the LeadGen BFF: POST /auth/sign-in {\"email\",\"password\"} returns {\"token\",\"mustChangePassword\"}; send the token as `Authorization: Bearer <token>` on every later call. Before each check state the user label, its organization and its active organization (fixture.json activeOrganizationId).",
+        "POST /api/searches {\"query\":\"pilot-duplicates cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a). Note the Search id and the rank of each result from the response."
+      ],
+      "action": [
+        "POST /api/leads {\"sourceSearchId\":<id>,\"rank\":<rank>} for one result, then for a second, as single saves; record outcome Added.",
+        "POST the same save again: expect outcome AlreadySaved with the same Lead id.",
+        "Save several ranks one by one, including a rank that does not exist; record each outcome independently.",
+        "PUT /api/leads/{id} {\"status\":\"Reviewing\",\"note\":\"...\"}, then Qualified, NotInterested and New; GET /api/leads/{id} and GET /api/leads?take=50&status=Qualified.",
+        "Re-save a Lead whose triage was changed and confirm the triage is kept.",
+        "As combined-read POST /api/leads; as lead-only POST with a sourceSearchId owned by organization b and with a rank of a Search the caller cannot read.",
+        "DELETE /api/leads/{id} as lead-only (permanent removal), GET it, then re-save the same business from the Search."
+      ],
+      "expected": [
+        "Added, then AlreadySaved; triage (status, note) survives a repeated save; each item of a series is judged alone.",
+        "Update and delete return the owning contract's results; the removed Lead answers not found and no longer lists.",
+        "A save without Lead write permission or with foreign or denied source proof creates no Lead (count rows of the leads table before and after).",
+        "Re-saving after removal creates a new active Lead."
+      ],
+      "cleanup": [
+        "Delete the Leads created here through DELETE /api/leads/{id}, or leave them to organization deletion; record the ids."
+      ]
+    },
+    {
+      "id": "Pilot_ConcurrentDuplicateSaves_LeaveOneActiveLead",
+      "spec": "LG-020",
+      "rules": [
+        "R5"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Fixture run started with `pwsh -File test/LeadGen/pilot/start.ps1 -RunId <guid> -Scenario synthetic-enabled` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist; users are signed in by label from credentials.json, and no password is copied into any report."
+      ],
+      "setup": [
+        "Sign in through the LeadGen BFF: POST /auth/sign-in {\"email\",\"password\"} returns {\"token\",\"mustChangePassword\"}; send the token as `Authorization: Bearer <token>` on every later call. Before each check state the user label, its organization and its active organization (fixture.json activeOrganizationId).",
+        "POST /api/searches {\"query\":\"pilot-duplicates cafes\",\"location\":\"Pilotville\"} as combined-write (organizationId omitted: the active organization a). Note the Search id and one rank; confirm no Lead exists for that business (GET /api/leads)."
+      ],
+      "action": [
+        "Send at least 20 identical POST /api/leads {\"sourceSearchId\",\"rank\"} requests concurrently from one script (for example 20 parallel curl processes or PowerShell jobs) with the same bearer token; record every status and outcome.",
+        "Count the active Leads for that organization and business in the leads table of the LeadGenSearch schema through docker exec psql on the run's postgres container.",
+        "Repeat from two users of organization a at once, and once with a Lead of organization b for the same business (a different organization)."
+      ],
+      "expected": [
+        "Exactly one active Lead per organization and business remains.",
+        "Every response is a success (Added once, AlreadySaved otherwise) or the 409 reload-and-try-again the owning spec defines; no 500 and no duplicate row.",
+        "Organization b may hold its own Lead of the same business; the two organizations never share one.",
+        "A lost or timed-out response never proves a rollback: judge by the row count only."
+      ],
+      "cleanup": [
+        "Delete the Leads created (DELETE /api/leads/{id}) or leave them to organization deletion."
+      ]
+    },
+    {
+      "id": "Pilot_QuotaPreviewAndConcurrentReservations_PreserveAtomicLimits",
+      "spec": "LG-020",
+      "rules": [
+        "R6"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Fixture run started with `pwsh -File test/LeadGen/pilot/start.ps1 -RunId <guid> -Scenario synthetic-enabled` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist; users are signed in by label from credentials.json, and no password is copied into any report.",
+        "Small test limits: set Search__DailySearchesPerOrganization (for example 5) and Search__MonthlySourceRequests (for example 8) in the shell before start.ps1. They are NOT part of the fixture or the manifest: start.ps1 neither sanitizes nor records the Search section, and no executed run has shown that they reach the pilot host. Confirm them in GET /api/searches/allowance (dailyLimit and the source counters) before testing. Without small limits this case is Not run with that reason: the production defaults (50 per day, 900 per month) cannot be reached by a hand test."
+      ],
+      "setup": [
+        "Sign in through the LeadGen BFF: POST /auth/sign-in {\"email\",\"password\"} returns {\"token\",\"mustChangePassword\"}; send the token as `Authorization: Bearer <token>` on every later call. Before each check state the user label, its organization and its active organization (fixture.json activeOrganizationId).",
+        "GET /api/searches/allowance as combined-write twice and compare the counters; record capturedAt, dailyResetsAt and sourceResetsAt."
+      ],
+      "action": [
+        "Send more concurrent POST /api/searches \"pilot-zero cafes\" than the daily limit in one burst; count the successes and refusals, then read the allowance and the organization_daily_usage and source_monthly_usage tables.",
+        "POST \"pilot-error cafes\" and \"pilot-partial cafes\" and check that the reservation of a failed or partial attempt is retained.",
+        "Burst \"pilot-pages cafes\" (up to 3 source requests per search) across organizations a and b against the monthly source limit; read source_monthly_usage.",
+        "Confirm the period keys: the daily row is keyed by the UTC day and the source row by the SourceZone month (read the key columns; do not change the clock)."
+      ],
+      "expected": [
+        "Preview GET /api/searches/allowance reserves nothing: repeated reads change no counter.",
+        "Concurrent reservations never exceed the daily or monthly ceiling; once reached, further runs are refused or end with IncompleteReason MonthlyQuotaReached as the owning spec defines.",
+        "Failed attempts keep their reservation.",
+        "Period keys follow the UTC day and the SourceZone month. Production counters are never reset or edited."
+      ],
+      "cleanup": [
+        "Usage rows are content-free and live in the disposable run database; they go with the containers."
+      ]
+    },
+    {
+      "id": "Pilot_RetentionAndOrganizationDeletion_RemoveOwnedDataOnly",
+      "spec": "LG-020",
+      "rules": [
+        "R6"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Fixture run started with `pwsh -File test/LeadGen/pilot/start.ps1 -RunId <guid> -Scenario synthetic-enabled` and still in the foreground; start.ps1 printed both BFF URLs and the fixture is ready (README, Fixture run).",
+        "test/LeadGen/pilot/runs/<guid>/fixture.json and credentials.json exist; users are signed in by label from credentials.json, and no password is copied into any report.",
+        "The messaging container (RabbitMQ) is healthy: the removal is an asynchronous consumer of the organization-deleted message."
+      ],
+      "setup": [
+        "Sign in through the LeadGen BFF: POST /auth/sign-in {\"email\",\"password\"} returns {\"token\",\"mustChangePassword\"}; send the token as `Authorization: Bearer <token>` on every later call. Before each check state the user label, its organization and its active organization (fixture.json activeOrganizationId).",
+        "As b-combined-write in organization b create two Searches (\"pilot-duplicates cafes\") and save two Leads; as combined-write in organization a do the same. Record all ids and the row counts of searches, search_results, leads and the two usage tables per organization.",
+        "Choose the local timeout for the asynchronous cleanup (for example 60 seconds) and write it in the report before deleting."
+      ],
+      "action": [
+        "Inspect the stored rows for reference-only retention (no raw provider body, no contact detail).",
+        "As the Platform administrator (credentials.json, signed in on the Platform BFF) DELETE /api/organizations/<b id>. If Access refuses (members, roles or children), record the refusal and its message and use only mechanisms Access offers; never run SQL against Access.",
+        "Poll the LeadGenSearch rows of organization b until they are gone or the recorded timeout passes.",
+        "Recount organization a's rows and the usage rows."
+      ],
+      "expected": [
+        "Searches, results and Leads of organization b are removed as the implemented consumer specifies; organization a's rows are untouched.",
+        "Content-free usage rows remain.",
+        "Not removed within the recorded timeout is a Fail, never a Not run.",
+        "If Access refuses the deletion, the case is Not run with that reason and the owning spec is told; it is not worked around."
+      ],
+      "cleanup": [
+        "The remaining organizations and users go with the fixture teardown (README, Cleanup); record anything left."
+      ]
+    },
+    {
+      "id": "Pilot_ConditionalFeatures_RequireEvidenceOrVerifiedDisabledFallback",
+      "spec": "LG-020",
+      "rules": [
+        "R7",
+        "R9"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "Two fixture runs, one per scenario: `-Scenario baseline` and `-Scenario synthetic-enabled` (README, Fixture run).",
+        "For any capability claimed enabled in the pilot: the owning capability's source/origin evidence and configuration. The synthetic scenario never supplies it."
+      ],
+      "setup": [
+        "Baseline run: sign in as combined-write and combined-read. Synthetic run: sign in as combined-write and keep a Search from \"pilot-duplicates cafes\" with its ranks."
+      ],
+      "action": [
+        "Baseline: GET /api/searches/capabilities; POST /api/searches (refused because search is disabled); GET /api/searches and GET /api/leads; POST /api/searches/{id}/results/1/social-discovery. The baseline database holds no Search (no search can run), so test the reference work (viewing, editing and deleting a Lead) on the synthetic run with the capabilities read there, and record that the baseline proves only the refusals.",
+        "Synthetic: GET /api/searches/capabilities; read the attribution on the pilot-dup-a result (Pilot Fixture Credit); POST /api/searches/{id}/results/{rank}/social-discovery {\"id\",\"rank\",\"websiteUrl\"} for the five discovery cases: found (pilot-dup-a), not found (pilot-dup-b), homepage failure (pilot-dup-d), origin outside the allowlist (pilot-dup-e) and no website (pilot-dup-c).",
+        "Save a Lead from a result whose discovery failed."
+      ],
+      "expected": [
+        "Baseline: every capability false; the search run and social discovery are refused with the owning spec's answer. Lists and reference work stay usable (Lead and Search lists answer, here empty). That is the disabled fallback evidence for R9, limited to what the baseline can show.",
+        "Synthetic: found answers Completed with candidates that are candidates, not an official-profile assertion; not found completes without candidates; homepage failure answers Failed with a reason; the unlisted origin and the missing website answer NotChecked, never a fetch; attribution appears where the owning spec requires it.",
+        "Saving a Lead never depends on discovery success.",
+        "Fixture answers are never evidence that a deployment may enable the capability: a capability claimed enabled without real source/origin evidence blocks that capability in the verdict."
+      ],
+      "cleanup": [
+        "Stop and clean up both runs (Pilot_Cleanup_DeletesOnlyRecordedDisposableResources)."
+      ]
+    },
+    {
+      "id": "Pilot_RealEnvironment_EnforcesTlsRoutingDeadlinesAndEgress",
+      "spec": "LG-020",
+      "rules": [
+        "R8"
+      ],
+      "tier": "deployment",
+      "prerequisites": [
+        "The intended pilot environment, selected by the human owner (never chosen here), reachable with its real DNS, trusted TLS certificate, ingress and BFF/service deployment.",
+        "An operator with network access from outside and, for the egress checks, from the service host; a browser with developer tools.",
+        "This case cannot run on the local fixture: loopback HTTP, scripted ports and published local BFFs do not count."
+      ],
+      "setup": [
+        "Record the environment identity without secrets (host names, region, deployed commit or image tag) and the deployed configuration of the source switches, the allowlist and the deadlines."
+      ],
+      "action": [
+        "Open the LeadGen URL with a normal trust store (no -k, no certificate exception) and record the certificate chain and expiry.",
+        "Request /api/* and the service hosts directly from outside: only the BFF may be publicly reachable; the service APIs must not.",
+        "Inspect the SPA assets and every API response for the Places key, for Set-Cookie headers and for third-party script, style or font origins; check Cache-Control: no-store on /api/searches/allowance and the social-discovery route; check the noindex markers.",
+        "Send a request with a token whose audience is another service or application and confirm the refusal.",
+        "Run searches that approach the deadline and read the effective ingress, BFF and service timeouts under LG-006 and LG-007; record the timeout that ends first.",
+        "From the service host run the LG-014 blocked-address and blocked-origin cases against real DNS/TLS (private, loopback, link-local and metadata addresses, a redirect to one, an origin outside the allowlist) and record that egress is denied and by which layer.",
+        "Check that the service logs hold no response bodies, keys or tokens."
+      ],
+      "expected": [
+        "Trusted TLS with no bypass; no cookie; no third-party browser script; the source key absent from assets and responses; public APIs only through the BFF; the caller-token audience enforced; no-store where specified; no sensitive response logging; noindex kept.",
+        "Deadlines match LG-006/007 and egress denials match LG-014. Anything not observed is Not run with the reason; unit mocks and the local fixture never count."
+      ],
+      "cleanup": [
+        "Delete only test accounts and data you created, through the product's ordinary mechanisms, after recording their ids; never reset production counters or truncate."
+      ]
+    },
+    {
+      "id": "Pilot_MissingEvidenceOrOpenCountry_DoesNotClaimLaunchReadiness",
+      "spec": "LG-020",
+      "rules": [
+        "R1",
+        "R9"
+      ],
+      "tier": "deployment",
+      "prerequisites": [
+        "A completed report in the report-template.json shape for the tested commit and environment, with every case present.",
+        "The unit, browser (ui-check), database and deployment evidence, each linked separately."
+      ],
+      "setup": [
+        "Fill the report: commit, environment, capturedAt, operator, each case outcome with evidence and, for anything but Pass, a reason."
+      ],
+      "action": [
+        "Check that no case is left without an outcome and no Pass lacks linked evidence for this commit.",
+        "Mark each optional capability Not applicable only with its disabled configuration and the baseline fallback evidence; mark a claimed enabled capability Pass only with its real source/origin evidence.",
+        "Check the pilot country and test set: the owner has not chosen them, so the report states them as an open owner decision.",
+        "Check that no product readiness checkbox or spec checkbox is ticked from the report or the template."
+      ],
+      "expected": [
+        "Missing core-path evidence blocks the pilot; a claimed enabled capability with missing evidence blocks that capability; a Not run is never counted as Pass.",
+        "The report states the pilot country and test set as an owner decision and does not choose them; it claims no launch readiness. The delivery reviewer accepts the artifacts, tech-lead assesses the execution evidence and only the human owner authorizes the pilot.",
+        "A previous revision's results are not carried: each is Not run until repeated on this commit."
+      ],
+      "cleanup": [
+        "None; the report is a record and stays free of credentials, raw provider bodies and personal contacts."
+      ]
+    },
+    {
+      "id": "Pilot_Cleanup_DeletesOnlyRecordedDisposableResources",
+      "spec": "LG-020",
+      "rules": [
+        "R10"
+      ],
+      "tier": "database",
+      "prerequisites": [
+        "A fixture run that has been stopped with Ctrl+C (start.ps1 has run cleanup itself) or whose AppHost crashed.",
+        "The container runtime still available to inspect containers."
+      ],
+      "setup": [
+        "Note the manifest.json containers (names lumini-pilot-<guid>-postgres, -messaging, -cache) and the labels lumini.pilot.run and lumini.pilot.resource; list the containers carrying the run label with `docker ps -a --filter label=lumini.pilot.run=<guid>`."
+      ],
+      "action": [
+        "After Ctrl+C on start.ps1, read its output and test/LeadGen/pilot/runs/<guid>/cleanup.json.",
+        "Run `pwsh -File test/LeadGen/pilot/cleanup.ps1 -RunId <same-guid>` again; it must be safe and report the run clean.",
+        "Check that the publish directory and credentials.json are gone while manifest.json, fixture.json, containers.json and cleanup.json stay.",
+        "Start a second run in parallel and confirm cleaning the first leaves the second's containers alone; do not try a prune or delete by pattern.",
+        "Provoke a failure on purpose only on a disposable run (for example hold a file open in its publish directory) and confirm exit code 1 and the item listed as OUTSTANDING."
+      ],
+      "expected": [
+        "Only the run's containers whose name, run label, resource label and recorded id all match are removed, with their anonymous volumes; a container that carries the label but is not in the manifest is reported and left.",
+        "The second run, other containers and every path outside the run directory are untouched.",
+        "Incomplete cleanup exits nonzero and is recorded as cleanupOutstanding in the report, never as a clean run."
+      ],
+      "cleanup": [
+        "Delete a run's record directory test/LeadGen/pilot/runs/<guid> by hand only after the report is written and cleanup.json shows nothing outstanding."
+      ]
+    }
+  ]
+}

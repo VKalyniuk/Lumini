@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The BFF layer's own persistence: sessions and Data Protection keys, in the `bff` schema.
+    Shared rather than per-application on purpose - every application's BFF references this
+    one project, so "end this person's sessions" is one query instead of a call to every
+    other BFF. It references BuildingBlocks.Infrastructure only for the design-time factory
+    base; nothing here goes through the write-side unit of work, which exists for aggregates.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.4" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.4" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.4" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.2" />
+    <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
+  </ItemGroup>
+
+  <!--
+    Data Protection at 10.0.4 carries a critical advisory, and brings a
+    System.Security.Cryptography.Xml with three high-severity ones. Both are pulled forward
+    to patched builds here, rather than by moving the whole solution onto EF Core 10.0.12,
+    which is what taking a newer Microsoft.AspNetCore.DataProtection.EntityFrameworkCore
+    would demand. Drop these three lines when the solution's EF Core version moves and the
+    transitive graph is patched on its own.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.12" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Infrastructure\Kmg.Lumini.BuildingBlocks.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.Platform.Bff.UnitTests" />
+    <InternalsVisibleTo Include="Kmg.Lumini.BuildingBlocks.Bff.UnitTests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

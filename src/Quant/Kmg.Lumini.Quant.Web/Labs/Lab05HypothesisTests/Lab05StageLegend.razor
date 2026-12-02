@@ -1,0 +1,115 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB05's stage legend (spec Q-020, Legend; DEC-115): one, after all three charts - under the
+   power and families row from a 768 px viewport, under the families chart below - in three
+   labelled groups in chart order: "Test statistic" (the bars, the part of a bar beyond a critical
+   value, the dashed H₀ curve, the dotted true curve, the shaded rejection region, the thin critical
+   lines, the latest-test triangle), "Power curve" (the dashed power curve, the ring, the filled
+   dot, the α line, the chevron of μ beyond the chart), "Families" (a filled tile, an outlined tile,
+   the dashed incomplete tile, the share bar - its control-boundary track and its empirical fill
+   with a full empirical edge, DEC-189 -, the dashed theory tick, the thin rate tick). Meaning
+   never by colour alone: each swatch draws its real stroke, fill or marker and is named. No entry
+   depends on the shown result, so the island never refreshes it. *@
+
+<figcaption class="mt-3 flex flex-col gap-2 text-caption tracking-label case-label text-text-muted" style="padding-left:@(Inset)rem">
+    <div data-legend-group="tests" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab05.LegendTestStatisticGroup</span>
+        <span data-legend="bars" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-empirical-edge bg-empirical/55"></span>
+            <span class="normal-case">@Text.Lab05.LegendBars</span>
+        </span>
+        <span data-legend="rejected-part" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 border border-negative bg-negative/55"></span>
+            <span class="normal-case">@Text.Lab05.LegendRejectedPart</span>
+        </span>
+        <span data-legend="null-curve" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab05.LegendNullCurve</span>
+        </span>
+        <span data-legend="true-curve" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dotted border-theory"></span>
+            <span class="normal-case">@Text.Lab05.LegendTrueCurve</span>
+        </span>
+        <span data-legend="region" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 w-4 bg-negative/15"></span>
+            <span class="normal-case">@Text.Lab05.LegendRegion</span>
+        </span>
+        <span data-legend="critical" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 border-l border-negative"></span>
+            <span class="normal-case">@Text.Lab05.LegendCriticalValues</span>
+        </span>
+        <span data-legend="latest" class="inline-flex items-center gap-2">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 10 8" width="10" height="8" class="inline-block overflow-visible">
+                <polygon points="5,0 10,8 0,8" class="fill-highlight" />
+            </svg>
+            <span class="normal-case">@Text.Lab05.LegendLatest</span>
+        </span>
+    </div>
+    <div data-legend-group="power" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab05.LegendPowerGroup</span>
+        <span data-legend="power-curve" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab05.LegendPowerCurve</span>
+        </span>
+        <span data-legend="ring" class="inline-flex items-center gap-2">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12" class="inline-block overflow-visible">
+                <circle cx="6" cy="6" r="4.5" fill="none" stroke-width="2" class="stroke-theory" />
+            </svg>
+            <span class="normal-case">@Text.Lab05.LegendPowerRing</span>
+        </span>
+        <span data-legend="dot" class="inline-flex items-center gap-2">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12" class="inline-block overflow-visible">
+                <circle cx="6" cy="6" r="3.5" class="fill-empirical" />
+            </svg>
+            <span class="normal-case">@Text.Lab05.LegendEmpiricalDot</span>
+        </span>
+        <span data-legend="alpha" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block w-5 border-t border-text-muted"></span>
+            <span class="normal-case">@Text.Lab05.LegendAlphaLine</span>
+        </span>
+        <span data-legend="chevron" class="inline-flex items-center gap-2">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12" class="inline-block overflow-visible">
+                <polyline points="6,2 10,6 6,10" fill="none" stroke-width="1.5" class="stroke-theory" />
+            </svg>
+            <span class="normal-case">@Text.Lab05.LegendChevron</span>
+        </span>
+    </div>
+    <div data-legend-group="families" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span class="font-strong text-text">@Text.Lab05.LegendFamiliesGroup</span>
+        <span data-legend="family-rejected" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-3 bg-negative"></span>
+            <span class="normal-case">@Text.Lab05.LegendFamilyRejected</span>
+        </span>
+        <span data-legend="family-not-rejected" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-3 border border-control-boundary"></span>
+            <span class="normal-case">@Text.Lab05.LegendFamilyNotRejected</span>
+        </span>
+        <span data-legend="family-incomplete" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block size-3 border border-dashed border-text-muted"></span>
+            <span class="normal-case">@Text.Lab05.LegendFamilyIncomplete</span>
+        </span>
+        <span data-legend="share-bar" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="relative inline-block h-3 w-5 border border-control-boundary">
+                <span class="absolute -top-px -bottom-px -left-px w-3 border border-empirical bg-empirical/55"></span>
+            </span>
+            <span class="normal-case">@Text.Lab05.LegendShareBar</span>
+        </span>
+        <span data-legend="share-theory" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 border-l-(length:--quant-stroke-line) border-dashed border-theory"></span>
+            <span class="normal-case">@Text.Lab05.LegendShareTheory</span>
+        </span>
+        <span data-legend="share-rate" class="inline-flex items-center gap-2">
+            <span aria-hidden="true" class="inline-block h-3 border-l border-text-muted"></span>
+            <span class="normal-case">@Text.Lab05.LegendShareRate</span>
+        </span>
+    </div>
+</figcaption>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>The legend's left padding in rem, invariant.</summary>
+    [Parameter, EditorRequired]
+    public string Inset { get; set; } = null!;
+}

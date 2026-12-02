@@ -1,0 +1,71 @@
+@using Kmg.Lumini.Platform.Web.Auth
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@if (Auth.Status == AuthStatus.Unknown)
+{
+    <p class="p-6 text-slate-500">Loading…</p>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    // Where somebody is sent when their state does not match the page they asked for. The
+    // sign-in and forced-change screens are themselves reachable in the state that demands
+    // them, or nobody could ever leave it.
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnChanged;
+        await Auth.RefreshAsync();
+        Redirect();
+    }
+
+    private void OnChanged()
+    {
+        Redirect();
+        StateHasChanged();
+    }
+
+    private void Redirect()
+    {
+        var path = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+
+        if (AuthGateRoutes.IsOpen(path))
+        {
+            return;
+        }
+
+        var destination = Auth.Status switch
+        {
+            AuthStatus.SignedOut => "/sign-in",
+            AuthStatus.MustChangePassword => "/change-password",
+            AuthStatus.NoAccess => "/no-access",
+            _ => null
+        };
+
+        if (destination is null)
+        {
+            // Somebody who is signed in and able to work has no business sitting on the
+            // sign-in screen.
+            if (path is "/sign-in" or "/change-password" or "/no-access")
+            {
+                Navigation.NavigateTo("/");
+            }
+
+            return;
+        }
+
+        if (!string.Equals(path, destination, StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo(destination);
+        }
+    }
+
+    public void Dispose() => Auth.Changed -= OnChanged;
+}

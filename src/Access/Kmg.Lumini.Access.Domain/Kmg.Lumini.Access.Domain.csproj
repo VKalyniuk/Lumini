@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Domain\Kmg.Lumini.BuildingBlocks.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!--
+    `ApplicationId` collides with the BCL's System.ApplicationId once a type outside the
+    Applications namespace uses it, so alias the domain id project-wide, as the layers above do.
+  -->
+  <ItemGroup>
+    <Using Include="Kmg.Lumini.Access.Domain.Applications.ApplicationId" Alias="ApplicationId" />
+  </ItemGroup>
+
+</Project>

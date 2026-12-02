@@ -1,0 +1,119 @@
+@implements IHandleEvent
+
+@* The tab strip of a lab (spec Q-042, rules 1-5): only the tablist; the tabpanel is the stage's
+   root figure, which the island marks. Each tab is a link to the lab's canonical state on that tab
+   (Href, an absolute path - the page base is "/"), so without script, and before the island is
+   live, a tab is a plain enabled link and the server renders the linked state (DEC-314).
+
+   Live, a click is preventDefault and reports the tab through a plain delegate: a navigation would
+   reopen the lab and reset playback and per-tab memory. data-enhance-nav="false" keeps Blazor's
+   enhanced navigation from fetching the page first.
+
+   Its tabs carry data-lab-param, so the stage module routes ArrowLeft, ArrowRight, Home and End
+   through SliderKey; the island answers them with LabTabsModel.Key and asks the strip to focus the
+   new tab (FocusActive, after the next render). This control never renders by itself
+   (IHandleEvent), as LabSegmented. *@
+
+<div role="tablist" aria-label="@Label" data-enhance-nav="false"
+     class="flex flex-wrap gap-1 border-b border-border [grid-area:tabs]">
+    @{
+        var active = ActiveIndex();
+    }
+    @for (var i = 0; i < Tabs.Count; i++)
+    {
+        var tab = Tabs[i];
+        var isActive = i == active;
+        <a role="tab"
+           id="@($"{IdPrefix}-tab-{tab.Value}")"
+           href="@Href(tab.Value)"
+           aria-selected="@(isActive ? "true" : "false")"
+           aria-controls="@PanelId"
+           tabindex="@LabTabsModel.TabIndex(i, active).ToString(CultureInfo.InvariantCulture)"
+           data-lab-param="@ParameterId"
+           @ref="_tabs[tab.Value]"
+           @onclick="() => OnSelect?.Invoke(tab.Value)"
+           @onclick:preventDefault
+           class="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent px-3 text-label text-text-muted no-underline
+                  hover:text-text aria-selected:border-theory aria-selected:font-strong aria-selected:text-text
+                  focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory">
+            @tab.Label
+        </a>
+    }
+</div>
+
+@code {
+    private readonly Dictionary<string, ElementReference> _tabs = new(StringComparer.Ordinal);
+    private bool _focusActive;
+
+    /// <summary>The tabs, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<LabTab> Tabs { get; set; } = [];
+
+    /// <summary>The active tab's value.</summary>
+    [Parameter, EditorRequired]
+    public string Active { get; set; } = string.Empty;
+
+    /// <summary>The lab's tab parameter: the tabs' <c>data-lab-param</c>.</summary>
+    [Parameter, EditorRequired]
+    public string ParameterId { get; set; } = string.Empty;
+
+    /// <summary>The prefix of the tabs' ids: a tab's id is <c>{IdPrefix}-tab-{Value}</c>.</summary>
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = string.Empty;
+
+    /// <summary>The id of the tabpanel, the stage's root figure: every tab's <c>aria-controls</c>.</summary>
+    [Parameter, EditorRequired]
+    public string PanelId { get; set; } = string.Empty;
+
+    /// <summary>The tablist's accessible name.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>A tab value's link: the lab's absolute path, <c>?</c> and the canonical query on that tab.</summary>
+    [Parameter, EditorRequired]
+    public Func<string, string> Href { get; set; } = _ => string.Empty;
+
+    /// <summary>A tab was clicked, by value. A plain delegate: this control does not render.</summary>
+    [Parameter]
+    public Action<string>? OnSelect { get; set; }
+
+    private int ActiveIndex()
+    {
+        for (var i = 0; i < Tabs.Count; i++)
+        {
+            if (string.Equals(Tabs[i].Value, Active, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Focuses the active tab after the next render.</summary>
+    public void FocusActive() => _focusActive = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusActive)
+        {
+            return;
+        }
+
+        _focusActive = false;
+        if (_tabs.TryGetValue(Active, out var element))
+        {
+            try
+            {
+                await element.FocusAsync();
+            }
+            catch (JSException)
+            {
+                // The strip went away before focus reached it: nothing to focus.
+            }
+        }
+    }
+
+    // A click only reports the tab; the island renders, and this control with it.
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg) => callback.InvokeAsync(arg);
+}

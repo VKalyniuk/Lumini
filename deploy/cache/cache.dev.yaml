@@ -1,0 +1,85 @@
+# Valkey, the shared cache of the self-hosted k3s `dev` environment (spec 030). One replica, no
+# volume: nothing it holds must survive a restart, so a restart is also how it is emptied.
+# Persistence is off (`--save ""`, `--appendonly no`); under memory pressure the least recently
+# used keys go (`allkeys-lru`) - `noeviction` would instead fail the gate's writes.
+#
+# Who may do what is in the ACL file, mounted from the Secret `cache-acl`: `default` is off, and
+# each service has a user of its own (access, customer, notifications, quant, leadgensearch). The Secret holds
+# password hashes only, never a plaintext password, and is deliberately NOT in this file.
+#
+# Deployed by the "Bootstrap DEV" pipeline (pipelines/bootstrap-dev.yml), which first renders
+# `cache-acl` from the secrets-dev variable group, then applies this file. To apply manually
+# instead, create the Secret first (see docs/Selfhosted/01-K3s-Deployment.md section 3), then:
+#   kubectl apply -f deploy/cache/cache.dev.yaml
+#
+# The ACL file is read at start only: after `cache-acl` changes, restart the cache with
+#   kubectl -n lumini-dev rollout restart deployment/cache
+apiVersion: v1
+kind: Service
+metadata:
+  name: cache
+  namespace: lumini-dev
+spec:
+  selector:
+    app: cache
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cache
+  namespace: lumini-dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cache
+  template:
+    metadata:
+      labels:
+        app: cache
+    spec:
+      containers:
+        - name: valkey
+          # The same pinned tag the AppHost runs locally (src/Host/Kmg.Lumini.AppHost/AppHost.cs).
+          image: valkey/valkey:9.0.7
+          args:
+            - valkey-server
+            - --save
+            - ""
+            - --appendonly
+            - "no"
+            - --aclfile
+            - /etc/valkey/users.acl
+            - --maxmemory
+            - 128mb
+            - --maxmemory-policy
+            - allkeys-lru
+          ports:
+            - containerPort: 6379
+          volumeMounts:
+            - name: acl
+              mountPath: /etc/valkey
+              readOnly: true
+          # A TCP check: it needs no credential, and `default` is off.
+          readinessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            limits:
+              # Above --maxmemory, for the server's own overhead.
+              memory: 192Mi
+      volumes:
+        - name: acl
+          secret:
+            secretName: cache-acl     # users.acl - rendered by the bootstrap pipeline

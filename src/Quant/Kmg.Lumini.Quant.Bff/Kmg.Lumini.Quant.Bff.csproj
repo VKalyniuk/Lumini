@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>8c393744-ff80-402d-99af-5377a134f35f</UserSecretsId>
+    <!-- The .NET 10 Blazor Web App template default: NavigateTo during static rendering
+         redirects without throwing a NavigationException. -->
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Host\Kmg.Lumini.ServiceDefaults\Kmg.Lumini.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Bff\Kmg.Lumini.BuildingBlocks.Bff.csproj" />
+    <!-- The shared cache's reading half (spec Q-058): EF Core, Npgsql and RabbitMQ.Client come
+         along as dependencies and stay unused. -->
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Infrastructure\Kmg.Lumini.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="..\Kmg.Lumini.Quant.Web\Kmg.Lumini.Quant.Web.csproj" />
+  </ItemGroup>
+
+</Project>

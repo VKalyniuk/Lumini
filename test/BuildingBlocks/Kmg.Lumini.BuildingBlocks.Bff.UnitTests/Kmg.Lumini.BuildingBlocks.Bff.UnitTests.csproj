@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <ItemGroup>
+    <!-- The code under test sets a header on ASP.NET Core's HttpResponse. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Bff\Kmg.Lumini.BuildingBlocks.Bff.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Bff.Infrastructure\Kmg.Lumini.BuildingBlocks.Bff.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

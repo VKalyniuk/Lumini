@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.Access.Application\Kmg.Lumini.Access.Application.csproj" />
+    <ProjectReference Include="..\Kmg.Lumini.Access.Infrastructure\Kmg.Lumini.Access.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Api\Kmg.Lumini.BuildingBlocks.Api.csproj" />
+    <ProjectReference Include="..\..\Host\Kmg.Lumini.ServiceDefaults\Kmg.Lumini.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

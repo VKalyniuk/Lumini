@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    The LeadGenSearch service's composition root (specs LG-003, LG-005). It runs LeadGen's
+    searches and serves them beside the default health endpoints.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.LeadGenSearch.Application\Kmg.Lumini.LeadGenSearch.Application.csproj" />
+    <ProjectReference Include="..\Kmg.Lumini.LeadGenSearch.Infrastructure\Kmg.Lumini.LeadGenSearch.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Api\Kmg.Lumini.BuildingBlocks.Api.csproj" />
+    <ProjectReference Include="..\..\Host\Kmg.Lumini.ServiceDefaults\Kmg.Lumini.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.LeadGenSearch.Api.UnitTests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

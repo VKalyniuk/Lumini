@@ -1,0 +1,58 @@
+# Defaults for the generic Lumini service chart. Override per service+env via
+# deploy/values/<service>-<env>.yaml; image.repository/tag are injected by the
+# pipeline (--set). See docs/Selfhosted/01-K3s-Deployment.md.
+
+nameOverride: ""              # release name is used if empty
+
+image:
+  repository: ""              # set by pipeline: <registry>/lumini/<service>
+  tag: ""                     # set by pipeline: $(Build.BuildId)
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+containerPort: 8080           # ASP.NET Core default in-container HTTP port (app traffic)
+
+managementPort: 8081          # second in-container port carrying /health & /alive only.
+                              # Deliberately NOT published by the Service or the ingress:
+                              # kubelet probes reach it inside the pod, public traffic
+                              # cannot. Set to "" to fold health onto containerPort.
+
+service:
+  type: ClusterIP             # ClusterIP | NodePort | LoadBalancer
+  port: 80                    # Service port. For LoadBalancer, k3s ServiceLB binds
+                              # THIS port on the node (e.g. set 8080 to expose :8080).
+                              # Always targets containerPort — never managementPort.
+  # nodePort: 30080           # only honoured when type: NodePort
+
+env: {}                       # extra env vars as key: value
+envFromSecrets: []            # optional Secret names to envFrom, in order. A later
+                              # Secret wins on a duplicate key. Secrets are created by
+                              # the Bootstrap pipeline, never by this chart.
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+ingress:
+  enabled: true
+  className: traefik
+  host: ""                    # e.g. access.dev.lumini.local
+  path: /
+  tls:
+    enabled: false            # terminate TLS for `host`. Required by anything a browser
+                              # signs in to: the password, and the bearer session token
+                              # after it, cross the wire on every request.
+    secretName: ""            # Secret holding the certificate. Empty = the ingress
+                              # controller's own default certificate, which for Traefik is
+                              # self-signed: the origin becomes secure, and the browser
+                              # warns. Name a real certificate for anything but dev.
+
+probes:
+  enabled: true
+  livenessPath: /alive
+  readinessPath: /health

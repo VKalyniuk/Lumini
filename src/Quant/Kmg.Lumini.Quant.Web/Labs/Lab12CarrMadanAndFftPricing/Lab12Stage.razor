@@ -1,0 +1,110 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB12's stage (spec Q-040, Page and island, Stage module: layout v14 and the Fourier kind): its
+   heading, the shared-model line with the Q badge (Lab12ModelLine), then the price chart and, side
+   by side from 768 px, the error chart and the integrand chart. Until the stage module draws, they
+   are the inline SVG of Lab12StageSvg; once the module is loaded the island also renders the
+   canvas in the same box, hidden, and the module's first draw sets data-stage-live on the box
+   (data-lab-stage), which hides the SVG and shows the canvas, which draws all three (layout v14,
+   kind 14). Either is described by the readouts' summary (A11Y-05); one legend (Lab12StageLegend)
+   after the charts names every mark in groups, never by colour alone. Nothing in the legend
+   depends on the state.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab12Text, so the
+   module holds no copy of its own - exactly the list in the header of lab-stage/kinds/fourier.js:
+   the strike axis's title, the price chart's y title, the K* label, the captions (the node subset,
+   the nodes off the chart, singular at 1, and DEC-54's), the error chart's heading, y title,
+   accuracy label and floor captions, the integrand chart's heading, axis titles and truncation
+   labels; and the stage tag's template for provisional Monte Carlo marks (rule 1). *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <Lab12ModelLine @ref="_line" Parameters="ModelParameters" />
+
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab12StageSvg Model="Model" IdPrefix="lab12" DescribedBy="lab12-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab12.CanvasLabel"
+                aria-describedby="lab12-summary"
+                data-strike-axis-x="@Text.Lab12.PriceAxisX"
+                data-price-axis-y="@Text.Lab12.PriceAxisY"
+                data-label-kstar="@Lab12Text.KStarMarker"
+                data-caption-thinned="@Text.Lab12.NodeSubsetCaptionTemplate"
+                data-caption-off-chart="@Text.Lab12.OffChartCaptionTemplate"
+                data-caption-off-chart-one="@Text.Lab12.OffChartCaptionOne"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-error-heading="@Text.Lab12.ErrorHeading"
+                data-error-axis-y="@Text.Lab12.ErrorAxisY"
+                data-label-accuracy="@Text.Lab12.AccuracyWindowLabel"
+                data-caption-floor="@Text.Lab12.FloorCaptionTemplate"
+                data-caption-floor-one="@Text.Lab12.FloorCaptionOne"
+                data-integrand-heading="@Text.Lab12.IntegrandHeadingTemplate"
+                data-integrand-axis-x="@Text.Lab12.IntegrandAxisX"
+                data-integrand-axis-y="@Lab12Text.IntegrandAxisY"
+                data-label-truncation="@Lab12Text.TruncationLabel"
+                data-label-truncation-beyond="@Lab12Text.TruncationBeyondTemplate"
+                data-tag-preview-wide="@Text.Lab.PreviewTagNarrow"
+                data-tag-preview-narrow="@Text.Lab.PreviewTagNarrow"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab12StageLegend Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab12ModelLine? _line;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab12ChartModel Model { get; set; } = null!;
+
+    /// <summary>The parameters the shared-model line shows, as of the island's render.</summary>
+    [Parameter, EditorRequired]
+    public Lab12Parameters ModelParameters { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // What the last parameters handed over: an island render that hands the same model, line and
+    // canvas over again (a reopen, Share, a sheet toggle) does not rebuild the hidden SVG.
+    private Lab12ChartModel? _renderedModel;
+    private Lab12Parameters? _renderedParameters;
+    private string? _renderedCanvasId;
+    private bool _changed;
+
+    protected override void OnParametersSet()
+    {
+        _changed = !ReferenceEquals(Model, _renderedModel) || !Equals(ModelParameters, _renderedParameters)
+            || CanvasId != _renderedCanvasId;
+        _renderedModel = Model;
+        _renderedParameters = ModelParameters;
+        _renderedCanvasId = CanvasId;
+    }
+
+    // The first render (prerender included) never asks.
+    protected override bool ShouldRender() => _changed;
+
+    // The legend's left padding in rem, invariant: the price chart's inset - its y title's line,
+    // the y labels' column (the prerendered model's widest label) and two gaps (DS-20).
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab12StageSvg.YLabelChars(Model)).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Shows the shared-model line of <paramref name="parameters"/>, rendering the line alone,
+    /// without the island or this stage (spec Q-009, rule 22).
+    /// </summary>
+    public void ShowModelLine(Lab12Parameters parameters)
+    {
+        _renderedParameters = parameters;
+        _line?.Show(parameters);
+    }
+}

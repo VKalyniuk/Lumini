@@ -1,0 +1,12 @@
+{
+  "name": "quant-ui-check",
+  "private": true,
+  "type": "module",
+  "description": "Checks the layout of the Quant pages (specs Q-025, Q-027). Playwright drives the system Chrome from outside the page; nothing here is served to a browser and nothing runs in CI.",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

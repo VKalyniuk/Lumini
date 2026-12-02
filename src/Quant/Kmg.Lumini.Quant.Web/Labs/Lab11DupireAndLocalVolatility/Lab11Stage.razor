@@ -1,0 +1,114 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@* LAB11's stage (spec Q-038, Page and island, Stage module: layout v13 and the local-volatility
+   kind): the selected surface's heatmap with its colour scale, caption row and T* marker, then the
+   slice at T* at full width. Until the stage module draws, they are the inline SVG of
+   Lab11StageSvg; once the module is loaded the island also renders the canvas in the same box,
+   hidden, and the module's first draw sets data-stage-live on the box (data-lab-stage), which
+   hides the SVG and shows the canvas, which draws them both (layout v13, kind 13). Either is
+   described by the readouts' summary (A11Y-05); one legend (Lab11StageLegend) after the charts
+   names every mark in groups, never by colour alone. Nothing in the legend depends on the state.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab11Text, so the
+   module holds no copy of its own - exactly the list in the header of
+   lab-stage/kinds/local-volatility.js: each surface's heading, scale title and tooltip value
+   template by its number (data-heading-{0..4}, data-scale-title-{0..4}, data-tip-value-{0..4}),
+   each hatched cell's reason by its status (data-tip-status-{1..5} an invalid recovered cell, 255
+   an undefined implied one), the heatmap's axis titles, the two caption templates, the end ticks'
+   templates, the marker's, the tooltip's position line, and the slice's heading, axis titles and
+   end labels; and the Updating tag's template. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab11StageSvg Model="Model" IdPrefix="lab11" DescribedBy="lab11-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab11.CanvasLabel"
+                aria-describedby="lab11-summary"
+                @attributes="CanvasWords"
+                data-heatmap-axis-x="@Text.Lab11.HeatmapAxisX"
+                data-heatmap-axis-y="@Text.Lab11.HeatmapAxisY"
+                data-caption-invalid="@Text.Lab11.InvalidCaptionTemplate"
+                data-caption-undefined="@Text.Lab11.UndefinedCaptionTemplate"
+                data-at-most="@Lab11Text.AtMostTemplate"
+                data-at-least="@Lab11Text.AtLeastTemplate"
+                data-marker="@Lab11Text.MarkerTemplate"
+                data-tip-position="@Text.Lab11.TooltipPositionTemplate"
+                data-slice-heading="@Text.Lab11.SliceHeadingTemplate"
+                data-slice-axis-x="@Text.Lab11.SliceAxisX"
+                data-slice-axis-y="@Text.Lab11.SliceAxisY"
+                data-slice-true-local="@Text.Lab11.SliceTrueLocalLabel"
+                data-slice-implied="@Text.Lab11.SliceImpliedLabel"
+                data-slice-recovered="@Text.Lab11.SliceRecoveredLabel"
+                data-tag-updating="@Text.Lab.UpdatingTag"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab11StageLegend Inset="@LegendInset" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    // The words by surface and by cell status: data-heading-{surface}, data-scale-title-{surface},
+    // data-tip-value-{surface} (each surface by its number) and data-tip-status-{status}.
+    private IReadOnlyDictionary<string, object>? _canvasWords;
+
+    private IReadOnlyDictionary<string, object> CanvasWords => _canvasWords ??= BuildCanvasWords();
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab11ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // What the last parameters handed over: an island render that hands the same model and canvas
+    // over again (a reopen, Share, a sheet toggle) does not rebuild the hidden SVG.
+    private Lab11ChartModel? _renderedModel;
+    private string? _renderedCanvasId;
+    private bool _changed;
+
+    protected override void OnParametersSet()
+    {
+        _changed = !ReferenceEquals(Model, _renderedModel) || CanvasId != _renderedCanvasId;
+        _renderedModel = Model;
+        _renderedCanvasId = CanvasId;
+    }
+
+    // The first render (prerender included) never asks.
+    protected override bool ShouldRender() => _changed;
+
+    // The legend's left padding in rem, invariant: the heatmap's inset - its y title's line, the
+    // y labels' column (the prerendered model's widest label) and two gaps (DS-20).
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab11StageSvg.YLabelChars(Model)).ToString("0.###", CultureInfo.InvariantCulture);
+
+    private Dictionary<string, object> BuildCanvasWords()
+    {
+        var words = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var surface in Enum.GetValues<Lab11Surface>())
+        {
+            var n = ((int)surface).ToString(CultureInfo.InvariantCulture);
+            words["data-heading-" + n] = Text.Lab11.SurfaceHeading(surface);
+            words["data-scale-title-" + n] = Text.Lab11.ScaleTitle(surface);
+            words["data-tip-value-" + n] = Text.Lab11.TooltipValueTemplate(surface);
+        }
+
+        foreach (var status in Enum.GetValues<Lab11CellStatus>().Where(status => status != Lab11CellStatus.Valid))
+        {
+            words["data-tip-status-" + ((int)status).ToString(CultureInfo.InvariantCulture)] = Text.Lab11.Invalid(status);
+        }
+
+        words["data-tip-status-" + StageLayout.LocalVolatilityStatusUndefined.ToString(CultureInfo.InvariantCulture)] =
+            Text.Lab11.TooltipUndefinedImplied;
+        return words;
+    }
+}

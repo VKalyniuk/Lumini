@@ -1,0 +1,44 @@
+# LeadGenSearch service - dev overlay. image.repository/image.tag are injected by the
+# pipeline (--set). See docs/Selfhosted/01-K3s-Deployment.md section 4.2.
+replicaCount: 1
+
+ingress:
+  enabled: false        # Its HTTP API, the searches (spec LG-005), is reached only through the
+                        # LeadGen BFF, by the k8s Service; nothing outside the cluster reaches it.
+
+env:
+  ASPNETCORE_ENVIRONMENT: Dev   # a deployed environment, NOT ASP.NET's "Development":
+                                # no dev-only middleware. Health lives on the
+                                # management port instead (chart default).
+
+  # The audience this service accepts: the BFF mints lumini:<cluster id> for the cluster a
+  # request is proxied to. Not secret, so it is set here rather than in the shared
+  # caller-token Secret, which carries only what every service shares.
+  CallerToken__Audience: "lumini:leadgensearch"
+
+  # LeadGenSearch -> Access, for the gate's facts on a cache miss. The SDK's base address is
+  # http://accessapi (the Aspire resource name), resolved by .NET service discovery; in k3s
+  # there is no AppHost, so the mapping is injected here: the access k8s Service, port 80.
+  Services__accessapi__http__0: "access:80"
+  # Secrets are NOT set here. Every one of them arrives in a Secret below, created by
+  # the Bootstrap dev pipeline from the secrets-dev variable group.
+
+# Mounted as env vars, each key a .NET configuration path:
+#   leadgensearch-db     ConnectionStrings__leadgensearch -> GetConnectionString("leadgensearch")
+#   caller-token         CallerToken__Issuer, __SigningKey -> what every service validates the
+#                                                          BFF's token with. The BFF mounts the
+#                                                          same Secret, so they cannot drift apart.
+#   messaging            ConnectionStrings__messaging     -> the message broker LeadGenSearch
+#                                                          consumes from, on its queue
+#                                                          `leadgensearch`.
+#   leadgensearch-cache  ConnectionStrings__cache         -> the shared cache, as its ACL user
+#                                                          `leadgensearch`.
+#   leadgensearch-places Places__ApiKey                   -> the Google Places API key. Absent,
+#                                                          the service starts and every search
+#                                                          fails as the source being unavailable.
+envFromSecrets:
+  - leadgensearch-db
+  - caller-token
+  - messaging
+  - leadgensearch-cache
+  - leadgensearch-places

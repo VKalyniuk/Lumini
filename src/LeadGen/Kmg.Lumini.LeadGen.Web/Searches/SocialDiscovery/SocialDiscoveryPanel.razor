@@ -1,0 +1,137 @@
+@*
+    Social link discovery inside a live business's inline details: what is checked and what is
+    not verified, why discovery is not offered, the one Discover, Cancel or Retry control, an
+    announced status line and all four platforms in words, with each candidate as a safe link or
+    inert text. Its provenance - the homepage - stays apart from the provider's credit. Nothing
+    here navigates, is stored or decides saving; the decisions live in SocialDiscoveryState,
+    SocialDiscoveryMessages and SocialCandidateLinks (spec LG-015, R1-R7, R9).
+*@
+
+@{
+    var view = State.View(Request);
+    var waiting = !view.IsBusy && State.IsBusy && view.Entry == SocialDiscoveryEntry.Available;
+}
+<div id="@SocialDiscoveryState.PanelId(Request.Rank)" class="min-w-0 space-y-2 rounded border border-line p-3 text-sm">
+    <h5 class="font-semibold text-ink">@SearchMessages.SocialDiscoveryLabel</h5>
+    <p class="text-xs text-muted">@SocialDiscoveryMessages.ScopeNote</p>
+
+    @if (view.EntryExplanation is { } why)
+    {
+        <p class="text-ink">@why</p>
+    }
+
+    <div id="@SocialDiscoveryState.StatusId(Request.Rank)" role="status" aria-live="polite" class="space-y-1">
+        <p class="font-medium text-ink">@view.Status</p>
+        @if (view.Explanation is { } explanation)
+        {
+            <p class="text-muted">@explanation</p>
+        }
+    </div>
+
+    @if (view.IsBusy || view.Entry == SocialDiscoveryEntry.Available)
+    {
+        @* One control whose label follows the state, so focus stays on it through every update. *@
+        <button type="button" id="@ActionId" @onclick="ActAsync" disabled="@(!view.IsBusy && !view.CanStart)"
+                class="rounded border border-line px-3 py-2 text-sm text-ink disabled:opacity-50">
+            @(view.IsBusy ? SocialDiscoveryMessages.CancelLabel : view.ActionLabel)<span class="sr-only">, result @Request.Rank</span>
+        </button>
+        @if (waiting)
+        {
+            <p class="text-xs text-muted">@SocialDiscoveryMessages.Busy</p>
+        }
+    }
+
+    <ul class="space-y-2" aria-label="@SearchMessages.SocialDiscoveryLabel">
+        @foreach (var platform in view.Platforms)
+        {
+            <li class="min-w-0">
+                <span class="font-medium text-ink">@platform.Name:</span>
+                <span class="text-ink">@platform.StatusText</span>
+                @if (platform.Candidates.Count > 0)
+                {
+                    <ul class="mt-1 space-y-1 pl-4">
+                        @foreach (var candidate in platform.Candidates)
+                        {
+                            <li class="break-words">
+                                @if (candidate.Href is { } href)
+                                {
+                                    <a href="@href" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                                       aria-label="@candidate.AccessibleName" class="underline">@candidate.Text</a>
+                                    <span class="block text-xs text-muted">@SocialDiscoveryMessages.CandidateLabel</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">@candidate.Text</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (platform.TruncationNote is { } truncated)
+                {
+                    <span class="block text-xs text-muted">@truncated</span>
+                }
+            </li>
+        }
+    </ul>
+
+    @if (view.Phase == SocialDiscoveryPhase.Completed)
+    {
+        <dl class="grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_minmax(0,1fr)]">
+            @if (view.InspectedHomepage is { } homepage)
+            {
+                <dt class="font-medium text-muted">@SocialDiscoveryMessages.InspectedHomepageLabel</dt>
+                <dd class="min-w-0 break-words text-ink">@homepage</dd>
+            }
+            @if (view.CheckedAt is { } checkedAt)
+            {
+                <dt class="font-medium text-muted">@SocialDiscoveryMessages.CheckedAtLabel</dt>
+                <dd class="text-ink">@checkedAt</dd>
+            }
+        </dl>
+        <p class="text-xs text-muted">@SocialDiscoveryMessages.ProvenanceNote</p>
+    }
+</div>
+
+@code {
+    /// <summary>The Search view's discoveries.</summary>
+    [Parameter, EditorRequired]
+    public SocialDiscoveryState State { get; set; } = null!;
+
+    /// <summary>What decides whether this business may be checked now.</summary>
+    [Parameter, EditorRequired]
+    public SocialDiscoveryRequest Request { get; set; } = null!;
+
+    /// <summary>Raised when the panel's state changed, so the page redraws.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    /// <summary>Raised with a session or permissions refresh the answer asks for; never a replay.</summary>
+    [Parameter]
+    public EventCallback<SearchRecovery> OnRecovery { get; set; }
+
+    private string ActionId => SocialDiscoveryState.PanelId(Request.Rank) + "-action";
+
+    private Task ActAsync() => State.View(Request).IsBusy ? CancelAsync() : StartAsync();
+
+    private Task CancelAsync()
+    {
+        State.Cancel(Request.Rank);
+        return OnChanged.InvokeAsync();
+    }
+
+    // Only the person's own activation sends a request; an answer that asks for an auth refresh
+    // gets one, and the request is never sent again by itself (spec LG-015, R2, R6).
+    private async Task StartAsync()
+    {
+        var start = State.StartAsync(Request);
+        await OnChanged.InvokeAsync();
+
+        if (await start && State.View(Request).Recovery is (SearchRecovery.RefreshSession or SearchRecovery.RefreshPermissions) and var recovery)
+        {
+            await OnRecovery.InvokeAsync(recovery);
+        }
+
+        await OnChanged.InvokeAsync();
+    }
+}

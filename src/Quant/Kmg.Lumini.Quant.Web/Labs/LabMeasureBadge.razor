@@ -1,0 +1,62 @@
+@* The P or Q badge beside a chart heading or a readout label (FIN-03, spec Q-042, rule 6;
+   DEC-296): a pill with the letter in the measure colour and a 1px outline in the same colour,
+   the letter always on it (WCAG 1.4.1). Its name is Text.Lab.MeasureP / MeasureQ, as aria-label on
+   an img role and as title; a visible readout relies on it. The stage's pill (drawMeasurePill in
+   lab-stage/core.js) and LabMeasurePillSvg draw the same shape. *@
+
+<span role="img" aria-label="@Label(Measure, Text.Lab)" title="@Label(Measure, Text.Lab)"
+      class="inline-flex h-[1.4em] min-w-[1.4em] shrink-0 items-center justify-center rounded-full border bg-surface px-1 align-middle text-caption leading-none font-strong @Colour(Measure)">@Letter(Measure)</span>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    /// <summary>The measure the badge stands for.</summary>
+    [Parameter, EditorRequired]
+    public LabMeasure Measure { get; set; }
+
+    /// <summary>The letter on the badge and the stage's pill: "P" or "Q".</summary>
+    public static string Letter(LabMeasure measure) => measure switch
+    {
+        LabMeasure.P => "P",
+        LabMeasure.Q => "Q",
+        _ => throw new ArgumentOutOfRangeException(nameof(measure), measure, "Unknown measure."),
+    };
+
+    /// <summary>The badge's accessible name and title: <see cref="LabText.MeasureP"/> or <see cref="LabText.MeasureQ"/> of <paramref name="text"/>.</summary>
+    public static string Label(LabMeasure measure, LabText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return measure switch
+        {
+            LabMeasure.P => text.MeasureP,
+            LabMeasure.Q => text.MeasureQ,
+            _ => throw new ArgumentOutOfRangeException(nameof(measure), measure, "Unknown measure."),
+        };
+    }
+
+    /// <summary>
+    /// The lead of a measure-dependent chart's accessible name, summary sentence and readout-table
+    /// caption (rule 8, DEC-315): <see cref="LabText.UnderP"/> or <see cref="LabText.UnderQ"/> of
+    /// <paramref name="text"/>.
+    /// </summary>
+    public static string Lead(LabMeasure measure, LabText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return measure switch
+        {
+            LabMeasure.P => text.UnderP,
+            LabMeasure.Q => text.UnderQ,
+            _ => throw new ArgumentOutOfRangeException(nameof(measure), measure, "Unknown measure."),
+        };
+    }
+
+    // The text and outline colour, as literal class strings so Tailwind's scanner sees them.
+    private static string Colour(LabMeasure measure) => measure switch
+    {
+        LabMeasure.P => "border-measure-p text-measure-p",
+        LabMeasure.Q => "border-measure-q text-measure-q",
+        _ => throw new ArgumentOutOfRangeException(nameof(measure), measure, "Unknown measure."),
+    };
+}

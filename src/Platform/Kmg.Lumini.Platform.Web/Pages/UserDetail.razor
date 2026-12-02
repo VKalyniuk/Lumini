@@ -1,0 +1,1088 @@
+@page "/users/new"
+@page "/users/{Id:guid}"
+@page "/users/{Id:guid}/edit"
+@using System.Net
+@using Kmg.Lumini.BuildingBlocks.Sdk.Authorization
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Access.Sdk.Roles
+@using Kmg.Lumini.Access.Sdk.Users
+@using Kmg.Lumini.Access.Sdk.Users.Commands
+@using Kmg.Lumini.Access.Sdk.Users.Queries
+@using Kmg.Lumini.Access.Sdk.Organizations
+@using Kmg.Lumini.BuildingBlocks.Sdk.Endpoints
+@using Kmg.Lumini.Platform.Web.Users
+@inject IUserApi UserApi
+@inject IHttpClientFactory HttpClients
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@*
+    One user: shown read-only at /users/{id}, edited at /users/{id}/edit, created at /users/new -
+    one page in three modes, under the rule in CLAUDE.md. Blazor keeps this component between
+    the three, and moving between /users/{id} and its /edit changes no parameter, so Blazor
+    does not set them again: the mode is read on LocationChanged, and on a new Id.
+*@
+
+<PageTitle>@Title</PageTitle>
+
+<EntityPage Model="model" Title="@Title" BackText="Users" Loading="loading" LoadError="@loadError"
+            OnSave="SaveAsync" CanSave="form.CanSave(model.Mode)" Saving="saving" SaveError="@saveError">
+    <ChildContent>
+        @if (model.Mode == EntityPageMode.View && user is not null)
+        {
+            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">First name</dt>
+                    <dd class="mt-1 text-slate-900">@user.FirstName</dd>
+                </div>
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Last name</dt>
+                    <dd class="mt-1 text-slate-900">@(user.LastName ?? "-")</dd>
+                </div>
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Email</dt>
+                    <dd class="mt-1 text-slate-900">@user.Email</dd>
+                </div>
+                <div>
+                    <dt class="text-sm font-medium text-slate-500">Address</dt>
+                    <dd class="mt-1 text-slate-900">@InvitationStatus.Describe(user, DateTimeOffset.UtcNow)</dd>
+                </div>
+            </dl>
+
+            <section class="mt-8" aria-labelledby="memberships-heading">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="memberships-heading" class="text-lg font-semibold text-slate-900">Memberships</h2>
+                    @if (membershipList is { CanAddMembership: true })
+                    {
+                        <button type="button"
+                                class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                                @onclick="OpenAddMembershipAsync">Add membership</button>
+                    }
+                </div>
+
+                @if (membershipsLoading)
+                {
+                    <p class="mt-3 text-sm text-slate-500">Loading...</p>
+                }
+                else if (membershipsError is not null)
+                {
+                    <p class="mt-3 text-sm text-red-600" role="alert">@membershipsError</p>
+                }
+                else if (membershipList is not null)
+                {
+                    @if (membershipList.Memberships.Count == 0)
+                    {
+                        <p class="mt-3 text-sm text-slate-500">No memberships.</p>
+                    }
+                    <ul class="mt-3 space-y-3">
+                        @foreach (var membership in membershipList.Memberships)
+                        {
+                            var current = membership;
+                            <li @key="current.ApplicationId" class="rounded-lg border border-slate-200 p-4">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="font-medium text-slate-900">@current.ApplicationName</p>
+                                        <p class="text-sm text-slate-500">@current.OrganizationName</p>
+                                    </div>
+                                    <div class="flex flex-wrap gap-2">
+                                        @if (membershipList.CanMove(current))
+                                        {
+                                            <button type="button"
+                                                    class="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-100"
+                                                    @onclick="() => OpenMoveMembership(current)">Move</button>
+                                        }
+                                        @if (membershipList.CanRemove(current))
+                                        {
+                                            <button type="button"
+                                                    class="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-100"
+                                                    @onclick="() => OpenRemoveMembership(current)">Remove</button>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="mt-3">
+                                    <span class="block text-sm font-medium text-slate-500">Roles</span>
+                                    @if (rolesErrors.TryGetValue(current.ApplicationId, out var rolesError))
+                                    {
+                                        <p class="mt-1 text-sm text-red-600" role="alert">@rolesError</p>
+                                    }
+                                    else if (!rolesByApplication.TryGetValue(current.ApplicationId, out var roles))
+                                    {
+                                        <p class="mt-1 text-sm text-slate-500">Loading...</p>
+                                    }
+                                    else if (roles.Count == 0)
+                                    {
+                                        <p class="mt-1 text-sm text-slate-500">No roles</p>
+                                    }
+                                    else
+                                    {
+                                        <ul class="mt-1 flex flex-wrap gap-2">
+                                            @foreach (var role in roles)
+                                            {
+                                                <li @key="role.Id" class="flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-sm">
+                                                    <a href="@RoleRoutes.Detail(role.Id)" class="text-slate-900 hover:underline">@role.Name</a>
+                                                    @if (membershipList.CanRemoveRole(current, role))
+                                                    {
+                                                        var removable = role;
+                                                        <button type="button" aria-label="@($"Remove {removable.Name}")" title="Remove role"
+                                                                class="-mr-1 rounded-full px-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+                                                                @onclick="() => OpenRemoveRole(current, removable)">&times;</button>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    @if (membershipList.CanAddRole(current))
+                                    {
+                                        <button type="button" class="mt-2 text-sm text-slate-700 underline hover:text-slate-900"
+                                                @onclick="() => OpenAssignRoleAsync(current)">Add role</button>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+        else if (model.Mode != EntityPageMode.View)
+        {
+            @if (model.Mode == EntityPageMode.Create)
+            {
+                <p class="mb-3 text-sm text-slate-600">
+                    Created in @(Auth.ActiveOrganizationName ?? "the organization you stand in"). They are
+                    emailed an invitation link to choose their own password, which also verifies the address.
+                </p>
+            }
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label>
+                    <span class="block text-sm font-medium text-slate-600">First name</span>
+                    <input class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                           required @bind="form.FirstName" @bind:event="oninput" />
+                </label>
+                <label>
+                    <span class="block text-sm font-medium text-slate-600">Last name <span class="font-normal text-slate-400">(optional)</span></span>
+                    <input class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                           @bind="form.LastName" @bind:event="oninput" />
+                </label>
+                @if (model.Mode == EntityPageMode.Create)
+                {
+                    <label>
+                        <span class="block text-sm font-medium text-slate-600">Email</span>
+                        <input type="email" autocomplete="off" required
+                               class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                               @bind="form.Email" @bind:event="oninput" />
+                    </label>
+                }
+                else if (user is not null)
+                {
+                    <div>
+                        <span class="block text-sm font-medium text-slate-600">Email</span>
+                        <p class="mt-1 text-sm text-slate-900">@user.Email</p>
+                        <p class="mt-1 text-xs text-slate-500">Only its owner can change the address they sign in with.</p>
+                    </div>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Actions>
+        <button type="button"
+                class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                @onclick="OpenSetPassword">Set password</button>
+        @if (user is { EmailVerified: false })
+        {
+            <button type="button"
+                    class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                    @onclick="OpenResendInvitation">Resend invitation</button>
+        }
+    </Actions>
+</EntityPage>
+
+<Dialog IsOpen="settingPassword" Title="Set password" OnClose="CloseSetPassword">
+    @if (settingPassword && user is not null)
+    {
+        <form class="space-y-3" @onsubmit="SetPasswordAsync" @onsubmit:preventDefault>
+            <p class="text-sm text-slate-600">
+                @DisplayName(user) is signed out everywhere, and has to choose a new
+                password at their next sign-in.
+            </p>
+            <label class="block">
+                <span class="block text-sm font-medium text-slate-600">New password</span>
+                <input type="password" autocomplete="new-password" required
+                       class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+                       @bind="newPassword" @bind:event="oninput" />
+            </label>
+            @if (setPasswordError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@setPasswordError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="submit"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@(saving || string.IsNullOrWhiteSpace(newPassword))">
+                    @(saving ? "Setting…" : "Set password")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseSetPassword">Cancel</button>
+            </div>
+        </form>
+    }
+</Dialog>
+
+<Dialog IsOpen="resendingInvitation" Title="Resend invitation" OnClose="CloseResendInvitation">
+    @if (resendingInvitation && user is not null)
+    {
+        <div class="space-y-3">
+            <p class="text-sm text-slate-600">
+                @DisplayName(user) is emailed a new invitation link at @user.Email. Any earlier link
+                stops working.
+            </p>
+            @if (resendError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@resendError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@saving" @onclick="ResendInvitationAsync">
+                    @(saving ? "Sending…" : "Send")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseResendInvitation">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+<Dialog IsOpen="addingMembership" Title="Add membership" OnClose="CloseMembershipDialogs">
+    @if (addingMembership && user is not null)
+    {
+        <div class="space-y-4">
+            <div>
+                <span class="block text-sm font-medium text-slate-600">Organization</span>
+                <div class="mt-1">
+                    <OrganizationPicker InitialId="Auth.ActiveOrganizationId" Label="Organization" OnPick="PickAddOrganizationAsync" />
+                </div>
+            </div>
+            <div>
+                <span class="block text-sm font-medium text-slate-600">Application</span>
+                @if (addOrganizationId is null)
+                {
+                    <p class="mt-1 text-sm text-slate-500">Choose an organization first.</p>
+                }
+                else if (addApplicationsError is not null)
+                {
+                    <p class="mt-1 text-sm text-red-600" role="alert">@addApplicationsError</p>
+                }
+                else if (addApplications is null)
+                {
+                    <p class="mt-1 text-sm text-slate-500">Loading...</p>
+                }
+                else if (addApplications.Count == 0)
+                {
+                    <p class="mt-1 text-sm text-slate-500">There is no application to add this user to in that organization.</p>
+                }
+                else
+                {
+                    <select aria-label="Application" @bind="addApplicationId"
+                            class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none">
+                        <option value="">Choose an application</option>
+                        @foreach (var application in addApplications)
+                        {
+                            <option value="@application.Id">@application.Name</option>
+                        }
+                    </select>
+                }
+            </div>
+            @if (dialogError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@dialogError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@(saving || !CanConfirmAddMembership)" @onclick="AddMembershipAsync">
+                    @(saving ? "Adding…" : "Add")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseMembershipDialogs">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+<Dialog IsOpen="movingMembership is not null" Title="Move membership" OnClose="CloseMembershipDialogs">
+    @if (movingMembership is { } moving && user is not null)
+    {
+        <div class="space-y-4">
+            <p class="text-sm text-slate-600">
+                Moves @DisplayName(user)'s membership in @moving.ApplicationName from @moving.OrganizationName
+                to the organization chosen below. Roles whose organization is not on the new organization's
+                line are removed. Keeping roles needs Write access over Role.
+            </p>
+            <div>
+                <span class="block text-sm font-medium text-slate-600">Organization</span>
+                <div class="mt-1">
+                    <OrganizationPicker InitialId="moving.OrganizationId" Label="Organization" OnPick="PickMoveOrganization" />
+                </div>
+            </div>
+            @if (dialogError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@dialogError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@(saving || moveOrganizationId is null || moveOrganizationId == moving.OrganizationId)"
+                        @onclick="MoveMembershipAsync">
+                    @(saving ? "Moving…" : "Move")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseMembershipDialogs">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+<Dialog IsOpen="removingMembership is not null" Title="Remove membership" OnClose="CloseMembershipDialogs">
+    @if (removingMembership is { } removing && user is not null)
+    {
+        <div class="space-y-3">
+            <p class="text-sm text-slate-600">
+                @DisplayName(user) is no longer a member of @removing.ApplicationName. The roles on this
+                membership are removed with it.
+            </p>
+            @if (dialogError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@dialogError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@saving" @onclick="RemoveMembershipAsync">
+                    @(saving ? "Removing…" : "Remove")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseMembershipDialogs">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+<Dialog IsOpen="assigningRoleTo is not null" Title="Add role" OnClose="CloseMembershipDialogs">
+    @if (assigningRoleTo is { } assigning && user is not null)
+    {
+        <div class="space-y-4">
+            <p class="text-sm text-slate-600">
+                A role for @DisplayName(user) in @assigning.ApplicationName, at @assigning.OrganizationName.
+            </p>
+            @if (assignableRolesError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@assignableRolesError</p>
+            }
+            else if (assignableRoles is null)
+            {
+                <p class="text-sm text-slate-500">Loading...</p>
+            }
+            else if (assignableRoles.Count == 0)
+            {
+                <p class="text-sm text-slate-500">There is no role to assign on this membership.</p>
+            }
+            else
+            {
+                <select aria-label="Role" @bind="assignRoleId"
+                        class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none">
+                    <option value="">Choose a role</option>
+                    @foreach (var role in assignableRoles)
+                    {
+                        <option value="@role.Id">@role.Name</option>
+                    }
+                </select>
+            }
+            @if (dialogError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@dialogError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@(saving || !CanConfirmAssignRole)" @onclick="AssignRoleAsync">
+                    @(saving ? "Adding…" : "Add")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseMembershipDialogs">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+<Dialog IsOpen="removingRole is not null" Title="Remove role" OnClose="CloseMembershipDialogs">
+    @if (removingRole is { } removingAssignment && user is not null)
+    {
+        <div class="space-y-3">
+            <p class="text-sm text-slate-600">
+                @DisplayName(user) no longer holds @removingAssignment.Role.Name in @removingAssignment.Membership.ApplicationName.
+            </p>
+            @if (dialogError is not null)
+            {
+                <p class="text-sm text-red-600" role="alert">@dialogError</p>
+            }
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        class="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                        disabled="@saving" @onclick="RemoveRoleAsync">
+                    @(saving ? "Removing…" : "Remove")
+                </button>
+                <button type="button" class="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        @onclick="CloseMembershipDialogs">Cancel</button>
+            </div>
+        </div>
+    }
+</Dialog>
+
+@code {
+    private static readonly EntityRoutes Routes = new("users");
+    private static readonly EntityRoutes RoleRoutes = new("roles");
+
+    [Parameter]
+    public Guid? Id { get; set; }
+
+    private EntityPageModel model = new(Routes, EntityPageMode.Create, null, CanWrite: false);
+    private UserDto? user;
+    private UserForm form = new();
+
+    private bool loading;
+    private string? loadError;
+    private bool saving;
+    private string? saveError;
+
+    private bool settingPassword;
+    private string newPassword = string.Empty;
+    private string? setPasswordError;
+
+    private bool resendingInvitation;
+    private string? resendError;
+
+    // The Memberships section, read for the user it was last read for; its failures stay in it.
+    private Guid? membershipsOf;
+    private MembershipList? membershipList;
+    private bool membershipsLoading;
+    private string? membershipsError;
+    private Dictionary<Guid, List<RoleDto>> rolesByApplication = new();
+    private Dictionary<Guid, string> rolesErrors = new();
+
+    // The membership and role dialogs: one open at a time, each showing its failure inside itself.
+    private string? dialogError;
+
+    private bool addingMembership;
+    private Guid? addOrganizationId;
+    private IReadOnlyList<MembershipApplicationDto>? addApplications;
+    private string? addApplicationsError;
+    private Guid? addApplicationId;
+    private int addApplicationsRead;
+
+    private UserMembershipDto? movingMembership;
+    private Guid? moveOrganizationId;
+
+    private UserMembershipDto? removingMembership;
+
+    private UserMembershipDto? assigningRoleTo;
+    private List<RoleDto>? assignableRoles;
+    private string? assignableRolesError;
+    private Guid? assignRoleId;
+
+    private (UserMembershipDto Membership, RoleDto Role)? removingRole;
+
+    private bool CanConfirmAssignRole =>
+        assignRoleId is { } chosen
+        && assignableRoles is not null
+        && assignableRoles.Any(role => role.Id == chosen);
+
+    private bool CanConfirmAddMembership =>
+        addOrganizationId is not null
+        && addApplicationId is { } chosen
+        && addApplications is not null
+        && addApplications.Any(application => application.Id == chosen);
+
+    private string Title => model.Mode == EntityPageMode.Create
+        ? "New user"
+        : user is null ? "User" : DisplayName(user);
+
+    private static string DisplayName(UserDto user) =>
+        user.LastName is null ? user.FirstName : $"{user.FirstName} {user.LastName}";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // A new Id arrives through the parameters; a move to or from /edit only through here.
+    protected override Task OnParametersSetAsync() => ApplyLocationAsync();
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await ApplyLocationAsync();
+            StateHasChanged();
+        });
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private async Task ApplyLocationAsync()
+    {
+        var mode = EntityRoutes.ModeOf(Id?.ToString(), Navigation.ToBaseRelativePath(Navigation.Uri));
+        model = new EntityPageModel(Routes, mode, Id?.ToString(), Auth.Can(EntityType.User, AccessType.Write));
+        saveError = null;
+
+        if (model.RedirectWithoutWrite is { } elsewhere)
+        {
+            Navigation.NavigateTo(elsewhere, replace: true);
+            return;
+        }
+
+        if (mode == EntityPageMode.Create)
+        {
+            user = null;
+            loadError = null;
+            form = new UserForm();
+            return;
+        }
+
+        if (user?.Id != Id)
+        {
+            await LoadAsync(Id!.Value);
+        }
+
+        // Every entry into edit mode starts from the user as stored: Cancel discarded the rest.
+        if (mode == EntityPageMode.Edit && user is not null)
+        {
+            form = UserForm.FromUser(user);
+        }
+
+        // The section shows in view mode only, so it is read there, once per user.
+        if (mode == EntityPageMode.View && user is not null && membershipsOf != user.Id)
+        {
+            await LoadMembershipsAsync(user.Id);
+        }
+    }
+
+    // The memberships, then the roles on each. A failure stays in the section, or in its
+    // membership's block: the user's fields above it are shown all the same.
+    private async Task LoadMembershipsAsync(Guid userId)
+    {
+        membershipsOf = userId;
+        membershipsLoading = true;
+        membershipsError = null;
+        membershipList = null;
+        rolesByApplication = new();
+        rolesErrors = new();
+        try
+        {
+            var result = await UserApi.GetMembershipsAsync(userId);
+
+            if (!result.IsSuccess || result.Data is null)
+            {
+                membershipsError = UserMessages.ForReadMemberships(result.StatusCode);
+
+                if (result.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    await Auth.RefreshAsync();
+                }
+
+                return;
+            }
+
+            membershipList = new MembershipList(
+                result.Data,
+                Auth.Can(EntityType.User, AccessType.Write),
+                Auth.Can(EntityType.Role, AccessType.Write));
+        }
+        catch (Exception)
+        {
+            membershipsError = UserMessages.ForReadMemberships(null);
+            return;
+        }
+        finally
+        {
+            membershipsLoading = false;
+        }
+
+        StateHasChanged();
+        await Task.WhenAll(membershipList.Memberships.Select(membership => LoadRolesAsync(userId, membership.ApplicationId)));
+    }
+
+    private async Task LoadRolesAsync(Guid userId, Guid applicationId)
+    {
+        try
+        {
+            var result = await UserApi.GetRolesAsync(userId, applicationId);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                rolesByApplication[applicationId] = result.Data;
+            }
+            else
+            {
+                rolesErrors[applicationId] = UserMessages.ForReadMemberships(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            rolesErrors[applicationId] = UserMessages.ForReadMemberships(null);
+        }
+    }
+
+    private async Task LoadAsync(Guid id)
+    {
+        loading = true;
+        loadError = null;
+        user = null;
+        try
+        {
+            var result = await UserApi.GetByIdAsync(id);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                user = result.Data;
+            }
+            else
+            {
+                loadError = UserMessages.ForRead(result.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            loadError = UserMessages.ForRead(null);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private Task SaveAsync() => model.Mode == EntityPageMode.Create ? CreateAsync() : UpdateAsync();
+
+    private async Task UpdateAsync()
+    {
+        if (Id is not { } id)
+        {
+            return;
+        }
+
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await UserApi.UpdateAsync(id, form.ToUpdateCommand(id));
+
+            if (result.IsSuccess)
+            {
+                // Read again on the detail page, so it shows what was stored rather than what was typed.
+                user = null;
+                Navigation.NavigateTo(model.AfterSave(id));
+                return;
+            }
+
+            saveError = result.ExceptionMessage ?? "The user could not be saved.";
+        }
+        catch (Exception ex)
+        {
+            saveError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // Through the proxy: an invitation carries no secret. It names no organization - the user is
+    // created where the administrator stands - and no password: the person chooses their own.
+    private async Task CreateAsync()
+    {
+        saving = true;
+        saveError = null;
+        try
+        {
+            var result = await UserApi.InviteAsync(form.ToInviteCommand());
+
+            if (result.IsSuccess)
+            {
+                Navigation.NavigateTo(model.AfterSave(result.Data));
+                return;
+            }
+
+            saveError = UserMessages.ForCreate(result.StatusCode);
+
+            if (result.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await Auth.RefreshAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            saveError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenSetPassword()
+    {
+        settingPassword = true;
+        newPassword = string.Empty;
+        setPasswordError = null;
+    }
+
+    private void CloseSetPassword()
+    {
+        settingPassword = false;
+        newPassword = string.Empty;
+    }
+
+    // The BFF's own route: it sets the password, marks it as one the owner must replace, and
+    // ends every session they hold - the caller's own too, when it is their own page.
+    private async Task SetPasswordAsync()
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        saving = true;
+        setPasswordError = null;
+        try
+        {
+            using var response = await HttpClients.CreateClient(AuthState.HttpClientName).PostAsJsonAsync(
+                $"auth/users/{user.Id}/password",
+                new { Password = newPassword });
+
+            if (response.IsSuccessStatusCode)
+            {
+                CloseSetPassword();
+                await Auth.RefreshAsync();
+                return;
+            }
+
+            setPasswordError = UserMessages.ForSetPassword(response.StatusCode);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await Auth.RefreshAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            setPasswordError = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenResendInvitation()
+    {
+        resendingInvitation = true;
+        resendError = null;
+    }
+
+    private void CloseResendInvitation() => resendingInvitation = false;
+
+    private async Task ResendInvitationAsync()
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        saving = true;
+        resendError = null;
+        try
+        {
+            var result = await UserApi.ResendInvitationAsync(user.Id, new ResendInvitationCommand { UserId = user.Id });
+
+            if (result.IsSuccess)
+            {
+                CloseResendInvitation();
+
+                // Read again, so the page shows the new invitation's expiry.
+                await LoadAsync(user.Id);
+                return;
+            }
+
+            resendError = UserMessages.ForResendInvitation(result.StatusCode);
+
+            if (result.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await Auth.RefreshAsync();
+            }
+        }
+        catch (Exception)
+        {
+            resendError = UserMessages.ForResendInvitation(null);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void CloseMembershipDialogs()
+    {
+        addingMembership = false;
+        addOrganizationId = null;
+        addApplications = null;
+        addApplicationsError = null;
+        addApplicationId = null;
+        movingMembership = null;
+        moveOrganizationId = null;
+        removingMembership = null;
+        assigningRoleTo = null;
+        assignableRoles = null;
+        assignableRolesError = null;
+        assignRoleId = null;
+        removingRole = null;
+        dialogError = null;
+    }
+
+    // Opens on the organization the caller stands in, the one a create defaults to.
+    private Task OpenAddMembershipAsync()
+    {
+        CloseMembershipDialogs();
+        addingMembership = true;
+
+        return Auth.ActiveOrganizationId is { } active ? ReadApplicationsAsync(active) : Task.CompletedTask;
+    }
+
+    private Task PickAddOrganizationAsync(OrganizationNodeDto organization) =>
+        organization.Id == addOrganizationId ? Task.CompletedTask : ReadApplicationsAsync(organization.Id);
+
+    // Read again for every organization chosen; an answer for one chosen earlier is dropped.
+    private async Task ReadApplicationsAsync(Guid organizationId)
+    {
+        var read = ++addApplicationsRead;
+        addOrganizationId = organizationId;
+        addApplications = null;
+        addApplicationsError = null;
+        addApplicationId = null;
+
+        string? error = null;
+        IReadOnlyList<MembershipApplicationDto>? applications = null;
+        try
+        {
+            var result = await UserApi.GetMembershipApplicationsAsync(new GetMembershipApplicationsQuery { OrganizationId = organizationId });
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                applications = membershipList?.ApplicationsToAdd(result.Data) ?? result.Data;
+            }
+            else
+            {
+                error = UserMessages.ForReadMembershipChoices(result.StatusCode, forRoles: false);
+
+                if (result.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    await Auth.RefreshAsync();
+                }
+            }
+        }
+        catch (Exception)
+        {
+            error = UserMessages.ForReadMembershipChoices(null, forRoles: false);
+        }
+
+        if (read != addApplicationsRead || !addingMembership)
+        {
+            return;
+        }
+
+        addApplications = applications;
+        addApplicationsError = error;
+    }
+
+    private Task AddMembershipAsync()
+    {
+        if (user is null || addOrganizationId is not { } organizationId || addApplicationId is not { } applicationId)
+        {
+            return Task.CompletedTask;
+        }
+
+        var userId = user.Id;
+        return ChangeAsync(
+            () => UserApi.AddMembershipAsync(userId, new AddUserMembershipCommand
+            {
+                UserId = userId,
+                ApplicationId = applicationId,
+                OrganizationId = organizationId
+            }),
+            UserMessages.ForAddMembership);
+    }
+
+    private void OpenMoveMembership(UserMembershipDto membership)
+    {
+        CloseMembershipDialogs();
+        movingMembership = membership;
+        moveOrganizationId = membership.OrganizationId;
+    }
+
+    private void PickMoveOrganization(OrganizationNodeDto organization) => moveOrganizationId = organization.Id;
+
+    private Task MoveMembershipAsync()
+    {
+        if (user is null || movingMembership is not { } membership || moveOrganizationId is not { } organizationId)
+        {
+            return Task.CompletedTask;
+        }
+
+        var userId = user.Id;
+        return ChangeAsync(
+            () => UserApi.MoveMembershipAsync(userId, membership.ApplicationId, new MoveUserMembershipCommand
+            {
+                UserId = userId,
+                ApplicationId = membership.ApplicationId,
+                OrganizationId = organizationId
+            }),
+            UserMessages.ForMoveMembership);
+    }
+
+    private void OpenRemoveMembership(UserMembershipDto membership)
+    {
+        CloseMembershipDialogs();
+        removingMembership = membership;
+    }
+
+    private Task RemoveMembershipAsync()
+    {
+        if (user is null || removingMembership is not { } membership)
+        {
+            return Task.CompletedTask;
+        }
+
+        var userId = user.Id;
+        return ChangeAsync(() => UserApi.RemoveMembershipAsync(userId, membership.ApplicationId), UserMessages.ForRemoveMembership);
+    }
+
+    private async Task OpenAssignRoleAsync(UserMembershipDto membership)
+    {
+        CloseMembershipDialogs();
+        assigningRoleTo = membership;
+
+        if (user is null)
+        {
+            return;
+        }
+
+        string? error = null;
+        List<RoleDto>? roles = null;
+        try
+        {
+            var result = await UserApi.GetAssignableRolesAsync(user.Id, membership.ApplicationId);
+
+            if (result.IsSuccess && result.Data is not null)
+            {
+                roles = result.Data;
+            }
+            else
+            {
+                error = UserMessages.ForReadMembershipChoices(result.StatusCode, forRoles: true);
+
+                if (result.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    await Auth.RefreshAsync();
+                }
+            }
+        }
+        catch (Exception)
+        {
+            error = UserMessages.ForReadMembershipChoices(null, forRoles: true);
+        }
+
+        // Closed, or opened for another membership, while this was read: the answer is not its.
+        if (assigningRoleTo != membership)
+        {
+            return;
+        }
+
+        assignableRoles = roles;
+        assignableRolesError = error;
+    }
+
+    private Task AssignRoleAsync()
+    {
+        if (user is null || assigningRoleTo is not { } membership || assignRoleId is not { } roleId)
+        {
+            return Task.CompletedTask;
+        }
+
+        var userId = user.Id;
+        return ChangeAsync(
+            () => UserApi.AssignRoleAsync(userId, membership.ApplicationId, new AssignRoleToUserCommand
+            {
+                UserId = userId,
+                ApplicationId = membership.ApplicationId,
+                RoleId = roleId
+            }),
+            UserMessages.ForAssignRole);
+    }
+
+    private void OpenRemoveRole(UserMembershipDto membership, RoleDto role)
+    {
+        CloseMembershipDialogs();
+        removingRole = (membership, role);
+    }
+
+    private Task RemoveRoleAsync()
+    {
+        if (user is null || removingRole is not { } assignment)
+        {
+            return Task.CompletedTask;
+        }
+
+        var userId = user.Id;
+        return ChangeAsync(
+            () => UserApi.RemoveRoleAsync(userId, assignment.Membership.ApplicationId, assignment.Role.Id),
+            UserMessages.ForRemoveRole);
+    }
+
+    // One membership or role change, sent on its own when its dialog is confirmed. A failure
+    // stays in the dialog. A success closes it, refreshes the caller's grants - the change may be
+    // to their own - and reads the section again, so it shows what was stored and the controls
+    // follow the refreshed grants.
+    private async Task ChangeAsync(Func<Task<Result>> send, Func<HttpStatusCode?, string?, string> messageFor)
+    {
+        if (user is null)
+        {
+            return;
+        }
+
+        var userId = user.Id;
+        saving = true;
+        dialogError = null;
+        try
+        {
+            var result = await send();
+
+            if (result.IsSuccess)
+            {
+                CloseMembershipDialogs();
+                await Auth.RefreshAsync();
+                await LoadMembershipsAsync(userId);
+                return;
+            }
+
+            dialogError = messageFor(result.StatusCode, result.ExceptionMessage);
+
+            if (result.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await Auth.RefreshAsync();
+            }
+        }
+        catch (Exception)
+        {
+            dialogError = messageFor(null, null);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

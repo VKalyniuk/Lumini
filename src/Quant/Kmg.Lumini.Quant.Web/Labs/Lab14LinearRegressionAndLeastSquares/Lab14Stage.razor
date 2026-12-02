@@ -1,0 +1,77 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@* LAB14's stage (spec Q-066, Page and island, Stage module): the scatter, then the SSE map and the
+   residual plot side by side from a 768 px viewport (the map left) and stacked below. Until the
+   stage module draws, they are the inline SVG of Lab14StageSvg; once the module is loaded the
+   island also renders the canvas in the same box, hidden, and the module's first draw sets
+   data-stage-live on the box (data-lab-stage), which hides the SVG and shows the canvas, which
+   draws them all (layout v16, kind 16) and takes the drags of the trial line's handles, the extra
+   point and the map's trial point (the drag hook; the handles are not focusable, the sliders are
+   their keyboard path, rule 4). Either is described by the readouts' summary (A11Y-05); one legend
+   (Lab14StageLegend) after every chart names every mark in groups, never by colour alone; its
+   state-dependent entries follow the drawn model (ShowLegend), refreshed alone.
+
+   The canvas carries every word the module draws as a data attribute, from Text/Lab14Text, so the
+   module holds no copy of its own - exactly the list in the header of
+   lab-stage/kinds/regression.js: the scatter's axis titles, "{c} of {P} points beyond the chart's
+   edges", the DEC-54 caption, the SSE map's heading, axis titles, contours caption and no-spread
+   caption, "Needs at least 2 points.", the residual plot's heading and axis titles and its
+   no-spread caption. The legend starts under the scatter's left edge: its y title's line, its y
+   labels' column and two gaps. *@
+
+<figure data-lab-stage class="relative mx-0 mb-0 rounded-panel border border-border bg-surface px-3 pt-4 pb-3 [grid-area:stage]">
+    <div class="[[data-stage-live]_&]:hidden">
+        <Lab14StageSvg Model="Model" DescribedBy="lab14-summary" />
+    </div>
+
+    @if (CanvasId is not null)
+    {
+        <canvas id="@CanvasId"
+                role="img"
+                aria-label="@Text.Lab14.CanvasLabel"
+                aria-describedby="lab14-summary"
+                data-axis-x="@Text.Lab14.ScatterAxisX"
+                data-axis-y="@Text.Lab14.ScatterAxisY"
+                data-outside="@Text.Lab14.ScatterOutsideTemplate"
+                data-caption="@Text.Lab.AboveLevelCaption"
+                data-map-heading="@Text.Lab14.MapHeading"
+                data-map-axis-x="@Text.Lab14.MapAxisX"
+                data-map-axis-y="@Text.Lab14.MapAxisY"
+                data-map-contours="@Text.Lab14.MapContours"
+                data-map-no-spread="@Text.Lab14.MapNoSpread"
+                data-needs-points="@Text.Lab14.NeedsTwoPoints"
+                data-residuals-heading="@Text.Lab14.ResidualsHeading"
+                data-residuals-axis-x="@Text.Lab14.ResidualsAxisX"
+                data-residuals-axis-y="@Text.Lab14.ResidualsAxisY"
+                data-residuals-no-spread="@Text.Lab14.XNoSpread"
+                class="hidden w-full [[data-stage-live]_&]:block"></canvas>
+    }
+
+    <Lab14StageLegend @ref="_legend" Inset="@LegendInset" State="Lab14LegendState.Of(Model)" />
+</figure>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private Lab14StageLegend? _legend;
+
+    /// <summary>The charts the SVG draws until the canvas takes over.</summary>
+    [Parameter, EditorRequired]
+    public Lab14ChartModel Model { get; set; } = null!;
+
+    /// <summary>The canvas's id once the stage module is loaded; null renders no canvas.</summary>
+    [Parameter]
+    public string? CanvasId { get; set; }
+
+    // The legend's left padding in rem, invariant: the scatter's inset - its y title's line, the y
+    // labels' column (the prerendered model's widest label) and two gaps (DS-20).
+    private string LegendInset =>
+        Lab01ChartModel.PlotInsetRem(Lab14StageSvg.YLabelChars(Model)).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Shows the legend's state-dependent entries as the drawn model has them, by rendering the
+    /// legend alone, without the island or this stage (spec Q-009, rule 22).
+    /// </summary>
+    public void ShowLegend(Lab14LegendState state) => _legend?.Show(state);
+}

@@ -1,0 +1,151 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB06's parameter panel (spec Q-022, The panel, rule 4; DEC-144, DEC-49, DEC-59, R4), composing
+   the lab-generic parts as LAB05's (Lab05Panel): every parameter a slider and field (LabSlider) in
+   definition order with its static range - Up-probability p, Steps K, Paths M with, under it,
+   muted and never blocking, the work-warning line "K × M = <total> steps" while
+   Session.ShowsWorkWarning (over the session's level, the injected one in tests; DEC-49; not
+   announced); the presets and "Reset to defaults".
+
+   A drag or key move of K or M stops at Lab06.Definition.EffectiveMax with the boundary cue: the
+   island's OnDrag answers true there (Lab06Session.StopAt, Lab06Controls.ProductStop), and the
+   slider shows DEC-59's message naming the other size and the allowed maximum, as of this panel's
+   last render - the island refreshes the panel when a change other than a drag leaves K or M
+   different (a drag's release included), and the work-warning line alone (LabWorkWarning) on
+   every change that alters it (spec Q-016). A typed value over the limit is refused by the
+   island's OnTyped with the same message; out of range with the shared range or whole-number
+   message. The p field accepts any value in [0, 1] and shows the link's fraction without trailing
+   zeros (LabSlider's NumberFormat.Plain).
+
+   A preset or Reset reaches the island through a plain delegate, so only this panel renders
+   (spec Q-009, rule 22). Its frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab06-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab06-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var parameter in Lab06.Definition.Parameters)
+    {
+        var id = parameter.Id;
+        <LabSlider @key="id"
+                   @ref="_sliders[id]"
+                   IdPrefix="lab06"
+                   Values="_values"
+                   Definition="parameter"
+                   Spec="Lab06Controls.Spec(id)"
+                   Label="Text.Lab06.ParameterLabelParts(id)"
+                   CueMessage="@CueMessage(id)"
+                   Disabled="Disabled"
+                   OnDrag="OnDrag"
+                   OnDragEnd="OnDragEnd"
+                   OnTyped="OnTyped" />
+
+        @if (id == Lab06.PathsId)
+        {
+            <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+        }
+    }
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab06.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab06.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private LabWorkWarning? _workWarningLine;
+
+    public Lab06Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab06Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>
+    /// A slider drag (see <see cref="LabSlider.OnDrag"/>): true when the move was stopped at the
+    /// product limit (the boundary cue).
+    /// </summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>); over the product limit it is refused with DEC-59's message.</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    private Lab06Parameters Parameters => Session.Parameters;
+
+    /// <summary>Renders this panel again from the session, without the island (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders the work-warning line alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    /// <summary>Shows the boundary cue on the slider of <paramref name="parameterId"/>.</summary>
+    public void Cue(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Cue();
+        }
+    }
+
+    // The boundary cue's message: K and M stop at the product limit (DEC-59's message, naming the
+    // other size and the maximum the limit leaves); p never stops short.
+    private string? CueMessage(string id) => id switch
+    {
+        Lab06.StepsId => Text.Lab06.ProductLimitMessage(id, Parameters.Paths, (long)Session.EffectiveMax(id)),
+        Lab06.PathsId => Text.Lab06.ProductLimitMessage(id, Parameters.Steps, (long)Session.EffectiveMax(id)),
+        _ => null,
+    };
+}

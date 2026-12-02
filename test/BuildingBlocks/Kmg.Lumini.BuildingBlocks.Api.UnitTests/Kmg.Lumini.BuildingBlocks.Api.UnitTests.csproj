@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test toolchain and common props come from test/Directory.Build.props. -->
+
+  <ItemGroup>
+    <!-- The code under test builds on ASP.NET Core's endpoint-filter abstractions. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Api\Kmg.Lumini.BuildingBlocks.Api.csproj" />
+  </ItemGroup>
+
+</Project>

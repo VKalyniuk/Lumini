@@ -1,0 +1,67 @@
+@* The copy fallback (spec Q-006, Link and Seed): when the clipboard refuses, a small panel
+   under the button that asked - "Copy this link:" or "Copy this seed:" - with the text in a
+   read-only field, focused and selected (the stage module selects a field marked
+   data-select-on-focus when it gets focus), so the reader copies it by hand. Escape or Close
+   closes it. *@
+
+<div role="dialog"
+     aria-labelledby="@LabelId"
+     @onkeydown="OnKeyDown"
+     class="quant-lab-copy-fallback absolute top-full right-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-panel border border-border bg-surface p-3 shadow-popup">
+    <label id="@LabelId" for="@FieldId" class="block text-label tracking-label case-label text-text">@Label</label>
+    <div class="mt-2 flex items-center gap-control">
+        <input @ref="_field"
+               id="@FieldId"
+               type="text"
+               readonly
+               value="@Value"
+               data-select-on-focus
+               class="min-w-0 flex-1 rounded-control border border-control-boundary bg-bg px-2 py-1 font-mono text-label text-text
+                      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory" />
+        <button type="button"
+                @onclick="OnClose"
+                class="rounded-control border border-border bg-surface px-2 py-1 text-label text-text hover:bg-bg
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory">
+            @Text.Lab.Close
+        </button>
+    </div>
+</div>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private ElementReference _field;
+
+    /// <summary>A unique prefix for the ids inside, such as <c>lab01-share</c>.</summary>
+    [Parameter, EditorRequired]
+    public string IdPrefix { get; set; } = string.Empty;
+
+    /// <summary>The label: "Copy this link:" or "Copy this seed:".</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The text to copy.</summary>
+    [Parameter, EditorRequired]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Called by Close and Escape.</summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private string LabelId => IdPrefix + "-fallback-label";
+
+    private string FieldId => IdPrefix + "-fallback-field";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _field.FocusAsync();
+        }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

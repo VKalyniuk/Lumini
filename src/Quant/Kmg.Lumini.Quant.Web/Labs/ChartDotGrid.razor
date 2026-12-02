@@ -1,0 +1,61 @@
+@* The SVG stand-in's dot grid (spec Q-056, rules 2 and 7; DEC-41): an HTML overlay under a plot's
+   <svg>, the first child of the plot's relative wrapper, with .quant-dot-grid's CSS background (a
+   1.5px dot every --quant-grid-step from the box's bottom-left, at the grid alpha), as the canvas's
+   drawGrid in core.js. Its box is the plot's, its bottom-left corner moved 0.75px right and up and
+   its top-right corner 0.75px out (Style), so the dots centre on the plot's grid points from one
+   step inside the axes, the dots on the axes are left out and the edge dots stay whole, as
+   drawGrid's loops from plot.x + step and bottom - step. The plot's <svg> is positioned after it, so
+   the grid paints under the data and the axes. Where the canvas fades the grid under bars, the
+   plot draws FadePath as its first data fill. *@
+
+@using System.Text
+
+<div aria-hidden="true" data-dot-grid class="quant-dot-grid pointer-events-none absolute" style="@Style()"></div>
+
+@code {
+    /// <summary>
+    /// The overlay's inset: the plot's box with its top and right edges 0.75px out and its bottom
+    /// and left edges 0.75px in, half a dot, so the first dot centres one step from each axis.
+    /// </summary>
+    public static string Style() => "top:-0.75px; right:-0.75px; bottom:0.75px; left:0.75px";
+
+    /// <summary>
+    /// The fade path's classes: the stage's surface at the opacity that leaves a dot under it at
+    /// the under-data alpha, as the canvas's min(gridAlpha, under).
+    /// </summary>
+    public const string FadeClass =
+        "fill-surface [fill-opacity:calc(1_-_var(--quant-grid-under-data-alpha)_/_var(--quant-grid-alpha))]";
+
+    /// <summary>
+    /// The path data of the fade over the plot's bars, in viewBox units: one closed subpath per
+    /// rect, each drawn the same way round (right, down, left), so overlapping rects union under
+    /// the nonzero fill rule; empty for no rects, when the plot draws no fade element. Numbers are
+    /// invariant with at most two decimals, as the labs' viewBox coordinates.
+    /// </summary>
+    public static string FadePath(IEnumerable<(double X, double Y, double Width, double Height)> rects)
+    {
+        ArgumentNullException.ThrowIfNull(rects);
+
+        var path = new StringBuilder();
+        foreach (var (x, y, width, height) in rects)
+        {
+            // A rect with a negative width or height starts at its other corner, so every subpath
+            // keeps the same winding.
+            var left = width < 0 ? x + width : x;
+            var top = height < 0 ? y + height : y;
+            var w = Math.Abs(width);
+            var h = Math.Abs(height);
+            path.Append('M').Append(F(left)).Append(' ').Append(F(top))
+                .Append('h').Append(F(w))
+                .Append('v').Append(F(h))
+                .Append("h-").Append(F(w))
+                .Append('Z');
+        }
+
+        return path.ToString();
+    }
+
+    // A viewBox coordinate: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+}

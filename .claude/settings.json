@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bash .claude/scripts/complete-pr.sh *)",
+      "Bash(.claude/scripts/complete-pr.sh *)"
+    ]
+  }
+}

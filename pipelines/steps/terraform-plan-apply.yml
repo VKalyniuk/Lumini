@@ -1,0 +1,142 @@
+# Terraform plan (+ optional apply) for ONE root, as a single unit of work.
+#
+# Plan and apply run in the SAME job on purpose. The plan is written to a local
+# file and applied from there, so what is applied is exactly what was planned —
+# but the file is never published as a pipeline artifact: a Terraform plan stores
+# every variable value in cleartext (`sensitive = true` only masks CLI output,
+# not the file), and these roots take registry credentials and application
+# secrets as inputs. Publishing it would hand those to anyone with read access
+# to the run.
+#
+# Review happens before the merge instead: the Terraform CI pipeline
+# (pipelines/terraform-ci.yml) runs this same template with apply: false on the
+# PR, so the plan is visible in the PR's check. Sensitive values are masked in
+# that log output.
+#
+# Auth: init, plan and apply each run inside AzureCLI@2 on the
+# lumini-terraform-deployer service connection (workload identity federation,
+# terraform/azure-devops/project). The task exposes the connection's client id,
+# tenant and id; the exports below hand them to Terraform with ARM_USE_OIDC, and
+# ARM_OIDC_REQUEST_TOKEN lets azurerm, its state backend and azuredevops request
+# a fresh ADO OIDC token for the connection whenever they need one. No auth
+# secret is mapped: from the variable groups this template takes only
+# ARM_SUBSCRIPTION_ID, ARM_TENANT_ID and the TF_VAR_ inputs.
+#
+# Used by templates/terraform-stage.yml (apply: true, on main) and by
+# terraform-ci.yml (apply: false, on a PR).
+
+parameters:
+  - name: workingDir
+    type: string
+  - name: backendConfig
+    type: string
+  - name: varFileArg
+    type: string
+    default: ''
+  # false = plan only (PR validation): no apply step is emitted.
+  - name: apply
+    type: boolean
+    default: true
+  # Extra args for `terraform plan`. PR validation passes `-lock=false` so a
+  # read-only check can never contend with (or block) a real apply.
+  - name: planExtraArgs
+    type: string
+    default: ''
+
+steps:
+  # Deployment jobs do not check out by default.
+  - checkout: self
+
+  - template: install-terraform.yml
+    parameters:
+      version: $(terraformVersion)
+
+  - task: AzureCLI@2
+    displayName: terraform init
+    inputs:
+      azureSubscription: lumini-terraform-deployer
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: false
+      workingDirectory: ${{ parameters.workingDir }}
+      inlineScript: |
+        set -euo pipefail
+        export ARM_CLIENT_ID=$AZURESUBSCRIPTION_CLIENT_ID
+        export ARM_TENANT_ID=$AZURESUBSCRIPTION_TENANT_ID
+        export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID=$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID
+        export ARM_USE_OIDC=true
+        terraform init -input=false -backend-config="${{ parameters.backendConfig }}"
+    env:
+      # State backend auth: the deployer through Azure AD (ARM_USE_AZUREAD).
+      ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+      ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+
+  # -detailed-exitcode: 0 = no changes, 2 = changes, 1 = error. Recording which
+  # one lets the apply step below no-op instead of re-applying an empty plan.
+  - task: AzureCLI@2
+    displayName: terraform plan
+    inputs:
+      azureSubscription: lumini-terraform-deployer
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: false
+      workingDirectory: ${{ parameters.workingDir }}
+      inlineScript: |
+        set -uo pipefail
+        export ARM_CLIENT_ID=$AZURESUBSCRIPTION_CLIENT_ID
+        export ARM_TENANT_ID=$AZURESUBSCRIPTION_TENANT_ID
+        export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID=$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID
+        export ARM_USE_OIDC=true
+        terraform plan -input=false -lock-timeout=120s \
+          ${{ parameters.planExtraArgs }} ${{ parameters.varFileArg }} \
+          -detailed-exitcode -out=tfplan
+        code=$?
+        case $code in
+          0) echo "No changes."; echo "##vso[task.setvariable variable=terraformHasChanges]false" ;;
+          2) echo "Changes planned."; echo "##vso[task.setvariable variable=terraformHasChanges]true" ;;
+          *) echo "terraform plan failed (exit $code)"; exit $code ;;
+        esac
+    env:
+      # azurerm, its backend and azuredevops: the deployer connection's OIDC token.
+      ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+      ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+      # Terraform inputs NOT in the var-file — secrets + external deps.
+      # Subscription/tenant reuse the stage group's ARM_* values; the project
+      # root takes them for the deployer connection, the environment roots for
+      # their providers and Key Vault connections.
+      TF_VAR_azure_subscription_id: $(ARM_SUBSCRIPTION_ID)
+      TF_VAR_azure_tenant_id: $(ARM_TENANT_ID)
+      TF_VAR_docker_registry_server: $(TF_VAR_docker_registry_server)
+      TF_VAR_docker_registry_username: $(TF_VAR_docker_registry_username)
+      TF_VAR_docker_registry_password: $(TF_VAR_docker_registry_password)
+      TF_VAR_platform_administrator_password: $(TF_VAR_platform_administrator_password)
+      TF_VAR_places_api_key: $(TF_VAR_places_api_key)
+
+  - ${{ if parameters.apply }}:
+      # Applies the plan produced above, in this same job. It already captured
+      # every variable value, so no -var-file here — only provider/backend auth.
+      - task: AzureCLI@2
+        displayName: terraform apply
+        condition: and(succeeded(), eq(variables.terraformHasChanges, 'true'))
+        inputs:
+          azureSubscription: lumini-terraform-deployer
+          scriptType: bash
+          scriptLocation: inlineScript
+          addSpnToEnvironment: false
+          workingDirectory: ${{ parameters.workingDir }}
+          inlineScript: |
+            set -euo pipefail
+            export ARM_CLIENT_ID=$AZURESUBSCRIPTION_CLIENT_ID
+            export ARM_TENANT_ID=$AZURESUBSCRIPTION_TENANT_ID
+            export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID=$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID
+            export ARM_USE_OIDC=true
+            terraform apply -input=false -lock-timeout=120s -auto-approve tfplan
+        env:
+          ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+          ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+
+  # The plan file holds cleartext variable values — never leave it on the agent.
+  - script: rm -f tfplan
+    displayName: Shred plan file
+    condition: always()
+    workingDirectory: ${{ parameters.workingDir }}

@@ -1,0 +1,594 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/.claude/">
+    <File Path=".claude/review-protocol.md" />
+    <File Path=".claude/settings.json" />
+  </Folder>
+  <Folder Name="/.claude/agents/">
+    <File Path=".claude/agents/code-reviewer.md" />
+    <File Path=".claude/agents/implementer.md" />
+    <File Path=".claude/agents/product-owner.md" />
+    <File Path=".claude/agents/security-reviewer.md" />
+    <File Path=".claude/agents/spec-reviewer.md" />
+    <File Path=".claude/agents/tech-lead.md" />
+    <File Path=".claude/agents/ui-reviewer.md" />
+    <File Path=".claude/agents/ux-reviewer.md" />
+  </Folder>
+  <Folder Name="/.claude/commands/">
+    <File Path=".claude/commands/spec.md" />
+    <File Path=".claude/commands/spec-review.md" />
+    <File Path=".claude/commands/plan.md" />
+    <File Path=".claude/commands/implement.md" />
+    <File Path=".claude/commands/sdd-full.md" />
+    <File Path=".claude/commands/simple.md" />
+  </Folder>
+  <Folder Name="/.claude/process/">
+    <File Path=".claude/process/implement-finish.md" />
+  </Folder>
+  <Folder Name="/.claude/scripts/">
+    <File Path=".claude/scripts/complete-pr.sh" />
+    <File Path=".claude/scripts/integrate-task.sh" />
+    <File Path=".claude/scripts/run-cost.py" />
+    <File Path=".claude/scripts/track-pr.sh" />
+    <File Path=".claude/scripts/wave-gates.sh" />
+  </Folder>
+  <Folder Name="/.claude/workflows/">
+    <File Path=".claude/workflows/implement-units.js" />
+    <File Path=".claude/workflows/review-round.js" />
+  </Folder>
+  <Folder Name="/.config/">
+    <File Path=".config/dotnet-tools.json" />
+  </Folder>
+  <Folder Name="/deploy/" />
+  <Folder Name="/deploy/cache/">
+    <File Path="deploy/cache/cache.dev.yaml" />
+  </Folder>
+  <Folder Name="/deploy/charts/lumini-service/">
+    <File Path="deploy/charts/lumini-service/Chart.yaml" />
+    <File Path="deploy/charts/lumini-service/values.yaml" />
+  </Folder>
+  <Folder Name="/deploy/charts/lumini-service/templates/">
+    <File Path="deploy/charts/lumini-service/templates/_helpers.tpl" />
+    <File Path="deploy/charts/lumini-service/templates/deployment.yaml" />
+    <File Path="deploy/charts/lumini-service/templates/service.yaml" />
+    <File Path="deploy/charts/lumini-service/templates/ingress.yaml" />
+  </Folder>
+  <Folder Name="/deploy/mailpit/">
+    <File Path="deploy/mailpit/mailpit.dev.yaml" />
+  </Folder>
+  <Folder Name="/deploy/postgres/">
+    <File Path="deploy/postgres/postgres.dev.yaml" />
+  </Folder>
+  <Folder Name="/deploy/rabbitmq/">
+    <File Path="deploy/rabbitmq/rabbitmq.dev.yaml" />
+  </Folder>
+  <Folder Name="/deploy/values/">
+    <File Path="deploy/values/access-dev.yaml" />
+    <File Path="deploy/values/customer-dev.yaml" />
+    <File Path="deploy/values/platform-dev.yaml" />
+    <File Path="deploy/values/leadgensearch-dev.yaml" />
+    <File Path="deploy/values/notifications-dev.yaml" />
+    <File Path="deploy/values/quant-dev.yaml" />
+    <File Path="deploy/values/leadgen-dev.yaml" />
+  </Folder>
+  <Folder Name="/docs/" />
+  <Folder Name="/docs/.index/">
+    <File Path="docs/.index/README.md" />
+    <File Path="docs/.index/ids.tsv" />
+    <File Path="docs/.index/sections.tsv" />
+  </Folder>
+  <Folder Name="/docs/Architecture/">
+    <File Path="docs/Architecture/README.md" />
+    <File Path="docs/Architecture/01-Solution-Structure.md" />
+    <File Path="docs/Architecture/02-Service-Architecture.md" />
+    <File Path="docs/Architecture/03-SDK-and-Contracts.md" />
+    <File Path="docs/Architecture/04-Api-Endpoints.md" />
+    <File Path="docs/Architecture/05-BFF-Topology.md" />
+    <File Path="docs/Architecture/06-Orchestration.md" />
+    <File Path="docs/Architecture/07-CICD-Pipelines.md" />
+    <File Path="docs/Architecture/08-Testing-Strategy.md" />
+    <File Path="docs/Architecture/09-Persistence-and-CQRS.md" />
+    <File Path="docs/Architecture/10-Roles-and-Access.md" />
+    <File Path="docs/Architecture/11-Authentication-and-Authorization.md" />
+  </Folder>
+  <Folder Name="/docs/Architecture/quant/">
+    <File Path="docs/Architecture/quant/README.md" />
+    <File Path="docs/Architecture/quant/frontend.md" />
+    <File Path="docs/Architecture/quant/lab-framework.md" />
+    <File Path="docs/Architecture/quant/status.md" />
+  </Folder>
+  <Folder Name="/docs/Architecture/quant/labs/">
+    <File Path="docs/Architecture/quant/labs/lab01-distributions.md" />
+    <File Path="docs/Architecture/quant/labs/lab02-law-of-large-numbers.md" />
+    <File Path="docs/Architecture/quant/labs/lab03-central-limit-theorem.md" />
+    <File Path="docs/Architecture/quant/labs/lab04-estimation-and-confidence-intervals.md" />
+    <File Path="docs/Architecture/quant/labs/lab05-hypothesis-tests.md" />
+    <File Path="docs/Architecture/quant/labs/lab06-random-walks.md" />
+    <File Path="docs/Architecture/quant/labs/lab07-monte-carlo.md" />
+    <File Path="docs/Architecture/quant/labs/lab08-bachelier-and-brownian-motion.md" />
+    <File Path="docs/Architecture/quant/labs/lab09-sharpe-and-the-capm.md" />
+    <File Path="docs/Architecture/quant/labs/lab10-black-scholes-and-replication.md" />
+    <File Path="docs/Architecture/quant/labs/lab11-dupire-and-local-volatility.md" />
+    <File Path="docs/Architecture/quant/labs/lab12-carr-madan-and-fft-pricing.md" />
+    <File Path="docs/Architecture/quant/labs/lab13-joint-distributions-covariance-and-correlation.md" />
+    <File Path="docs/Architecture/quant/labs/lab14-linear-regression-and-least-squares.md" />
+    <File Path="docs/Architecture/quant/labs/lab15-heston-and-stochastic-volatility.md" />
+  </Folder>
+  <Folder Name="/docs/LeadGen/">
+    <File Path="docs/LeadGen/01_MVP_Scope.md" />
+    <File Path="docs/LeadGen/02_User_Flows.md" />
+    <File Path="docs/LeadGen/03_Functional_Requirements.md" />
+    <File Path="docs/LeadGen/04_Data_Model_Dictionary.md" />
+    <File Path="docs/LeadGen/05_Search_Enrichment_Spec.md" />
+    <File Path="docs/LeadGen/06_Decisions.md" />
+  </Folder>
+  <Folder Name="/docs/LeadGen/specs/">
+    <File Path="docs/LeadGen/specs/README.md" />
+  </Folder>
+  <Folder Name="/docs/Quant/">
+    <File Path="docs/Quant/General.md" />
+  </Folder>
+  <Folder Name="/docs/Quant/ideas/">
+    <File Path="docs/Quant/ideas/model-platform.md" />
+  </Folder>
+  <Folder Name="/docs/Quant/spec/">
+    <File Path="docs/Quant/spec/README.md" />
+    <File Path="docs/Quant/spec/01-product-and-scope.md" />
+    <File Path="docs/Quant/spec/02-experience-and-design.md" />
+    <File Path="docs/Quant/spec/03-lab-engine.md" />
+    <File Path="docs/Quant/spec/04-labs-probability-statistics.md" />
+    <File Path="docs/Quant/spec/05-labs-quant-finance.md" />
+    <File Path="docs/Quant/spec/06-portfolio-lab.md" />
+    <File Path="docs/Quant/spec/07-decisions.md" />
+    <File Path="docs/Quant/spec/08-open-questions.md" />
+    <File Path="docs/Quant/spec/09-translation-glossary.md" />
+  </Folder>
+  <Folder Name="/docs/Quant/spec/history/">
+    <File Path="docs/Quant/spec/history/v0.3-drafting.md" />
+  </Folder>
+  <Folder Name="/docs/Selfhosted/">
+    <File Path="docs/Selfhosted/README.md" />
+    <File Path="docs/Selfhosted/01-K3s-Deployment.md" />
+  </Folder>
+  <Folder Name="/docs/Specs/">
+    <File Path="docs/Specs/README.md" />
+    <File Path="docs/Specs/_template.md" />
+  </Folder>
+  <Folder Name="/docs/Specs/archive/" />
+  <Folder Name="/docs/Specs/archive/platform/">
+    <File Path="docs/Specs/archive/platform/001-authentication-and-permission-enforcement.md" />
+    <File Path="docs/Specs/archive/platform/002-local-credentials-and-sign-in.md" />
+    <File Path="docs/Specs/archive/platform/003-configured-application-check-without-a-caller.md" />
+    <File Path="docs/Specs/archive/platform/004-password-policy-per-environment.md" />
+    <File Path="docs/Specs/archive/platform/005-no-cookies-bearer-session-token.md" />
+    <File Path="docs/Specs/archive/platform/006-active-organization.md" />
+    <File Path="docs/Specs/archive/platform/007-organization-switcher.md" />
+    <File Path="docs/Specs/archive/platform/008-membership-is-the-only-link.md" />
+    <File Path="docs/Specs/archive/platform/009-administrator-creates-and-edits-a-user.md" />
+    <File Path="docs/Specs/archive/platform/010-detail-and-edit-pages.md" />
+    <File Path="docs/Specs/archive/platform/011-applications-and-roles-entity-pages.md" />
+    <File Path="docs/Specs/archive/platform/012-organizations-tree-and-entity-pages.md" />
+    <File Path="docs/Specs/archive/platform/013-cached-user-context-and-shared-authorization.md" />
+    <File Path="docs/Specs/archive/platform/014-access-service-owns-authorization-data.md" />
+    <File Path="docs/Specs/archive/platform/015-customer-subscriptions.md" />
+    <File Path="docs/Specs/archive/platform/016-content-security-policy.md" />
+    <File Path="docs/Specs/archive/platform/017-secret-dev-variables.md" />
+    <File Path="docs/Specs/archive/platform/018-rights-from-the-active-organization.md" />
+    <File Path="docs/Specs/archive/platform/019-switcher-on-no-access.md" />
+    <File Path="docs/Specs/archive/platform/020-access-zone.md" />
+    <File Path="docs/Specs/archive/platform/021-service-identity.md" />
+    <File Path="docs/Specs/archive/platform/022-message-bus.md" />
+    <File Path="docs/Specs/archive/platform/023-notifications-service.md" />
+    <File Path="docs/Specs/archive/platform/024-invitation-link.md" />
+    <File Path="docs/Specs/archive/platform/025-password-reset.md" />
+    <File Path="docs/Specs/archive/platform/026-editable-email-templates.md" />
+    <File Path="docs/Specs/archive/platform/027-email-templates-per-organization.md" />
+    <File Path="docs/Specs/archive/platform/028-one-concurrency-rule.md" />
+    <File Path="docs/Specs/archive/platform/029-user-memberships-and-roles-page.md" />
+    <File Path="docs/Specs/archive/platform/030-valkey-shared-cache.md" />
+    <File Path="docs/Specs/archive/platform/031-zone-scoped-tests.md" />
+    <File Path="docs/Specs/archive/platform/032-workload-identity-federation.md" />
+  </Folder>
+  <Folder Name="/docs/Specs/archive/leadgen/">
+    <File Path="docs/Specs/archive/leadgen/LG-001-leadgen-application-in-access.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-002-leadgen-frontend-zone.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-003-leadgensearch-service-skeleton.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-004-leadgen-ci-cd-and-terraform.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-005-leadgen-search-backend.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-006-leadgen-authentication-and-organization-context.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-007-leadgen-search-pages.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-009-leadgen-lead-pages.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-010-leadgen-search-rerun.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-011-leadgen-provider-attribution.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-012-leadgen-result-filters-and-sorting.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-013-leadgen-business-result-details.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-014-leadgen-social-discovery-backend.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-015-leadgen-social-discovery-pages.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-016-leadgen-search-allowance-backend.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-017-leadgen-search-allowance-pages.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-018-leadgen-search-history-filters.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-019-leadgen-keyboard-and-responsive-checks.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-020-leadgen-pilot-readiness-verification.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-021-leadgen-provider-protocol-validation.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-022-leadgen-provider-response-bounds.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-023-leadgen-pagination-progress.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-024-leadgen-search-option-validation.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-025-leadgen-safe-provider-diagnostics.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-026-leadgen-tree-request-lifecycle.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-027-leadgen-organization-switcher-lifecycle.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-028-leadgen-account-submission-recovery.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-029-leadgen-password-policy-messages.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-030-leadgen-dialog-interop-lifecycle.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-031-leadgen-saved-lead-reference-filter.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-032-leadgen-saved-lead-sort-order.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-033-leadgen-lead-list-navigation-state.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-034-leadgen-note-length-feedback.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-035-leadgen-delete-confirmation-identity.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-036-leadgen-automated-retention-checks.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-037-leadgen-automated-authorization-boundaries.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-038-leadgen-automated-quota-races.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-039-leadgen-automated-organization-cleanup.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-040-leadgen-synthetic-search-budget-checks.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-041-leadgen-social-discovery-telemetry-conformance.md" />
+    <File Path="docs/Specs/archive/leadgen/LG-008-leadgen-leads-backend.md" />
+  </Folder>
+  <Folder Name="/docs/Specs/archive/quant/">
+    <File Path="docs/Specs/archive/quant/Q-059-quant-localisation-and-shell.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-059-quant-localisation-and-shell.md" />
+    <File Path="docs/Specs/archive/quant/Q-060-quant-lab-text-translatable.md" />
+    <File Path="docs/Specs/archive/quant/Q-061-spoken-numbers-in-page-language.md" />
+    <File Path="docs/Specs/archive/quant/Q-062-labs-13-to-15-product-rules.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-062-labs-13-to-15-product-rules.md" />
+    <File Path="docs/Specs/archive/quant/Q-063-lab13-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-064-lab13-page.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-064-lab13-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-065-lab14-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-066-lab14-page.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-066-lab14-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-067-lab15-model-pricer-and-smile.md" />
+    <File Path="docs/Specs/archive/quant/Q-068-lab15-model-paths.md" />
+    <File Path="docs/Specs/archive/quant/Q-069-lab15-page-smile.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-069-lab15-page-smile.md" />
+    <File Path="docs/Specs/archive/quant/Q-070-lab15-page-paths.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-070-lab15-page-paths.md" />
+    <File Path="docs/Specs/archive/quant/Q-071-lab15-engine-frame-cost.md" />
+    <File Path="docs/Specs/archive/quant/Q-073-lab-readouts-beside-stage.md" />
+    <File Path="docs/Specs/archive/quant/Q-072-lab-paper-collapsed.md" />
+    <File Path="docs/Specs/archive/quant/Q-001-quant-application-in-access.md" />
+    <File Path="docs/Specs/archive/quant/Q-002-quant-frontend-zone.md" />
+    <File Path="docs/Specs/archive/quant/Q-003-lab-engine-core.md" />
+    <File Path="docs/Specs/archive/quant/Q-004-quant-deployment.md" />
+    <File Path="docs/Specs/archive/quant/Q-005-lab01-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-006-lab01-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-007-shell-pages.md" />
+    <File Path="docs/Specs/archive/quant/Q-008-design-directions.md" />
+    <File Path="docs/Specs/archive/quant/Q-009-progressive-preview.md" />
+    <File Path="docs/Specs/archive/quant/Q-010-lab02-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-011-lab02-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-012-lab-render-cost.md" />
+    <File Path="docs/Specs/archive/quant/Q-013-lab03-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-014-lab03-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-015-lab04-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-016-discrete-change-first-frame.md" />
+    <File Path="docs/Specs/archive/quant/Q-017-lab04-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-018-lab05-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-019-lab-session-extraction.md" />
+    <File Path="docs/Specs/archive/quant/Q-020-lab05-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-021-lab06-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-022-lab06-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-023-lab07-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-024-lab07-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-025-lab-ui-ux-audit-fixes.md" />
+    <File Path="docs/Specs/archive/quant/Q-026-lab06-07-audit-alignment.md" />
+    <File Path="docs/Specs/archive/quant/Q-027-page-frame-lab-grid-and-lab02-axis-fit.md" />
+    <File Path="docs/Specs/archive/quant/Q-028-lab08-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-029-lab08-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-030-lab09-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-031-lab09-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-031-lab09-page.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-032-labs-without-progress.md" />
+    <File Path="docs/Specs/archive/quant/Q-033-lab10-model-price-and-monte-carlo.md" />
+    <File Path="docs/Specs/archive/quant/Q-034-lab10-model-hedging.md" />
+    <File Path="docs/Specs/archive/quant/Q-035-lab10-page-price-and-monte-carlo.md" />
+    <File Path="docs/Specs/archive/quant/Q-035-lab10-page-price-and-monte-carlo.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-036-lab10-page-hedging.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-036-lab10-page-hedging.md" />
+    <File Path="docs/Specs/archive/quant/Q-037-lab11-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-038-lab11-page.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-038-lab11-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-039-lab12-model.md" />
+    <File Path="docs/Specs/archive/quant/Q-040-lab12-page.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-040-lab12-page.md" />
+    <File Path="docs/Specs/archive/quant/Q-041-lab-stage-modules.md" />
+    <File Path="docs/Specs/archive/quant/Q-042-lab-tabs-and-measure-badge.md" />
+    <File Path="docs/Specs/archive/quant/Q-043-lab12-timings-and-performance.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-043-lab12-timings-and-performance.md" />
+    <File Path="docs/Specs/archive/quant/Q-044-lab-control-display-scale.md" />
+    <File Path="docs/Specs/archive/quant/Q-045-lab-axis-audit.md" />
+    <File Path="docs/Specs/archive/quant/Q-046-lab11-newton-implied-volatility.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-046-lab11-newton-implied-volatility.md" />
+    <File Path="docs/Specs/archive/quant/Q-047-lab-stage-handoff-and-focus-order.md" />
+    <File Path="docs/Specs/archive/quant/Q-048-lab-paper-essay.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-048-lab-paper-essay.md" />
+    <File Path="docs/Specs/archive/quant/Q-049-statistics-lab-papers.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-049-statistics-lab-papers.md" />
+    <File Path="docs/Specs/archive/quant/Q-050-lab08-lab12-stage-handoff-height.md" />
+    <File Path="docs/Specs/archive/quant/Q-051-lab10-model-and-pde-formulas.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-051-lab10-model-and-pde-formulas.md" />
+    <File Path="docs/Specs/archive/quant/Q-052-lab10-equations-in-paper-and-formula-size.copy.md" />
+    <File Path="docs/Specs/archive/quant/Q-052-lab10-equations-in-paper-and-formula-size.md" />
+    <File Path="docs/Specs/archive/quant/Q-053-lab-island-retention.md" />
+    <File Path="docs/Specs/archive/quant/Q-054-lab-partial-mark.md" />
+    <File Path="docs/Specs/archive/quant/Q-055-tablet-drawer-focus.md" />
+    <File Path="docs/Specs/archive/quant/Q-056-chart-grid-and-axis-labels-svg-canvas.md" />
+    <File Path="docs/Specs/archive/quant/Q-057-display-dropdown.md" />
+    <File Path="docs/Specs/archive/quant/Q-058-application-context-and-quant-languages.md" />
+    <File Path="docs/Specs/archive/quant/README.md" />
+  </Folder>
+  <Folder Name="/pipelines/">
+    <File Path="pipelines/README.md" />
+    <File Path="pipelines/azure-devops.yml" />
+    <File Path="pipelines/azure-infra.yml" />
+    <File Path="pipelines/platform.yml" />
+    <File Path="pipelines/platform-ci.yml" />
+    <File Path="pipelines/access.yml" />
+    <File Path="pipelines/access-ci.yml" />
+    <File Path="pipelines/customer.yml" />
+    <File Path="pipelines/customer-ci.yml" />
+    <File Path="pipelines/bootstrap-dev.yml" />
+    <File Path="pipelines/terraform-ci.yml" />
+    <File Path="pipelines/leadgensearch.yml" />
+    <File Path="pipelines/leadgensearch-ci.yml" />
+    <File Path="pipelines/notifications.yml" />
+    <File Path="pipelines/notifications-ci.yml" />
+    <File Path="pipelines/quant.yml" />
+    <File Path="pipelines/quant-ci.yml" />
+    <File Path="pipelines/leadgen.yml" />
+    <File Path="pipelines/leadgen-ci.yml" />
+    <File Path="pipelines/repo-lint.yml" />
+    <File Path="pipelines/test-zones.json" />
+  </Folder>
+  <Folder Name="/pipelines/steps/">
+    <File Path="pipelines/steps/install-terraform.yml" />
+    <File Path="pipelines/steps/dotnet-ci.yml" />
+    <File Path="pipelines/steps/dotnet-test.yml" />
+    <File Path="pipelines/steps/terraform-plan-apply.yml" />
+  </Folder>
+  <Folder Name="/pipelines/templates/">
+    <File Path="pipelines/templates/terraform-stage.yml" />
+    <File Path="pipelines/templates/container-deploy-stage.yml" />
+  </Folder>
+  <Folder Name="/terraform/" />
+  <Folder Name="/terraform/azure-devops/">
+    <File Path="terraform/azure-devops/README.md" />
+  </Folder>
+  <Folder Name="/terraform/azure-devops/environments/">
+    <File Path="terraform/azure-devops/environments/.gitignore" />
+    <File Path="terraform/azure-devops/environments/.terraform.lock.hcl" />
+    <File Path="terraform/azure-devops/environments/versions.tf" />
+    <File Path="terraform/azure-devops/environments/providers.tf" />
+    <File Path="terraform/azure-devops/environments/terraform.dev.tfvars" />
+    <File Path="terraform/azure-devops/environments/variables.tf" />
+    <File Path="terraform/azure-devops/environments/main.tf" />
+    <File Path="terraform/azure-devops/environments/outputs.tf" />
+    <File Path="terraform/azure-devops/environments/backend.dev.hcl" />
+    <File Path="terraform/azure-devops/environments/backend.hcl.example" />
+  </Folder>
+  <Folder Name="/terraform/azure-devops/project/">
+    <File Path="terraform/azure-devops/project/.gitignore" />
+    <File Path="terraform/azure-devops/project/.terraform.lock.hcl" />
+    <File Path="terraform/azure-devops/project/versions.tf" />
+    <File Path="terraform/azure-devops/project/providers.tf" />
+    <File Path="terraform/azure-devops/project/variables.tf" />
+    <File Path="terraform/azure-devops/project/main.tf" />
+    <File Path="terraform/azure-devops/project/outputs.tf" />
+    <File Path="terraform/azure-devops/project/backend.project.hcl" />
+  </Folder>
+  <Folder Name="/terraform/azure-devops/modules/keyvault/">
+    <File Path="terraform/azure-devops/modules/keyvault/main.tf" />
+    <File Path="terraform/azure-devops/modules/keyvault/variables.tf" />
+    <File Path="terraform/azure-devops/modules/keyvault/outputs.tf" />
+  </Folder>
+  <Folder Name="/terraform/azure-devops/modules/" />
+  <Folder Name="/terraform/azure-devops/modules/azuredevops-variable-group/">
+    <File Path="terraform/azure-devops/modules/azuredevops-variable-group/main.tf" />
+    <File Path="terraform/azure-devops/modules/azuredevops-variable-group/variables.tf" />
+    <File Path="terraform/azure-devops/modules/azuredevops-variable-group/outputs.tf" />
+    <File Path="terraform/azure-devops/modules/azuredevops-variable-group/versions.tf" />
+  </Folder>
+  <Folder Name="/terraform/azure-devops/modules/azuredevops-pipeline/">
+    <File Path="terraform/azure-devops/modules/azuredevops-pipeline/main.tf" />
+    <File Path="terraform/azure-devops/modules/azuredevops-pipeline/variables.tf" />
+    <File Path="terraform/azure-devops/modules/azuredevops-pipeline/outputs.tf" />
+    <File Path="terraform/azure-devops/modules/azuredevops-pipeline/versions.tf" />
+  </Folder>
+  <Folder Name="/terraform/azure-infra/">
+    <File Path="terraform/azure-infra/README.md" />
+  </Folder>
+  <Folder Name="/terraform/azure-infra/environments/">
+    <File Path="terraform/azure-infra/environments/.gitignore" />
+    <File Path="terraform/azure-infra/environments/.terraform.lock.hcl" />
+    <File Path="terraform/azure-infra/environments/versions.tf" />
+    <File Path="terraform/azure-infra/environments/providers.tf" />
+    <File Path="terraform/azure-infra/environments/terraform.dev.tfvars" />
+    <File Path="terraform/azure-infra/environments/terraform.stg.tfvars" />
+    <File Path="terraform/azure-infra/environments/terraform.prod.tfvars" />
+    <File Path="terraform/azure-infra/environments/variables.tf" />
+    <File Path="terraform/azure-infra/environments/main.tf" />
+    <File Path="terraform/azure-infra/environments/outputs.tf" />
+    <File Path="terraform/azure-infra/environments/backend.dev.hcl" />
+    <File Path="terraform/azure-infra/environments/backend.stg.hcl" />
+    <File Path="terraform/azure-infra/environments/backend.prod.hcl" />
+    <File Path="terraform/azure-infra/environments/backend.hcl.example" />
+  </Folder>
+  <Folder Name="/terraform/azure-infra/modules/" />
+  <Folder Name="/terraform/azure-infra/modules/keyvault/">
+    <File Path="terraform/azure-infra/modules/keyvault/main.tf" />
+    <File Path="terraform/azure-infra/modules/keyvault/variables.tf" />
+    <File Path="terraform/azure-infra/modules/keyvault/outputs.tf" />
+  </Folder>
+  <Folder Name="/terraform/azure-infra/modules/app-configuration/">
+    <File Path="terraform/azure-infra/modules/app-configuration/main.tf" />
+    <File Path="terraform/azure-infra/modules/app-configuration/variables.tf" />
+    <File Path="terraform/azure-infra/modules/app-configuration/outputs.tf" />
+  </Folder>
+  <Folder Name="/src/" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Api/Kmg.Lumini.BuildingBlocks.Api.csproj" />
+    <Project Path="src/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Application/Kmg.Lumini.BuildingBlocks.Application.csproj" />
+    <Project Path="src/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Bff/Kmg.Lumini.BuildingBlocks.Bff.csproj" />
+    <Project Path="src/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Bff.Infrastructure/Kmg.Lumini.BuildingBlocks.Bff.Infrastructure.csproj" />
+    <Project Path="src/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Domain/Kmg.Lumini.BuildingBlocks.Domain.csproj" />
+    <Project Path="src/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Infrastructure/Kmg.Lumini.BuildingBlocks.Infrastructure.csproj" />
+    <Project Path="src/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Sdk/Kmg.Lumini.BuildingBlocks.Sdk.csproj" />
+  </Folder>
+  <Folder Name="/src/Host/">
+    <Project Path="src/Host/Kmg.Lumini.AppHost/Kmg.Lumini.AppHost.csproj" />
+    <Project Path="src/Host/Kmg.Lumini.ServiceDefaults/Kmg.Lumini.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/src/Access/">
+    <Project Path="src/Access/Kmg.Lumini.Access.Api/Kmg.Lumini.Access.Api.csproj" />
+    <Project Path="src/Access/Kmg.Lumini.Access.Infrastructure/Kmg.Lumini.Access.Infrastructure.csproj" />
+    <Project Path="src/Access/Kmg.Lumini.Access.Sdk/Kmg.Lumini.Access.Sdk.csproj" />
+    <Project Path="src/Access/Kmg.Lumini.Access.Sdk.Gate/Kmg.Lumini.Access.Sdk.Gate.csproj" />
+    <Project Path="src/Access/Kmg.Lumini.Access.Application/Kmg.Lumini.Access.Application.csproj" />
+    <Project Path="src/Access/Kmg.Lumini.Access.Domain/Kmg.Lumini.Access.Domain.csproj" />
+  </Folder>
+  <Folder Name="/src/Customer/">
+    <Project Path="src/Customer/Kmg.Lumini.Customer.Api/Kmg.Lumini.Customer.Api.csproj" />
+    <Project Path="src/Customer/Kmg.Lumini.Customer.Application/Kmg.Lumini.Customer.Application.csproj" />
+    <Project Path="src/Customer/Kmg.Lumini.Customer.Domain/Kmg.Lumini.Customer.Domain.csproj" />
+    <Project Path="src/Customer/Kmg.Lumini.Customer.Infrastructure/Kmg.Lumini.Customer.Infrastructure.csproj" />
+    <Project Path="src/Customer/Kmg.Lumini.Customer.Sdk/Kmg.Lumini.Customer.Sdk.csproj" />
+  </Folder>
+  <Folder Name="/src/LeadGen/">
+    <Project Path="src/LeadGen/Kmg.Lumini.LeadGen.Bff/Kmg.Lumini.LeadGen.Bff.csproj" />
+    <Project Path="src/LeadGen/Kmg.Lumini.LeadGen.Web/Kmg.Lumini.LeadGen.Web.csproj" />
+  </Folder>
+  <Folder Name="/src/LeadGenSearch/">
+    <Project Path="src/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Api/Kmg.Lumini.LeadGenSearch.Api.csproj" />
+    <Project Path="src/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Application/Kmg.Lumini.LeadGenSearch.Application.csproj" />
+    <Project Path="src/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Domain/Kmg.Lumini.LeadGenSearch.Domain.csproj" />
+    <Project Path="src/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Infrastructure/Kmg.Lumini.LeadGenSearch.Infrastructure.csproj" />
+    <Project Path="src/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Sdk/Kmg.Lumini.LeadGenSearch.Sdk.csproj" />
+  </Folder>
+  <Folder Name="/src/Notifications/">
+    <Project Path="src/Notifications/Kmg.Lumini.Notifications.Domain/Kmg.Lumini.Notifications.Domain.csproj" />
+    <Project Path="src/Notifications/Kmg.Lumini.Notifications.Application/Kmg.Lumini.Notifications.Application.csproj" />
+    <Project Path="src/Notifications/Kmg.Lumini.Notifications.Sdk/Kmg.Lumini.Notifications.Sdk.csproj" />
+    <Project Path="src/Notifications/Kmg.Lumini.Notifications.Infrastructure/Kmg.Lumini.Notifications.Infrastructure.csproj" />
+    <Project Path="src/Notifications/Kmg.Lumini.Notifications.Api/Kmg.Lumini.Notifications.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Platform/">
+    <Project Path="src/Platform/Kmg.Lumini.Platform.Bff/Kmg.Lumini.Platform.Bff.csproj" />
+    <Project Path="src/Platform/Kmg.Lumini.Platform.Web/Kmg.Lumini.Platform.Web.csproj" />
+  </Folder>
+  <Folder Name="/src/Quant/">
+    <Project Path="src/Quant/Kmg.Lumini.Quant.Bff/Kmg.Lumini.Quant.Bff.csproj" />
+    <Project Path="src/Quant/Kmg.Lumini.Quant.LabEngine/Kmg.Lumini.Quant.LabEngine.csproj" />
+    <Project Path="src/Quant/Kmg.Lumini.Quant.Web/Kmg.Lumini.Quant.Web.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <File Path="test/Directory.Build.props" />
+  </Folder>
+  <Folder Name="/test/BuildingBlocks/">
+    <Project Path="test/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Domain.UnitTests/Kmg.Lumini.BuildingBlocks.Domain.UnitTests.csproj" />
+    <Project Path="test/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Application.UnitTests/Kmg.Lumini.BuildingBlocks.Application.UnitTests.csproj" />
+    <Project Path="test/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Api.UnitTests/Kmg.Lumini.BuildingBlocks.Api.UnitTests.csproj" />
+    <Project Path="test/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Infrastructure.UnitTests/Kmg.Lumini.BuildingBlocks.Infrastructure.UnitTests.csproj" />
+    <Project Path="test/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Bff.UnitTests/Kmg.Lumini.BuildingBlocks.Bff.UnitTests.csproj" />
+    <Project Path="test/BuildingBlocks/Kmg.Lumini.BuildingBlocks.Sdk.UnitTests/Kmg.Lumini.BuildingBlocks.Sdk.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Host/">
+    <Project Path="test/Host/Kmg.Lumini.ServiceDefaults.UnitTests/Kmg.Lumini.ServiceDefaults.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/LeadGen/">
+    <Project Path="test/LeadGen/Kmg.Lumini.LeadGen.Bff.UnitTests/Kmg.Lumini.LeadGen.Bff.UnitTests.csproj" />
+    <Project Path="test/LeadGen/Kmg.Lumini.LeadGen.Web.UnitTests/Kmg.Lumini.LeadGen.Web.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/LeadGen/pilot/">
+    <File Path="test/LeadGen/pilot/.gitignore" />
+    <File Path="test/LeadGen/pilot/cleanup.ps1" />
+    <File Path="test/LeadGen/pilot/Directory.Build.props" />
+    <File Path="test/LeadGen/pilot/cases.json" />
+    <File Path="test/LeadGen/pilot/README.md" />
+    <File Path="test/LeadGen/pilot/report-template.json" />
+    <File Path="test/LeadGen/pilot/start.ps1" />
+    <Project Path="test/LeadGen/pilot/Kmg.Lumini.LeadGen.Pilot.AppHost/Kmg.Lumini.LeadGen.Pilot.AppHost.csproj" />
+    <Project Path="test/LeadGen/pilot/Kmg.Lumini.LeadGen.Pilot.Checks/Kmg.Lumini.LeadGen.Pilot.Checks.csproj" />
+    <Project Path="test/LeadGen/pilot/Kmg.Lumini.LeadGen.Pilot.Checks.UnitTests/Kmg.Lumini.LeadGen.Pilot.Checks.UnitTests.csproj" />
+    <Project Path="test/LeadGen/pilot/Kmg.Lumini.LeadGenSearch.PilotHost/Kmg.Lumini.LeadGenSearch.PilotHost.csproj" />
+  </Folder>
+  <Folder Name="/test/LeadGen/pilot/fixtures/">
+    <File Path="test/LeadGen/pilot/fixtures/README.md" />
+  </Folder>
+  <Folder Name="/test/LeadGen/ui-check/">
+    <File Path="test/LeadGen/ui-check/.gitignore" />
+    <File Path="test/LeadGen/ui-check/check.mjs" />
+    <File Path="test/LeadGen/ui-check/fixtures.mjs" />
+    <File Path="test/LeadGen/ui-check/journeys.mjs" />
+    <File Path="test/LeadGen/ui-check/package.json" />
+    <File Path="test/LeadGen/ui-check/package-lock.json" />
+    <File Path="test/LeadGen/ui-check/README.md" />
+  </Folder>
+  <Folder Name="/test/LeadGenSearch/">
+    <Project Path="test/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Api.UnitTests/Kmg.Lumini.LeadGenSearch.Api.UnitTests.csproj" />
+    <Project Path="test/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Domain.UnitTests/Kmg.Lumini.LeadGenSearch.Domain.UnitTests.csproj" />
+    <Project Path="test/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Application.UnitTests/Kmg.Lumini.LeadGenSearch.Application.UnitTests.csproj" />
+    <Project Path="test/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Infrastructure.UnitTests/Kmg.Lumini.LeadGenSearch.Infrastructure.UnitTests.csproj" />
+    <Project Path="test/LeadGenSearch/Kmg.Lumini.LeadGenSearch.Sdk.UnitTests/Kmg.Lumini.LeadGenSearch.Sdk.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Platform/">
+    <Project Path="test/Platform/Kmg.Lumini.Platform.Bff.UnitTests/Kmg.Lumini.Platform.Bff.UnitTests.csproj" />
+    <Project Path="test/Platform/Kmg.Lumini.Platform.Web.UnitTests/Kmg.Lumini.Platform.Web.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Quant/">
+    <Project Path="test/Quant/Kmg.Lumini.Quant.Bff.IntegrationTests/Kmg.Lumini.Quant.Bff.IntegrationTests.csproj" />
+    <Project Path="test/Quant/Kmg.Lumini.Quant.Bff.UnitTests/Kmg.Lumini.Quant.Bff.UnitTests.csproj" />
+    <Project Path="test/Quant/Kmg.Lumini.Quant.LabEngine.UnitTests/Kmg.Lumini.Quant.LabEngine.UnitTests.csproj" />
+    <Project Path="test/Quant/Kmg.Lumini.Quant.Web.UnitTests/Kmg.Lumini.Quant.Web.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Quant/perf/">
+    <File Path="test/Quant/perf/measure.mjs" />
+    <File Path="test/Quant/perf/package.json" />
+    <File Path="test/Quant/perf/package-lock.json" />
+    <File Path="test/Quant/perf/README.md" />
+  </Folder>
+  <Folder Name="/test/Quant/ui-check/">
+    <File Path="test/Quant/ui-check/check.mjs" />
+    <File Path="test/Quant/ui-check/package.json" />
+    <File Path="test/Quant/ui-check/package-lock.json" />
+    <File Path="test/Quant/ui-check/README.md" />
+  </Folder>
+  <Folder Name="/test/Access/">
+    <Project Path="test/Access/Kmg.Lumini.Access.Infrastructure.UnitTests/Kmg.Lumini.Access.Infrastructure.UnitTests.csproj" />
+    <Project Path="test/Access/Kmg.Lumini.Access.Application.UnitTests/Kmg.Lumini.Access.Application.UnitTests.csproj" />
+    <Project Path="test/Access/Kmg.Lumini.Access.Domain.UnitTests/Kmg.Lumini.Access.Domain.UnitTests.csproj" />
+    <Project Path="test/Access/Kmg.Lumini.Access.Sdk.Gate.UnitTests/Kmg.Lumini.Access.Sdk.Gate.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Customer/">
+    <Project Path="test/Customer/Kmg.Lumini.Customer.Domain.UnitTests/Kmg.Lumini.Customer.Domain.UnitTests.csproj" />
+    <Project Path="test/Customer/Kmg.Lumini.Customer.Application.UnitTests/Kmg.Lumini.Customer.Application.UnitTests.csproj" />
+    <Project Path="test/Customer/Kmg.Lumini.Customer.Infrastructure.UnitTests/Kmg.Lumini.Customer.Infrastructure.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Notifications/">
+    <Project Path="test/Notifications/Kmg.Lumini.Notifications.Domain.UnitTests/Kmg.Lumini.Notifications.Domain.UnitTests.csproj" />
+    <Project Path="test/Notifications/Kmg.Lumini.Notifications.Application.UnitTests/Kmg.Lumini.Notifications.Application.UnitTests.csproj" />
+    <Project Path="test/Notifications/Kmg.Lumini.Notifications.Infrastructure.UnitTests/Kmg.Lumini.Notifications.Infrastructure.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/test/Tools/">
+    <Project Path="test/Tools/Kmg.Lumini.Tools.RepoLint.UnitTests/Kmg.Lumini.Tools.RepoLint.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Kmg.Lumini.Tools.RepoLint/Kmg.Lumini.Tools.RepoLint.csproj" />
+  </Folder>
+  <Folder Name="/SolutionItems/">
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="CLAUDE.md" />
+  </Folder>
+</Solution>

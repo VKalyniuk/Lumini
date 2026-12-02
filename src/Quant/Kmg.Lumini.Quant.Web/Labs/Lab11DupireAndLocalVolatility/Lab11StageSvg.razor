@@ -1,0 +1,651 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine.Labs
+
+@* LAB11's charts as inline SVG (spec Q-038, Stage module: layout v13 and the local-volatility kind,
+   The heatmap, The slice chart), drawn from a Lab11ChartModel built once per model (Q-012). It
+   matches the stage module's local volatility kind (lab-stage/kinds/local-volatility.js, layout v13
+   kind 13), which takes over on the canvas, and mirrors its drawing constants.
+
+   The heatmap (800 x 400): the selected surface's heading with FIN-03's Q pill on Prices and
+   Implied, the caption row (always reserved: the hatched cells' count), the cells on the strike
+   axis [25, 250] (ticks every 25) and the maturity axis [0, 2] upward (ticks every 0.5), the plot
+   at least HeatmapMinPlotRem tall (stretched, as the canvas's), its labels thinned for the plot's
+   width less the colour scale's column, one rect
+   per run of neighbouring cells of one heat stop (Lab11ChartModel.HeatRuns, the class fill-heat-1
+   .. fill-heat-9: the nearest of the ramp's nine stops) or of hatched cells (the one <pattern> of
+   this SVG, its id unique per island and card: IdPrefix); the T* marker, a 1.5px highlight line
+   labelled at its right; the colour scale to the right - the ramp's nine stops, its ticks (DEC-354),
+   the end ticks "at most" / "at least" when a cell lies beyond, the scale's title in a column of its
+   own, centred on the plot as a y title is (ChartYTitle). Then, full
+   width (800 x 300), the slice at T*: its heading with the Q pill, the true local volatility
+   dashed theory over 241 points, the implied volatility as a solid highlight line with gaps where
+   it is undefined, the recovered local volatility as empirical dots and, where it is invalid, a
+   short text-muted tick on the x axis; the end labels inside the plot at its right edge, each just
+   above its line and spread so they never overlap (drawEndLabels, Lab08StageSvg's). NoData draws
+   no cells, dots or implied line. Compact (the catalogue card) draws the heatmap's cells only.
+   No plot has a grid, as the local-volatility kind draws none (spec Q-056, rule 1).
+
+   As LAB10's (Lab10StageSvg): no <style> element (CSP style-src 'self') - colours, strokes and the
+   dash come from the token utilities, the presentation attributes are the plain fallback. Chart
+   text is never in a viewBox (DEC-40), each tick label placed by a percentage and thinned without
+   script by container queries (ChartTickBands). Each chart's wrapper is an image (role img) named
+   by the parameters the island passes and described by the readouts' summary (DescribedBy). *@
+
+@if (Compact)
+{
+    <div data-chart="heatmap" aria-hidden="true">
+        <svg viewBox="0 0 @WidthText @HeightText" overflow="visible" class="block h-auto w-full overflow-visible">
+            @Cells()
+        </svg>
+    </div>
+}
+else
+{
+    <div class="flex flex-col gap-6">
+        @Heatmap()
+        @Slice()
+    </div>
+}
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const double Width = Lab11ChartModel.ViewBoxWidth;
+    private const double Height = Lab11ChartModel.ViewBoxHeight;
+    private const double SliceHeight = Lab11ChartModel.SliceViewBoxHeight;
+
+    // How far past the plot the data are drawn before they are clipped (lab-stage/core.js PlotClipPx).
+    private const double PlotClipPx = 3;
+
+    // Viewbox coordinates are clamped to this magnitude, so a far value stays a finite number.
+    private const double MaxCoordinate = 1e5;
+
+    // The heatmap's tick steps (local-volatility.js StrikeTickStep, MaturityTickStep), the hatch's
+    // period in viewBox units, the marker's width (MarkerPx), the recovered dots' radius and outline
+    // (DotPx 6, DotOutlinePx), the invalid strikes' tick length (InvalidTickPx).
+    private const double StrikeTickStep = 25;
+    private const double MaturityTickStep = 0.5;
+    private const string HatchPeriod = "6";
+    private const string MarkerWidth = "1.5";
+    private const string DotRadius = "3";
+    private const string DotOutline = "1.5";
+    private const double InvalidTick = 6;
+
+    // One end label's line, in rem: text-caption, 0.8rem at leading 1.4.
+    private const double EndLabelLineRem = 1.12;
+
+    // The colour scale's column right of the heatmap, in rem, less its labels: the grid gap, the
+    // bar (w-3), the gap to the labels (gap-2), the grid gap and the title's one line.
+    private const double ScaleColumnFixedRem =
+        Lab01ChartModel.ColumnGapRem + 0.75 + Lab01ChartModel.ColumnGapRem + Lab01ChartModel.ColumnGapRem + Lab01ChartModel.TitleLineRem;
+
+    // The slice's y axis: about this many ticks (local-volatility.js sliceYAxis).
+    private const int SliceYTickTarget = 5;
+
+    private static readonly string WidthText = F(Width);
+    private static readonly string HeightText = F(Height);
+    private static readonly string SliceHeightText = F(SliceHeight);
+    private static readonly string PillSize = F(LabMeasurePillSvg.SizePx);
+
+    private Lab11ChartModel? _builtFor;
+    private int _chars;
+    private string _heatTitleLines = string.Empty;
+    private string _sliceTitleLines = string.Empty;
+    private string _scaleTitleLines = string.Empty;
+    private Lab02StageSvg.AxisText _x = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _y = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _sliceX = Lab02StageSvg.AxisText.Empty;
+    private Lab02StageSvg.AxisText _sliceY = Lab02StageSvg.AxisText.Empty;
+    private IReadOnlyList<double> _strikeGrid = [];
+    private IReadOnlyList<double> _maturityGrid = [];
+    private RunRect[] _runs = [];
+    private string? _markerY;
+    private string? _markerTop;
+    private ScaleLabel[] _scaleLabels = [];
+    private int _scaleChars;
+    private string _curve = string.Empty;
+    private string[] _implied = [];
+    private SvgDot[] _dots = [];
+    private string[] _invalidTicks = [];
+    private EndLabel[] _endLabels = [];
+
+    /// <summary>The charts to draw.</summary>
+    [Parameter, EditorRequired]
+    public Lab11ChartModel Model { get; set; } = null!;
+
+    /// <summary>The catalogue card's heatmap (spec Q-038, rule 4): the selected heatmap's cells only, decorative.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>The prefix of the clip paths' and the hatch pattern's ids, unique on the page (<c>lab11</c>; a card <c>lab11-card</c>).</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "lab11";
+
+    /// <summary>The id of the element that describes the charts (their text alternative), if any.</summary>
+    [Parameter]
+    public string? DescribedBy { get; set; }
+
+    /// <summary>The heatmap's accessible name.</summary>
+    [Parameter]
+    public string? HeatmapChartLabel { get => _heatmapChartLabel ?? Text.Lab11.StageChartLabel; set => _heatmapChartLabel = value; }
+
+    private string? _heatmapChartLabel;
+
+    /// <summary>The slice chart's accessible name.</summary>
+    [Parameter]
+    public string? SliceChartLabel { get => _sliceChartLabel ?? Text.Lab11.SliceChartLabel; set => _sliceChartLabel = value; }
+
+    private string? _sliceChartLabel;
+
+    /// <summary>The hatch pattern's id: one pattern per SVG, unique per island and card.</summary>
+    public string HatchId => $"{IdPrefix}-hatch";
+
+    protected override void OnParametersSet()
+    {
+        // The strings are a pure function of Model, built once per model reference (spec Q-012).
+        if (ReferenceEquals(Model, _builtFor))
+        {
+            return;
+        }
+
+        _builtFor = Model;
+        Build(Model);
+    }
+
+    /// <summary>
+    /// The widest y label of the heatmap and the slice, which share one label column, in
+    /// characters. The legend's inset reads it (DS-20).
+    /// </summary>
+    public static int YLabelChars(Lab11ChartModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var maturities = StepTicks(Lab11ChartModel.MaturityMin, Lab11ChartModel.MaturityMax, MaturityTickStep);
+        return LabelChars(
+            Lab02StageSvg.AxisLabels.Of(maturities, maturities, count: false),
+            SliceYLabels(model));
+    }
+
+    private void Build(Lab11ChartModel model)
+    {
+        _runs = model.HeatRuns().Select(run => RunRect.Of(model, run)).ToArray();
+        if (Compact)
+        {
+            return;
+        }
+
+        _strikeGrid = StepTicks(Lab11ChartModel.StrikeMin, Lab11ChartModel.StrikeMax, StrikeTickStep);
+        _maturityGrid = StepTicks(Lab11ChartModel.MaturityMin, Lab11ChartModel.MaturityMax, MaturityTickStep);
+        var x = Lab02StageSvg.AxisLabels.Of(_strikeGrid, _strikeGrid, count: false);
+        var y = Lab02StageSvg.AxisLabels.Of(_maturityGrid, _maturityGrid, count: false);
+        var sliceY = SliceYLabels(model);
+        _chars = LabelChars(y, sliceY);
+        _scaleLabels = ScaleLabels(model).ToArray();
+        _scaleChars = Lab11ChartModel.ScaleLabelColumnChars(ScaleTexts(model), Text.Lab11);
+
+        // The heatmap's plot is the slice's less the colour scale's column (the canvas's
+        // scaleColumn), and at least HeatmapMinPlotRem tall: its labels are thinned and its titles
+        // wrapped for that plot.
+        var chars = _chars;
+        var scaleRem = ScaleColumnFixedRem + (_scaleChars * Lab01ChartModel.CharRem);
+        double HeatWidthRem(double containerRem) => Math.Max(0, Lab01ChartModel.PlotWidthRem(containerRem, chars) - scaleRem);
+        double HeatHeightRem(double containerRem) => Math.Max(HeatWidthRem(containerRem) * Height / Width, Lab11ChartModel.HeatmapMinPlotRem);
+        _x = AxisX(x, model.ViewX, HeatWidthRem);
+        _y = AxisY(y, model.ViewY, Height, HeatHeightRem);
+        _sliceX = Lab02StageSvg.AxisText.ForX(x, model.ViewX, _chars);
+        _sliceY = Lab02StageSvg.AxisText.ForY(sliceY, model.SliceViewY, SliceHeight, _chars);
+        var heatInsetRem = (_chars * Lab01ChartModel.CharRem) + scaleRem;
+        _heatTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab11.HeatmapAxisY), heatInsetRem, Height / Width, Lab11ChartModel.HeatmapMinPlotRem);
+        _scaleTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab11.ScaleTitle(model.Surface)), heatInsetRem, Height / Width, Lab11ChartModel.HeatmapMinPlotRem);
+        _sliceTitleLines = ChartYTitle.LinesFor(ChartTitleWidths.For(Text.Lab11.SliceAxisY), _chars * Lab01ChartModel.CharRem, SliceHeight / Width);
+
+        var markerY = model.ViewY(model.SliceMaturity);
+        _markerY = F(markerY);
+        _markerTop = F(Math.Clamp(markerY / Height, 0, 1) * 100);
+
+        BuildSlice(model);
+    }
+
+    private void BuildSlice(Lab11ChartModel model)
+    {
+        var count = Lab11ChartModel.SliceCurvePointCount;
+        _curve = Points(Enumerable.Range(0, count).Select(j => new ChartPoint(Lab11ChartModel.CurveX(j), model.SliceCurve[j])), model.ViewX, model.SliceViewY);
+        var strikes = Enumerable.Range(0, Lab11ChartModel.QuoteStrikeCount).Select(Lab11ChartModel.QuoteStrikeAt).ToArray();
+        if (model.NoData)
+        {
+            _implied = [];
+            _dots = [];
+            _invalidTicks = [];
+        }
+        else
+        {
+            // The implied line: one polyline per run of defined strikes, a gap where undefined.
+            var runs = new List<string>();
+            var run = new List<ChartPoint>();
+            for (var q = 0; q <= strikes.Length; q++)
+            {
+                if (q < strikes.Length && double.IsFinite(model.SliceImplied[q]))
+                {
+                    run.Add(new ChartPoint(strikes[q], model.SliceImplied[q]));
+                    continue;
+                }
+
+                if (run.Count > 0)
+                {
+                    runs.Add(Points(run, model.ViewX, model.SliceViewY));
+                    run.Clear();
+                }
+            }
+
+            _implied = runs.ToArray();
+            _dots = Enumerable.Range(0, strikes.Length)
+                .Where(q => double.IsFinite(model.SliceRecovered[q]))
+                .Select(q => new SvgDot(F(Clamp(model.ViewX(strikes[q]))), F(Clamp(model.SliceViewY(model.SliceRecovered[q])))))
+                .ToArray();
+            _invalidTicks = Enumerable.Range(0, strikes.Length)
+                .Where(q => !double.IsFinite(model.SliceRecovered[q]))
+                .Select(q => F(model.ViewX(strikes[q])))
+                .ToArray();
+        }
+
+        // The end labels at the last value of each series, just above it, spread so they never
+        // overlap in the slice plot at its narrowest (the floor band's container).
+        var ends = new List<(string Text, double Value, string Class)>
+        {
+            (Text.Lab11.SliceTrueLocalLabel, LastFinite(model.SliceCurve), "text-theory"),
+        };
+        if (!model.NoData)
+        {
+            ends.Add((Text.Lab11.SliceImpliedLabel, LastFinite(model.SliceImplied), "text-highlight"));
+            ends.Add((Text.Lab11.SliceRecoveredLabel, LastFinite(model.SliceRecovered), "text-empirical"));
+        }
+
+        var shown = ends.Where(end => double.IsFinite(end.Value)).ToArray();
+        var titleLines = ChartYTitle.LineCount(ChartTitleWidths.For(Text.Lab11.SliceAxisY), ChartTickBands.FloorRem, _chars * Lab01ChartModel.CharRem, SliceHeight / Width);
+        var heightRem = Math.Max(0, Lab01ChartModel.PlotWidthRem(ChartTickBands.FloorRem, _chars) - ((titleLines - 1) * Lab01ChartModel.TitleLineRem)) * SliceHeight / Width;
+        _endLabels = EndLabels(heightRem, shown.Select(end => (end.Text, model.SliceViewY(end.Value), end.Class)).ToArray());
+    }
+
+    // Labels placed just above their line's y, kept EndLabelLineRem apart inside the plot by
+    // ChartTicks.Spread (each label's top edge), their bottoms as percentages of the plot's height
+    // (Lab08StageSvg's EndLabels; core.js drawEndLabels).
+    private static EndLabel[] EndLabels(double heightRem, IReadOnlyList<(string Text, double ViewY, string Class)> labels)
+    {
+        if (heightRem <= EndLabelLineRem)
+        {
+            return labels.Select(label => new EndLabel(label.Text, F(Math.Clamp(label.ViewY / SliceHeight, 0, 1) * 100), label.Class)).ToArray();
+        }
+
+        var tops = labels
+            .Select(label => (double.IsFinite(label.ViewY) ? label.ViewY / SliceHeight * heightRem : heightRem) - EndLabelLineRem)
+            .ToArray();
+        var spread = ChartTicks.Spread(tops, heightRem - EndLabelLineRem, EndLabelLineRem);
+        return labels
+            .Select((label, i) => new EndLabel(label.Text, F((spread[i] + EndLabelLineRem) / heightRem * 100), label.Class))
+            .ToArray();
+    }
+
+    // The heatmap's x labels, thinned at ChartTickBands.StageBands' floors with its plot's width in
+    // rem for a container width (Lab02StageSvg.AxisText.ForX, less the colour scale's column).
+    private static Lab02StageSvg.AxisText AxisX(Lab02StageSvg.AxisLabels axis, Func<double, double> viewX, Func<double, double> plotWidthRem)
+    {
+        var fractions = axis.Ticks.Select(tick => viewX(tick) / Width).ToArray();
+        var widths = axis.Texts.Select(label => label.Length * Lab01ChartModel.CharRem).ToArray();
+        var classes = ChartTickBands.ClassesFor(axis.Ticks.Count, containerRem =>
+        {
+            var length = plotWidthRem(containerRem);
+            return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.ThinGapRem);
+        }, ChartTickBands.StageBands);
+        return new Lab02StageSvg.AxisText(axis.Ticks, axis.Texts, fractions.Select(f => f * 100).ToArray(), classes);
+    }
+
+    // The heatmap's y labels, likewise with its plot's height in rem (at least HeatmapMinPlotRem).
+    private static Lab02StageSvg.AxisText AxisY(Lab02StageSvg.AxisLabels axis, Func<double, double> viewY, double height, Func<double, double> plotHeightRem)
+    {
+        var tops = axis.Ticks.Select(tick => viewY(tick) / height).ToArray();
+        var fractions = tops.Select(top => 1 - top).ToArray();
+        var widths = axis.Ticks.Select(_ => Lab01ChartModel.XLabelRowRem).ToArray();
+        var classes = ChartTickBands.ClassesFor(axis.Ticks.Count, containerRem =>
+        {
+            var length = plotHeightRem(containerRem);
+            return axis.Visible(fractions.Select(f => f * length).ToArray(), widths, length, Lab01ChartModel.YThinGapRem);
+        }, ChartTickBands.StageBands);
+        return new Lab02StageSvg.AxisText(axis.Ticks, axis.Texts, tops.Select(top => top * 100).ToArray(), classes);
+    }
+
+    // The colour scale's tick texts without prefix, in percent on every surface but Prices.
+    private string[] ScaleTexts(Lab11ChartModel model)
+    {
+        var factor = Lab11ChartModel.DisplayFactor(model.Surface);
+        return model.ScaleTicks.Select(tick => NumberFormat.Plain(Math.Round(tick * factor, 9))).ToArray();
+    }
+
+    // The colour scale's labels at their tops in percent; the end labels read "at most" / "at
+    // least" when a drawn cell lies beyond. Their column is as wide as both prefixed forms
+    // (Lab11ChartModel.ScaleLabelColumnChars, spec Q-050, B4), so a flag never moves it.
+    private IEnumerable<ScaleLabel> ScaleLabels(Lab11ChartModel model)
+    {
+        var ticks = model.ScaleTicks;
+        var texts = ScaleTexts(model);
+        for (var t = 0; t < ticks.Count; t++)
+        {
+            var text = texts[t];
+            if (t == 0 && model.BelowScale)
+            {
+                text = Text.Lab11.AtMost(text);
+            }
+            else if (t == ticks.Count - 1 && model.AboveScale)
+            {
+                text = Text.Lab11.AtLeast(text);
+            }
+
+            var top = (1 - ((ticks[t] - model.ScaleMin) / (model.ScaleMax - model.ScaleMin))) * 100;
+            yield return new ScaleLabel(text, F(top));
+        }
+    }
+
+    // The slice's y labels: about five round ticks over its range in percent (local-volatility.js
+    // sliceYAxis), at their fractions.
+    private static Lab02StageSvg.AxisLabels SliceYLabels(Lab11ChartModel model)
+    {
+        var percents = ChartTicks.For(model.SliceYMin * 100, model.SliceYMax * 100, SliceYTickTarget);
+        return new Lab02StageSvg.AxisLabels(
+            percents.Select(p => p / 100).ToArray(), percents.Select(NumberFormat.Plain).ToArray(), AddedLow: false, AddedHigh: false);
+    }
+
+    private static int LabelChars(params Lab02StageSvg.AxisLabels[] axes) =>
+        axes.SelectMany(axis => axis.Texts).Select(label => label.Length).DefaultIfEmpty(0).Max();
+
+    // The multiples of step inside [min, max], ascending (local-volatility.js stepTicks).
+    private static IReadOnlyList<double> StepTicks(double min, double max, double step)
+    {
+        var values = new List<double>();
+        for (var i = (int)Math.Ceiling((min / step) - 1e-9); (i * step) <= max + 1e-9; i++)
+        {
+            values.Add(Math.Round(i * step, 6));
+        }
+
+        return values;
+    }
+
+    private static double LastFinite(IReadOnlyList<double> values)
+    {
+        for (var i = values.Count - 1; i >= 0; i--)
+        {
+            if (double.IsFinite(values[i]))
+            {
+                return values[i];
+            }
+        }
+
+        return double.NaN;
+    }
+
+    private string ClipId(string chart) => $"{IdPrefix}-clip-{chart}";
+
+    // A chart's heading, with FIN-03's Q pill after it when under Q.
+    // span is its column span, a literal class string so Tailwind's scanner sees it.
+    private static RenderFragment Heading(string text, bool measureQ, string span) => __builder =>
+    {
+        <span data-heading class="@span col-start-1 row-start-1 mb-1 flex items-center gap-2 text-label font-strong text-text">
+            <span>@text</span>
+            @if (measureQ)
+            {
+                <svg width="@PillSize" height="@PillSize" viewBox="0 0 @PillSize @PillSize" overflow="visible" aria-hidden="true" class="shrink-0">
+                    <LabMeasurePillSvg Measure="LabMeasure.Q" X="0" Y="0" />
+                </svg>
+            }
+        </span>
+    };
+
+    // The heatmap's cells: the hatch pattern (the one <pattern> of the SVG) and one rect per run.
+    private RenderFragment Cells() => __builder =>
+    {
+        var hatch = $"url(#{HatchId})";
+        <defs>
+            <pattern id="@HatchId" patternUnits="userSpaceOnUse" width="@HatchPeriod" height="@HatchPeriod" patternTransform="rotate(45)">
+                <rect width="@HatchPeriod" height="@HatchPeriod" class="fill-surface" />
+                <line x1="0" y1="0" x2="0" y2="@HatchPeriod" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted" />
+            </pattern>
+        </defs>
+        <g data-cells>
+            @foreach (var run in _runs)
+            {
+                @if (run.Class is { } heat)
+                {
+                    <rect x="@run.X" y="@run.Y" width="@run.Width" height="@run.Height" class="@heat" />
+                }
+                else
+                {
+                    <rect data-hatch x="@run.X" y="@run.Y" width="@run.Width" height="@run.Height" fill="@hatch" />
+                }
+            }
+        </g>
+    };
+
+    // The heatmap: the heading with the Q pill on Prices and Implied, the caption row, the y title
+    // and labels, the plot with the cells, the marker and its label, the colour scale to the right
+    // and its title in a column of its own, the x labels and title.
+    private RenderFragment Heatmap() => __builder =>
+    {
+        var clipId = ClipId("heatmap");
+        var surface = Model.Surface;
+        <div role="img"
+             aria-label="@HeatmapChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="heatmap"
+             data-surface="@((int)surface)"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] gap-x-2">
+                @Heading(Text.Lab11.SurfaceHeading(surface), Model.MeasureQ, "col-span-5")
+                <div data-heatmap-captions class="col-span-5 col-start-1 row-start-2 mb-1 grid min-h-5 text-caption text-text-muted">
+                    @if (Model.Caption(Text.Lab11) is { } caption)
+                    {
+                        <span data-heatmap-caption class="col-start-1 row-start-1">@caption</span>
+                    }
+                </div>
+
+                <ChartYTitle Text="@Text.Lab11.HeatmapAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_heatTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab11.HeatmapAxisY))" />
+
+                @YLabels(_y, "col-start-2 row-start-3")
+
+                <div class="relative col-start-3 row-start-3">
+                    <svg viewBox="0 0 @WidthText @HeightText" preserveAspectRatio="none" overflow="visible" class="block h-auto min-h-32 w-full overflow-visible">
+                        @Clip(clipId, Height)
+                        <g clip-path="url(#@clipId)">
+                            @Cells()
+                            @if (_markerY is { } markerY)
+                            {
+                                <line data-marker x1="0" y1="@markerY" x2="@WidthText" y2="@markerY" stroke-width="@MarkerWidth" vector-effect="non-scaling-stroke" class="stroke-highlight" />
+                            }
+                        </g>
+
+                        @Axes(Height, _x.Ticks, _y.Ticks, Model.ViewX, Model.ViewY)
+                    </svg>
+
+                    @if (_markerTop is { } markerTop)
+                    {
+                        <span data-label="marker" class="absolute right-0 -mt-1 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption text-highlight" style="top:@(markerTop)%">@Text.Lab11.Marker(Model.SliceMaturity)</span>
+                    }
+                </div>
+
+                <div data-scale class="col-start-4 row-start-3 flex gap-2">
+                    <svg viewBox="0 0 1 @Lab11ChartModel.HeatStopCount" preserveAspectRatio="none" aria-hidden="true" class="block h-full w-3">
+                        @for (var i = 0; i < Lab11ChartModel.HeatStopCount; i++)
+                        {
+                            <rect x="0" y="@(Lab11ChartModel.HeatStopCount - 1 - i)" width="1" height="1" class="@Lab11ChartModel.HeatClasses[i]" />
+                        }
+                    </svg>
+                    <div class="relative font-mono text-xs text-text-muted" style="width:@(_scaleChars.ToString(CultureInfo.InvariantCulture))ch">
+                        @foreach (var label in _scaleLabels)
+                        {
+                            <span class="absolute left-0 -translate-y-1/2 whitespace-nowrap text-xs" style="top:@(label.Top)%">@label.Text</span>
+                        }
+                    </div>
+                </div>
+
+                <ChartYTitle Text="@Text.Lab11.ScaleTitle(surface)" Placement="col-start-5 row-start-3 row-span-2" Lines="@_scaleTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab11.ScaleTitle(surface)))" />
+
+                @XLabels(_x, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab11.HeatmapAxisX</span>
+            </div>
+        </div>
+    };
+
+    // The slice at T*: the heading with the Q pill, the y title and labels, the plot with the true
+    // local curve, the implied line, the recovered dots and the invalid ticks, the end labels over
+    // the plot at its right edge, the x labels and title.
+    private RenderFragment Slice() => __builder =>
+    {
+        var clipId = ClipId("slice");
+        var bottom = SliceHeightText;
+        <div role="img"
+             aria-label="@SliceChartLabel"
+             aria-describedby="@DescribedBy"
+             data-chart="slice"
+             class="@@container pt-2 pr-3">
+            <div class="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2">
+                @Heading(Text.Lab11.SliceHeading(Model.SliceMaturity), true, "col-span-3")
+
+                <ChartYTitle Text="@Text.Lab11.SliceAxisY" Placement="col-start-1 row-start-3 row-span-2" Lines="@_sliceTitleLines" Extent="@ChartYTitle.ExtentFor(ChartTitleWidths.For(Text.Lab11.SliceAxisY))" />
+
+                @YLabels(_sliceY, "col-start-2 row-start-3")
+
+                <div class="relative col-start-3 row-start-3">
+                    <svg viewBox="0 0 @WidthText @SliceHeightText" overflow="visible" class="block h-auto w-full overflow-visible">
+                        @Clip(clipId, SliceHeight)
+
+                        <g clip-path="url(#@clipId)">
+                            <polyline data-true-local points="@_curve" fill="none" stroke-width="2" stroke-dasharray="8 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                      class="stroke-theory [stroke-width:var(--quant-stroke-theory)] [stroke-dasharray:var(--quant-dash-theory)]" />
+
+                            @foreach (var line in _implied)
+                            {
+                                <polyline data-implied points="@line" fill="none" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"
+                                          class="stroke-highlight [stroke-width:var(--quant-stroke-line)]" />
+                            }
+
+                            @foreach (var dot in _dots)
+                            {
+                                <circle data-recovered cx="@dot.Cx" cy="@dot.Cy" r="@DotRadius" stroke-width="@DotOutline" vector-effect="non-scaling-stroke" class="fill-empirical stroke-surface" />
+                            }
+                        </g>
+
+                        @Axes(SliceHeight, _sliceX.Ticks, _sliceY.Ticks, Model.ViewX, Model.SliceViewY)
+
+                        @foreach (var tick in _invalidTicks)
+                        {
+                            <line data-invalid-tick x1="@tick" y1="@bottom" x2="@tick" y2="@F(SliceHeight - InvalidTick)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+                        }
+                    </svg>
+
+                    @foreach (var label in _endLabels)
+                    {
+                        <span data-end-label class="absolute right-2 -translate-y-full whitespace-nowrap rounded-control bg-surface/85 px-1 text-caption @label.Class" style="top:@(label.Top)%">@label.Text</span>
+                    }
+                </div>
+
+                @XLabels(_sliceX, "row-start-4")
+
+                <span class="col-start-3 row-start-5 text-center text-label text-text">@Text.Lab11.SliceAxisX</span>
+            </div>
+        </div>
+    };
+
+    // A y labels' column at placement, as wide as the shared label column.
+    private RenderFragment YLabels(Lab02StageSvg.AxisText axis, string placement) => __builder =>
+    {
+        <div class="relative @placement font-mono text-xs text-text-muted" style="width:@(_chars.ToString(CultureInfo.InvariantCulture))ch">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute right-0 -translate-y-1/2 whitespace-nowrap text-right text-xs @axis.Classes[i]" style="top:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // A plot's x labels' row at row.
+    private static RenderFragment XLabels(Lab02StageSvg.AxisText axis, string row) => __builder =>
+    {
+        <div class="relative col-start-3 @row mt-2 h-4 font-mono text-xs text-text-muted">
+            @for (var i = 0; i < axis.Labels.Count; i++)
+            {
+                <span class="absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs @axis.Classes[i]" style="left:@(F(axis.Positions[i]))%">@axis.Labels[i]</span>
+            }
+        </div>
+    };
+
+    // The plot area of a chart of height, inflated by PlotClipPx: the data are clipped to it.
+    private static RenderFragment Clip(string id, double height) => __builder =>
+    {
+        <defs>
+            <clipPath id="@id">
+                <rect x="@F(-PlotClipPx)" y="@F(-PlotClipPx)" width="@F(Width + (2 * PlotClipPx))" height="@F(height + (2 * PlotClipPx))" />
+            </clipPath>
+        </defs>
+    };
+
+    // The axes and tick marks of a plot of height.
+    private static RenderFragment Axes(
+        double height,
+        IReadOnlyList<double> xTicks,
+        IReadOnlyList<double> yTicks,
+        Func<double, double> viewX,
+        Func<double, double> viewY) => __builder =>
+    {
+        var bottom = F(height);
+        <line x1="0" y1="@bottom" x2="@WidthText" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        <line x1="0" y1="0" x2="0" y2="@bottom" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+
+        @foreach (var tick in xTicks)
+        {
+            var x = F(Clamp(viewX(tick)));
+            <line x1="@x" y1="@bottom" x2="@x" y2="@F(height + Lab01ChartModel.TickLength)" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+
+        @foreach (var tick in yTicks)
+        {
+            var y = F(Clamp(viewY(tick)));
+            <line x1="@F(-Lab01ChartModel.TickLength)" y1="@y" x2="0" y2="@y" stroke-width="1" vector-effect="non-scaling-stroke" class="stroke-text-muted [stroke-width:var(--quant-stroke-axis)]" />
+        }
+    };
+
+    // Points as an SVG points list in viewBox units, skipping a non-finite value (a gap), each
+    // coordinate clamped, two decimals.
+    private static string Points(IEnumerable<ChartPoint> points, Func<double, double> x, Func<double, double> y) =>
+        string.Join(' ', points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => F(Clamp(x(point.X))) + "," + F(Clamp(y(point.Y)))));
+
+    private static double Clamp(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, -MaxCoordinate, MaxCoordinate) : 0;
+
+    // A viewBox coordinate or a percentage: two decimals at most, invariant, never the current culture.
+    private static string F(double value) =>
+        Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>One point's centre in viewBox units with two decimals, formatted invariant.</summary>
+    public readonly record struct SvgDot(string Cx, string Cy);
+
+    // One run's rect, formatted: its heat class, or null for a hatched run. A cell covers its
+    // strike +- half a strike step (clipped to the axis) and its maturity +- half a maturity step.
+    private readonly record struct RunRect(string X, string Y, string Width, string Height, string? Class)
+    {
+        public static RunRect Of(Lab11ChartModel model, Lab11HeatRun run)
+        {
+            var left = model.ViewX(Math.Max(Lab11ChartModel.StrikeMin, Lab11ChartModel.QuoteStrikeAt(run.First) - Lab11ChartModel.HalfStrikeStep));
+            var right = model.ViewX(Math.Min(Lab11ChartModel.StrikeMax, Lab11ChartModel.QuoteStrikeAt(run.First + run.Count - 1) + Lab11ChartModel.HalfStrikeStep));
+            var maturity = Lab11ChartModel.QuoteMaturityAt(run.Row);
+            var top = model.ViewY(Math.Min(Lab11ChartModel.MaturityMax, maturity + Lab11ChartModel.HalfMaturityStep));
+            var bottom = model.ViewY(Math.Max(Lab11ChartModel.MaturityMin, maturity - Lab11ChartModel.HalfMaturityStep));
+            return new RunRect(F(left), F(top), F(right - left), F(bottom - top), run.Class);
+        }
+    }
+
+    // One colour scale label: its text and its top in percent of the bar.
+    private readonly record struct ScaleLabel(string Text, string Top);
+
+    // One slice end label: its text, its bottom in percent of the plot and its colour class.
+    private readonly record struct EndLabel(string Text, string Top, string Class);
+}

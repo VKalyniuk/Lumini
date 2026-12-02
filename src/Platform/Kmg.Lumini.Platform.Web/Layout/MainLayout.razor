@@ -1,0 +1,65 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject AuthState Auth
+@inject IJSRuntime JS
+
+<div class="min-h-screen md:flex">
+    <NavMenu />
+
+    <main class="flex-1 flex flex-col">
+        <header class="flex items-center justify-end gap-4 border-b border-slate-200 bg-white px-6 h-14">
+            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank"
+               class="text-sm text-slate-500 hover:text-slate-900">About</a>
+
+            @if (Auth.Email is not null)
+            {
+                <span class="text-sm text-slate-500">@Auth.Email</span>
+            }
+
+            <button type="button" @onclick="Auth.SignOutAsync"
+                    class="text-sm text-slate-500 hover:text-slate-900">Sign out</button>
+        </header>
+
+        <article class="flex-1 p-6">
+            @Body
+        </article>
+    </main>
+</div>
+
+@code {
+    private IJSObjectReference? module;
+    private IJSObjectReference? reload;
+
+    // Another tab of this browser switching the organization moves this one too - they share the
+    // session - so this tab reloads to show where it now stands. Only a tab showing the working
+    // application listens.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/active-organization.js");
+            reload = await module.InvokeAsync<IJSObjectReference>("reloadOnSwitch");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (reload is not null)
+            {
+                await reload.InvokeVoidAsync("dispose");
+                await reload.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away, and its listener with it.
+        }
+    }
+}

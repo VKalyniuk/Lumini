@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+
+    An exception to the default (08-Testing-Strategy.md): the Api is a host project, and what is
+    tested here are its decisions rather than wiring - the social discovery request guard that
+    refuses a query string before the shared binder runs and marks the answer no-store
+    (spec LG-014), and the allowance path's no-store middleware ahead of authentication
+    (spec LG-016).
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\LeadGenSearch\Kmg.Lumini.LeadGenSearch.Api\Kmg.Lumini.LeadGenSearch.Api.csproj" />
+  </ItemGroup>
+
+</Project>

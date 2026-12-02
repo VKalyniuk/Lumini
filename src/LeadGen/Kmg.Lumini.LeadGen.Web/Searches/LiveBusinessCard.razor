@@ -1,0 +1,83 @@
+@using Kmg.Lumini.LeadGenSearch.Sdk.Searches
+
+@*
+    One business of a live response, in its own container with its own Google Maps and
+    third-party credit; a business whose credit cannot be checked is listed by its reference only
+    (spec LG-011, R4-R6). Its original rank always shows, whatever order the list is in (spec
+    LG-012, R5, R6).
+*@
+
+@{
+    var credit = ProviderAttribution.For(Business);
+    var maps = SearchLinks.For(Business.MapsUrl, SearchMessages.MapsLinkLabel(Business.Rank));
+}
+<li class="rounded border border-line text-sm">
+    <div class="space-y-1 px-4 pt-3">
+        @if (credit.ShowsProviderContent)
+        {
+            <h3 class="font-semibold text-ink"><span class="text-muted">@Business.Rank.</span> @Business.Name</h3>
+            if (Business.Category is { } category)
+            {
+                <p class="text-muted">@category</p>
+            }
+            if (Business.Address is { } address)
+            {
+                <p class="text-ink">@address</p>
+            }
+            if (Business.Phone is { } phone)
+            {
+                <p class="text-ink">@phone</p>
+            }
+            if (Business.WebsiteUrl is not null)
+            {
+                var website = SearchLinks.For(Business.WebsiteUrl, SearchMessages.WebsiteLabel);
+                <p class="break-words">
+                    @if (website.Href is { } websiteHref)
+                    {
+                        <a href="@websiteHref" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                           aria-label="@website.AccessibleName" class="text-ink underline">@website.Text</a>
+                    }
+                    else
+                    {
+                        <span class="text-ink">@website.Text</span>
+                    }
+                </p>
+            }
+            if (SearchMessages.Rating(Business.Rating, Business.ReviewCount) is { } rating)
+            {
+                <p class="text-ink">@rating</p>
+            }
+            if (SearchMessages.BusinessStatus(Business.BusinessStatus) is { } closed)
+            {
+                <p class="text-ink">@closed</p>
+            }
+        }
+        else
+        {
+            <p class="text-muted">@Business.Rank.</p>
+            <p class="text-muted">@SearchMessages.ReferenceOnlyFallback</p>
+        }
+        <p class="pb-3">
+            @if (maps.Href is { } mapsHref)
+            {
+                <a href="@mapsHref" target="@SearchLink.Target" rel="@SearchLink.Rel"
+                   aria-label="@maps.AccessibleName" class="text-ink underline">@maps.Text</a>
+            }
+            else
+            {
+                <span class="text-ink">@maps.Text</span>
+            }
+        </p>
+    </div>
+    <ProviderCreditView Credit="credit" />
+    @ChildContent
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public FoundBusinessDto Business { get; set; } = null!;
+
+    /// <summary>What the row adds below the business: its inline details toggle (spec LG-013, R1).</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,21 @@
+# Remote state backend (Azure Storage).
+# Copy to backend.hcl, fill in real values, then:
+#   terraform init -backend-config=backend.hcl
+#
+# The storage account + container must exist before init. Example bootstrap:
+#   az group create -n rg-lumini-tfstate -l westeurope
+#   az storage account create -n stluminitfstate -g rg-lumini-tfstate -l westeurope --sku Standard_LRS
+#   az storage container create -n tfstate --account-name stluminitfstate
+#
+# Each environment gets its OWN state key so the states stay isolated. Use a
+# per-env key and pair it with the matching tfvars, e.g.
+#   dev  -> key = "azure-infra/dev/terraform.tfstate"   -var-file=terraform.dev.tfvars
+#   stg  -> key = "azure-infra/stg/terraform.tfstate"   -var-file=terraform.stg.tfvars
+# The azure-infra pipeline uses these same committed backend.<env>.hcl files (one
+# per stage), so local and CI runs share one source of truth for the state
+# location.
+
+resource_group_name  = "rg-lumini-tfstate"
+storage_account_name = "stluminitfstate"
+container_name       = "tfstate"
+key                  = "azure-infra/dev/terraform.tfstate"

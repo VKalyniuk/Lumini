@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    The pilot checks' unit tests are an ordinary test project (spec LG-036, Contracts). The nearest
+    props above, test/LeadGen/pilot/Directory.Build.props, opts the pilot executables out of the test
+    defaults, so this file stops MSBuild's walk there and imports test/Directory.Build.props itself:
+    the xUnit, NSubstitute, Shouldly and coverlet settings of every other test project.
+  -->
+
+  <Import Project="..\..\..\Directory.Build.props" />
+
+</Project>

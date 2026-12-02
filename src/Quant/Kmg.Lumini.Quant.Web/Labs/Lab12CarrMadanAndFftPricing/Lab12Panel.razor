@@ -1,0 +1,226 @@
+@namespace Kmg.Lumini.Quant.Web.Labs
+@using Kmg.Lumini.Quant.LabEngine
+@using Kmg.Lumini.Quant.LabEngine.Labs
+@using Kmg.Lumini.Quant.LabEngine.Parameters
+
+@* LAB12's parameter panel (spec Q-040, The panel, question 13; DEC-376), composing the
+   lab-generic parts as LAB10's (Lab10Panel), each control the kind Lab12Controls names, in
+   definition order: a slider and field (LabSlider) with its unit and static range for "Spot S₀",
+   "Rate r (%)", "Volatility σ (%)", "Maturity T (years)" - r and σ shown in percent over fractions
+   stored (Q-044's ControlSpec.DisplayScale) -, "Grid size N" on its ladder, showing and reading N
+   = 2^n while the link keeps n (ControlSpec.DisplayLadder), with under it, muted and never
+   blocking, the grid-warning line "N = <N> grid points" above the session's grid level, "Frequency
+   step η" and "Damping a"; "Quadrature" (Simpson / Trapezoid) and "Interpolation" (Cubic / Linear)
+   as segmented controls (LabSegmented); "Monte Carlo paths" on its ladder with the work-warning
+   line "<paths> Monte Carlo paths" under it above the work level (DEC-49; not announced); and
+   "Strike for the integrand K* (× S₀)", the field showing the multiple the URL holds, with the
+   price "= {K}" beside it (Lab12StrikePrice). Then the presets and "Reset to defaults". LAB12 has
+   no constraint and no product limit, so no slider stops short of its static range; a field takes
+   any value in range, out of range refused with the range in display units.
+
+   As LAB10's: the segmented controls' radios carry data-lab-param, so the stage module routes
+   their arrow keys through SliderKey; a click on an option, a preset or Reset reaches the island
+   through a plain delegate, so only this panel renders (spec Q-009, rule 22) - for a choice, which
+   nothing else here reads, only that control. Its frame is LabParameterSheet. *@
+
+<section aria-labelledby="lab12-parameters-heading" class="flex flex-col gap-5">
+    <h2 id="lab12-parameters-heading" class="text-label font-strong tracking-label case-label text-text max-md:[[data-motion]_&]:sr-only">@Text.Lab.ParametersHeading</h2>
+
+    @foreach (var id in Lab12Controls.PanelParameterIds)
+    {
+        @Control(id)
+        @if (id == Lab12.GridExponentId)
+        {
+            <LabWorkWarning @ref="_gridWarningLine" Text="_gridWarning" />
+        }
+        else if (id == Lab12.PathsId)
+        {
+            <LabWorkWarning @ref="_workWarningLine" Text="_workWarning" />
+        }
+        else if (id == Lab12.IntegrandStrikeId)
+        {
+            <Lab12StrikePrice @ref="_strikePrice" Id="@StrikePriceId" Text="_strikePriceText" />
+        }
+    }
+
+    <div class="flex flex-col gap-control">
+        <h3 class="text-label tracking-label case-label text-text">@Text.Lab.PresetsHeading</h3>
+        <div class="flex flex-wrap gap-control">
+            @foreach (var preset in Lab12.Definition.Presets)
+            {
+                var presetId = preset.Id;
+                <button type="button" data-preset="@presetId" disabled="@Disabled" @onclick="() => OnPreset?.Invoke(presetId)" class="@ButtonClass">@Text.Lab12.PresetLabel(presetId)</button>
+            }
+        </div>
+        <div>
+            <button type="button" data-reset disabled="@Disabled" @onclick="() => OnReset?.Invoke()" class="@ButtonClass">@Text.Lab.ResetToDefaults</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>The island's text, cascaded by the lab's island (spec Q-060, R4).</summary>
+    [CascadingParameter]
+    public QuantText Text { get; set; } = null!;
+
+    private const string ButtonClass =
+        "rounded-control border border-border bg-bg px-3 py-1 text-label text-text hover:bg-surface "
+        + "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-theory "
+        + "disabled:cursor-not-allowed disabled:opacity-60";
+
+    // The line beside K* the slider is described by.
+    private const string StrikePriceId = "lab12-kstar-price";
+
+    // "Simpson" / "Trapezoid" and "Cubic" / "Linear", in the choice order of their parameters.
+    private IReadOnlyList<string> QuadratureChoices =>
+        Enum.GetValues<Lab12Quadrature>().Select(Text.Lab12.QuadratureLabel).ToArray();
+
+    private IReadOnlyList<string> InterpolationChoices =>
+        Enum.GetValues<Lab12Interpolation>().Select(Text.Lab12.InterpolationLabel).ToArray();
+
+    private readonly Dictionary<string, LabSlider> _sliders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LabSegmented> _segmented = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Action<int>> _choose = new(StringComparer.Ordinal);
+    private readonly Func<ParameterValues> _values;
+    private readonly Func<string?> _workWarning;
+    private readonly Func<string?> _gridWarning;
+    private readonly Func<string> _strikePriceText;
+    private LabWorkWarning? _workWarningLine;
+    private LabWorkWarning? _gridWarningLine;
+    private Lab12StrikePrice? _strikePrice;
+
+    public Lab12Panel()
+    {
+        _values = () => Session.Values;
+        _workWarning = () => Session.WorkWarning;
+        _gridWarning = () => Session.GridWarning;
+        _strikePriceText = () => Text.Lab12.IntegrandStrikePrice(Text.Lab12.IntegrandStrike(Session.Parameters));
+        foreach (var id in new[] { Lab12.QuadratureId, Lab12.InterpolationId })
+        {
+            _choose[id] = choice => Choose(id, choice);
+        }
+    }
+
+    /// <summary>The session whose parameters are shown.</summary>
+    [Parameter, EditorRequired]
+    public Lab12Session Session { get; set; } = null!;
+
+    /// <summary>True while the island cannot act yet: every control renders disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// An option of a segmented control was clicked: the parameter id and the choice. A plain
+    /// delegate: only that control renders (spec Q-009, rule 22).
+    /// </summary>
+    [Parameter]
+    public Action<(string ParameterId, int Choice)>? OnChoice { get; set; }
+
+    /// <summary>A preset, by id. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action<string>? OnPreset { get; set; }
+
+    /// <summary>Reset to defaults. A plain delegate: only this panel renders.</summary>
+    [Parameter]
+    public Action? OnReset { get; set; }
+
+    /// <summary>A slider drag (see <see cref="LabSlider.OnDrag"/>): never stopped short, so always false.</summary>
+    [Parameter]
+    public Func<string, double, bool>? OnDrag { get; set; }
+
+    /// <summary>A slider release (see <see cref="LabSlider.OnDragEnd"/>).</summary>
+    [Parameter]
+    public Action<string>? OnDragEnd { get; set; }
+
+    /// <summary>A typed value (see <see cref="LabSlider.OnTyped"/>).</summary>
+    [Parameter]
+    public Func<string, string?, LabChange>? OnTyped { get; set; }
+
+    /// <summary>Focuses the checked option of segmented control <paramref name="parameterId"/> after the next render.</summary>
+    public void FocusChoice(string parameterId)
+    {
+        if (_segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.FocusChecked();
+        }
+    }
+
+    /// <summary>Renders this panel again from the session (spec Q-009, rule 22).</summary>
+    public void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Renders segmented control <paramref name="parameterId"/> alone again from the session: nothing else here reads a choice.</summary>
+    public void RefreshChoice(string parameterId)
+    {
+        if (_segmented.TryGetValue(parameterId, out var segmented))
+        {
+            segmented.Check((int)Session.Values[parameterId]);
+        }
+    }
+
+    /// <summary>Renders the work-warning line under the paths alone again from the session (spec Q-016).</summary>
+    public void RefreshWorkWarning() => _workWarningLine?.Refresh();
+
+    /// <summary>Renders the grid-warning line under Grid size N alone again from the session.</summary>
+    public void RefreshGridWarning() => _gridWarningLine?.Refresh();
+
+    /// <summary>Renders the price beside K* alone again from the session: K* or S₀ moved.</summary>
+    public void RefreshStrikePrice() => _strikePrice?.Refresh();
+
+    /// <summary>Renders the slider of <paramref name="parameterId"/> alone again from the session (a slider key, rule 23).</summary>
+    public void RefreshSlider(string parameterId)
+    {
+        if (_sliders.TryGetValue(parameterId, out var slider))
+        {
+            slider.Refresh();
+        }
+    }
+
+    // One control: a segmented control for a choice, else a slider and field.
+    private RenderFragment Control(string id) => __builder =>
+    {
+        if (Lab12Controls.Kind(id) == Lab12ControlKind.Segmented)
+        {
+            var labelId = $"lab12-{id}-label";
+            <div @key="id" class="flex flex-col gap-control">
+                <span id="@labelId" class="text-label tracking-label case-label text-text">@Text.Lab12.ParameterLabel(id)</span>
+                <LabSegmented @ref="_segmented[id]"
+                              LabelId="@labelId"
+                              ParameterId="@id"
+                              Choices="@ChoicesOf(id)"
+                              Selected="(int)Session.Values[id]"
+                              Disabled="Disabled"
+                              OnChoice="_choose[id]" />
+            </div>
+        }
+        else
+        {
+            <LabSlider @key="id"
+                       @ref="_sliders[id]"
+                       IdPrefix="lab12"
+                       Values="_values"
+                       Definition="Lab12.Definition.Parameter(id)"
+                       Spec="Lab12Controls.Spec(id)"
+                       Label="Text.Lab12.ParameterLabelParts(id)"
+                       Disabled="Disabled"
+                       OnDrag="OnDrag"
+                       OnDragEnd="OnDragEnd"
+                       OnTyped="OnTyped"
+                       DescribedBy="@(id == Lab12.IntegrandStrikeId ? StrikePriceId : null)" />
+        }
+    };
+
+    // A segmented control's options: the quadrature or the interpolation.
+    private IReadOnlyList<string> ChoicesOf(string id) => id switch
+    {
+        Lab12.QuadratureId => QuadratureChoices,
+        Lab12.InterpolationId => InterpolationChoices,
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Not a LAB12 segmented control."),
+    };
+
+    // An option was clicked: the island applies it, then the control renders alone.
+    private void Choose(string parameterId, int choice)
+    {
+        OnChoice?.Invoke((parameterId, choice));
+        RefreshChoice(parameterId);
+    }
+}

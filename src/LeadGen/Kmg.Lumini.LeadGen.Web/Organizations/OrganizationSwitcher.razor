@@ -1,0 +1,394 @@
+@implements IAsyncDisposable
+@inject AuthState Auth
+@inject IUserApi Users
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@using Kmg.Lumini.Access.Sdk
+@using Kmg.Lumini.Access.Sdk.Organizations
+
+@*
+    Where the user stands, and the way to move. Every opening starts afresh - a new tree and a new
+    search - so the tree always opens on the path to the active organization and nothing else.
+    OrganizationSwitcherState owns the opening and decides whether a choice or a switch's answer
+    still belongs to what is shown; this component owns the pause, the browser and the reload.
+*@
+
+@if (Auth.CanSwitchOrganization)
+{
+    var search = state.Search;
+    var tree = state.Tree;
+    var openingRevision = state.OpeningRevision;
+    var termRevision = state.Revision;
+
+    <button type="button" aria-haspopup="dialog" title="@($"Switch organization: {Auth.ActiveOrganizationName}")"
+            class="@ButtonClass"
+            @onclick="OpenAsync">
+        <span class="min-w-0 flex-1 truncate">@Auth.ActiveOrganizationName</span>
+        <svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M6 8l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+    </button>
+
+    <Dialog IsOpen="state.IsOpen" Title="Switch organization" OnClose="Close">
+        <input @ref="searchField" type="search" placeholder="Search organizations" aria-label="Search organizations"
+               value="@term" @oninput="OnInputAsync" @onkeydown="OnSearchKeyDownAsync"
+               class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none" />
+
+        @if (message is not null)
+        {
+            <p class="mt-3 text-sm text-red-600" role="alert">@message</p>
+        }
+
+        <div class="mt-3">
+            @if (search is { IsSearching: true })
+            {
+                @if (search.Term.Length < OrganizationSearch.MinimumLength)
+                {
+                    <p class="text-sm text-slate-500">Type at least @OrganizationSearch.MinimumLength characters.</p>
+                }
+                else if (search.IsLoading)
+                {
+                    <p class="text-sm text-slate-500">Searching...</p>
+                }
+                else if (search.Error is not null)
+                {
+                    <p class="text-sm text-red-600">The search failed.</p>
+                }
+                else if (search.Hits.Count == 0)
+                {
+                    <p class="text-sm text-slate-500">No organization matches.</p>
+                }
+                else
+                {
+                    <ul @ref="hitList" role="listbox" aria-label="Matching organizations" class="text-sm" @onkeydown="OnHitKeyDownAsync">
+                        @foreach (var hit in search.Hits)
+                        {
+                            var current = hit;
+                            var isFocused = current == search.FocusedHit;
+                            var isActive = current.Id == Auth.ActiveOrganizationId;
+
+                            <li @key="current.Id" @ref="hitElements[current.Id]" role="option" tabindex="-1"
+                                aria-selected="@(isActive ? "true" : "false")"
+                                class="cursor-pointer rounded px-2 py-1 focus:outline-none @(isActive ? "bg-slate-900 text-white" : isFocused ? "bg-slate-100" : "hover:bg-slate-100")"
+                                @onclick="() => ChooseAsync(openingRevision, termRevision, current.Id)">
+                                <span class="block truncate">@current.Name</span>
+                                @if (current.Path.Count > 0)
+                                {
+                                    <span class="block truncate text-xs @(isActive ? "text-slate-300" : "text-slate-500")">@string.Join(" / ", current.Path)</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+
+                    @if (search.HasMore)
+                    {
+                        <p class="mt-2 text-xs text-slate-500">Refine your search to see more.</p>
+                    }
+                }
+            }
+            else if (tree is not null)
+            {
+                @if (tree.Error is not null)
+                {
+                    <p class="text-sm text-red-600">Could not load your organizations.</p>
+                    <button type="button" class="mt-2 text-sm text-slate-700 underline hover:text-slate-900" @onclick="RetryTreeAsync">Try again</button>
+                }
+                else if (tree.IsLoading && tree.Roots.Count == 0)
+                {
+                    <p class="text-sm text-slate-500">Loading...</p>
+                }
+                else
+                {
+                    <TreeView TItem="OrganizationNodeDto" Model="tree" Label="Organizations" OnChoose="node => ChooseAsync(openingRevision, termRevision, node.Id)">
+                        <ItemTemplate Context="node">@node.Name</ItemTemplate>
+                    </TreeView>
+                }
+            }
+        </div>
+    </Dialog>
+}
+
+@code {
+    private const int SearchPause = 300;
+
+    // LeadGen has no dark navigation menu: the header and the no-access card both sit on the page
+    // colours, so one button drawn in them serves both, in either colour scheme.
+    private const string ButtonClass =
+        "flex w-full max-w-xs min-w-0 items-center gap-1 rounded border border-line px-3 py-1.5 text-left text-sm text-ink hover:bg-line focus:outline-none focus-visible:ring-2 focus-visible:ring-link";
+
+    private readonly Dictionary<Guid, ElementReference> hitElements = new();
+
+    private OrganizationSwitcherState state = default!;
+    private bool switching;
+    private bool disposed;
+    private string term = string.Empty;
+    private string? message;
+    private CancellationTokenSource? pause;
+    private ElementReference searchField;
+    private ElementReference hitList;
+    private IJSObjectReference? keysModule;
+    private IJSObjectReference? hitKeys;
+
+    protected override void OnInitialized()
+    {
+        state = new OrganizationSwitcherState(Users);
+        state.Changed += OnStateChanged;
+        Auth.Changed += OnAuthChanged;
+    }
+
+    private Task OpenAsync()
+    {
+        if (!Auth.CanSwitchOrganization)
+        {
+            return Task.CompletedTask;
+        }
+
+        ReleasePause();
+        hitElements.Clear();
+        term = string.Empty;
+        message = null;
+
+        return state.OpenAsync(Auth.ActiveOrganizationId);
+    }
+
+    // A new tree for the same opening, on the path to the organization it was opened for.
+    private Task RetryTreeAsync() =>
+        state is { IsOpen: true, Tree: { } tree }
+            ? tree.OpenAsync(state.ActiveOrganizationId?.ToString("D"))
+            : Task.CompletedTask;
+
+    private void Close()
+    {
+        ReleasePause();
+        state.Close();
+        hitElements.Clear();
+        term = string.Empty;
+        message = null;
+    }
+
+    private async Task OnInputAsync(ChangeEventArgs e)
+    {
+        term = e.Value?.ToString() ?? string.Empty;
+
+        // The old term's hits go at once, before the pause, so none of them can be chosen meanwhile.
+        var revision = state.UpdateTerm(term);
+        hitElements.Clear();
+        message = null;
+        ReleasePause();
+
+        if (!state.IsOpen || string.IsNullOrWhiteSpace(term))
+        {
+            return;
+        }
+
+        pause = new CancellationTokenSource();
+        var token = pause.Token;
+
+        try
+        {
+            await Task.Delay(SearchPause, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await state.SearchAsync(revision, token);
+    }
+
+    private async Task OnSearchKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (state.Search is { IsSearching: true })
+        {
+            await HandleHitKeyAsync(e.Key);
+        }
+    }
+
+    private Task OnHitKeyDownAsync(KeyboardEventArgs e) => HandleHitKeyAsync(e.Key);
+
+    // Enter chooses the hit under the cursor, numbered by the opening and term it is shown in;
+    // every other key the list takes moves the cursor.
+    private async Task HandleHitKeyAsync(string key)
+    {
+        if (state.Search is not { } search)
+        {
+            return;
+        }
+
+        var focused = search.FocusedHit;
+        var openingRevision = state.OpeningRevision;
+        var termRevision = state.Revision;
+
+        if (!search.HandleKey(key))
+        {
+            return;
+        }
+
+        if (key == "Enter" && focused is not null)
+        {
+            await ChooseAsync(openingRevision, termRevision, focused.Id);
+        }
+        else
+        {
+            await FocusHitAsync();
+        }
+    }
+
+    // The browser's focus follows the search's cursor: onto a hit, or back into the field.
+    private async Task FocusHitAsync()
+    {
+        if (state.Search?.FocusedHit is { } hit && hitElements.TryGetValue(hit.Id, out var element))
+        {
+            await element.FocusAsync();
+        }
+        else if (state.Search?.FocusField == true)
+        {
+            await searchField.FocusAsync();
+        }
+    }
+
+    private async Task ChooseAsync(int openingRevision, int termRevision, Guid organizationId)
+    {
+        if (switching)
+        {
+            return;
+        }
+
+        // Chosen in an earlier opening or for an earlier term, or without the right to switch any
+        // more: nothing is sent.
+        if (state.TryChoose(openingRevision, termRevision, organizationId, Auth.CanSwitchOrganization) is not { } attempt)
+        {
+            return;
+        }
+
+        // Already where the user stands: nothing to move, nothing to reload.
+        if (organizationId == Auth.ActiveOrganizationId)
+        {
+            Close();
+            return;
+        }
+
+        switching = true;
+        message = null;
+        SwitchResult result;
+        try
+        {
+            result = await Auth.SwitchOrganizationAsync(organizationId);
+        }
+        finally
+        {
+            switching = false;
+        }
+
+        switch (state.CompleteSwitch(attempt, result))
+        {
+            case SwitchFollowUp.Reload:
+                // A real reload: every page reads its data again from where the user now stands,
+                // even when the picker closed while the switch was on its way.
+                Navigation.Refresh(forceReload: true);
+                break;
+
+            case SwitchFollowUp.ShowMessage:
+                message = result.Message;
+                break;
+
+            case SwitchFollowUp.Close:
+                // No membership left: AuthGate is already on its way to the no-access screen.
+                Close();
+                break;
+
+            default:
+                // A refusal for an opening that is gone: there is nowhere left to say it.
+                break;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The hit list exists only while there are hits; keep its navigation keys from scrolling.
+        var listShown = state is { IsOpen: true, Search: { IsSearching: true, IsLoading: false, Error: null, Hits.Count: > 0 } };
+
+        if (listShown && hitKeys is null && !disposed)
+        {
+            keysModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/navigation-keys.js");
+            hitKeys = await keysModule.InvokeAsync<IJSObjectReference>("preventNavigationKeys", hitList);
+        }
+        else if (!listShown && hitKeys is not null)
+        {
+            await ReleaseHitKeysAsync();
+        }
+    }
+
+    private async Task ReleaseHitKeysAsync()
+    {
+        var handle = hitKeys;
+        hitKeys = null;
+
+        if (handle is not null)
+        {
+            await handle.InvokeVoidAsync("dispose");
+            await handle.DisposeAsync();
+        }
+    }
+
+    private void ReleasePause()
+    {
+        var ended = pause;
+        pause = null;
+
+        if (ended is not null)
+        {
+            ended.Cancel();
+            ended.Dispose();
+        }
+    }
+
+    private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+    // Losing the right to switch, or standing somewhere else now, ends the opening: what it shows
+    // was read for where the user stood when it opened.
+    private void OnAuthChanged() => InvokeAsync(() =>
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        if (state.IsOpen && (!Auth.CanSwitchOrganization || Auth.ActiveOrganizationId != state.ActiveOrganizationId))
+        {
+            Close();
+        }
+
+        StateHasChanged();
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
+        Auth.Changed -= OnAuthChanged;
+        state.Changed -= OnStateChanged;
+        ReleasePause();
+        state.Dispose();
+        hitElements.Clear();
+
+        try
+        {
+            await ReleaseHitKeysAsync();
+
+            if (keysModule is not null)
+            {
+                await keysModule.DisposeAsync();
+                keysModule = null;
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away, and its listeners with it.
+        }
+    }
+}

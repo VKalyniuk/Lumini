@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test toolchain and common props come from test/Directory.Build.props.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Notifications\Kmg.Lumini.Notifications.Domain\Kmg.Lumini.Notifications.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

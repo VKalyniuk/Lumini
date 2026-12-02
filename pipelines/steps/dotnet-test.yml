@@ -1,0 +1,87 @@
+# Reusable test steps: select and run the test projects (unit and integration)
+# of ONE zone, then publish their results and coverage.
+#
+# Shared by the PR gate (steps/dotnet-ci.yml) and by the service CD pipelines
+# (platform.yml, access.yml, ...), so a zone's tests are chosen by one rule on a
+# PR and on main.
+#
+# Why not a bare `dotnet test`: with no project argument it takes the solution and
+# builds EVERY project in it, including other services' - and their toolchains.
+# A backend service's CD job has no Node, so once a test project reached Platform.Web
+# (whose MSBuild targets shell out to npm) the step failed on a service the backend
+# does not own. Per-zone scoping is what the rest of the pipeline design already
+# assumes; see docs/Architecture/07-CICD-Pipelines.md, "Path-scoped triggers".
+#
+# Which projects run is not written here: pipelines/test-zones.json maps each zone
+# to its sources, its tests and the shared groups it compiles against, and the
+# RepoLint `tests` command (spec 031) reads it. On a PR (Build.Reason PullRequest)
+# the command gets --pr and runs the zone's own tests plus a shared group's only
+# when the PR changes that group; it falls back to the zone's full set when the
+# changes cannot be read or touch a file the map lists under alwaysFull. Anywhere
+# else - the CD on main - it runs the full set, so the commit that ships has passed
+# every test of its zone, even when two PRs each passed a narrower selection.
+
+parameters:
+  - name: buildConfiguration
+    type: string
+    default: Release
+  # The zone's name in pipelines/test-zones.json (Platform, Access, Customer,
+  # Notifications, Quant, LeadGen, LeadGenSearch, Tools). An unknown zone fails
+  # the step: the gate fails rather than guess.
+  - name: zone
+    type: string
+
+steps:
+  # The selector is a RepoLint command; build it once so the next step runs it
+  # without a second build.
+  - script: dotnet build tools/Kmg.Lumini.Tools.RepoLint/Kmg.Lumini.Tools.RepoLint.csproj -c Release
+    displayName: Build test selector
+
+  # Select the zone's test projects, then run each one. The selection's reason goes
+  # to the log (stderr, "selection: ..."); the project list goes to a file. Each
+  # project is run independently so all results are collected even if one fails;
+  # trx + Cobertura coverage land under $(Agent.TempDirectory)/testresults for the
+  # publish tasks below. The build fails if the selection fails or any test fails.
+  - script: |
+      set -uo pipefail
+      pr=""
+      if [ "$(Build.Reason)" = "PullRequest" ]; then pr="--pr"; fi
+      list="$(Agent.TempDirectory)/test-projects.txt"
+      dotnet run --project tools/Kmg.Lumini.Tools.RepoLint/Kmg.Lumini.Tools.RepoLint.csproj -c Release --no-build \
+        -- tests "${{ parameters.zone }}" $pr > "$list" || exit 1
+      mapfile -t projects < "$list"
+      if [ ${#projects[@]} -eq 0 ]; then
+        echo "No test projects selected for zone ${{ parameters.zone }}; skipping tests."
+        exit 0
+      fi
+      rc=0
+      for p in "${projects[@]}"; do
+        echo "##[group]dotnet test $p"
+        dotnet test "$p" -c ${{ parameters.buildConfiguration }} \
+          --logger trx \
+          --results-directory "$(Agent.TempDirectory)/testresults" \
+          --collect:"XPlat Code Coverage" || rc=1
+        echo "##[endgroup]"
+      done
+      exit $rc
+    displayName: dotnet test
+
+  # Surface individual test outcomes in the run's checks, even when it failed.
+  - task: PublishTestResults@2
+    displayName: Publish test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: '**/*.trx'
+      searchFolder: '$(Agent.TempDirectory)/testresults'
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: false
+
+  # Coverage is collected and published for visibility only — it is reported, not
+  # gated (see docs/Architecture/08-Testing-Strategy.md). @2 merges the per-project
+  # Cobertura reports natively.
+  - task: PublishCodeCoverageResults@2
+    displayName: Publish code coverage
+    condition: succeededOrFailed()
+    inputs:
+      summaryFileLocation: '$(Agent.TempDirectory)/testresults/**/coverage.cobertura.xml'

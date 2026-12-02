@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    PasswordHasher<T> lives in Microsoft.Extensions.Identity.Core, which ships inside the
+    ASP.NET Core shared framework rather than as a package. A class library has to ask for
+    that framework explicitly; nothing else here needs ASP.NET.
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kmg.Lumini.Access.Application\Kmg.Lumini.Access.Application.csproj" />
+    <ProjectReference Include="..\..\BuildingBlocks\Kmg.Lumini.BuildingBlocks.Infrastructure\Kmg.Lumini.BuildingBlocks.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kmg.Lumini.Access.Infrastructure.UnitTests" />
+  </ItemGroup>
+
+  <!--
+    `ApplicationId` collides with the BCL's System.ApplicationId, so alias the domain id
+    project-wide. (The `Application` aggregate itself must be fully qualified where used as a
+    type, because the enclosing `Kmg.Lumini.Access.Application` namespace outranks any alias.)
+  -->
+  <ItemGroup>
+    <Using Include="Kmg.Lumini.Access.Domain.Applications.ApplicationId" Alias="ApplicationId" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
